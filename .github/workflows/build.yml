@@ -1,0 +1,86 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check the game scripts
+        run: |
+          node --check web/data.js
+          node --check web/game.js
+
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          [xml]$p = Get-Content src/Escalation/Escalation.csproj
+          $v = ($p.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1).Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $v"
+
+      - name: Release notes
+        shell: bash
+        run: python tools/changelog-section.py "${{ steps.ver.outputs.version }}" > notes.md
+
+      - name: Publish (self-contained exe + web folder)
+        run: >
+          dotnet publish src/Escalation/Escalation.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+
+      - name: Check the publish folder
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse publish | Format-Table FullName, Length
+          if (-not (Test-Path publish/Escalation.exe)) { throw "Escalation.exe missing" }
+          if (-not (Test-Path publish/web/index.html)) { throw "web/index.html missing" }
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist -Force | Out-Null
+          Compress-Archive -Path publish/* -DestinationPath "dist/Escalation-${{ steps.ver.outputs.version }}-portable.zip"
+
+      - name: Installer (per user, no admin)
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress | Out-Null
+            $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
+          }
+          Write-Host "Using $($iscc.FullName)"
+          & $iscc.FullName "/DAppVersion=${{ steps.ver.outputs.version }}" installer/Escalation.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Create or update release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.ver.outputs.version }}"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            gh release upload "v$v" dist/* --clobber
+            gh release edit "v$v" --notes-file notes.md
+          else
+            gh release create "v$v" dist/* --title "Escalation $v" --notes-file notes.md
+          fi

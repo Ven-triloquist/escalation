@@ -1,0 +1,12 @@
+bin/
+obj/
+publish/
+dist/
+.vs/
+*.user
+*.log
+notes.md
+*.gguf
+*.pfx
+*.p12
+password.txt

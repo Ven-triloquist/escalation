@@ -1,0 +1,936 @@
+{
+const G = window.GAME;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
+const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
+const SHORT = ["Basics", "Helpdesk", "Desktop", "Sysadmin", "Lead"];
+const fresh = () => ({ v: 1, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null });
+let S = fresh();
+let cleanup = null;
+let view = 0;
+const ws = $("#ws"), side = $("#side"), routeSvg = $("#route");
+const allJobs = G.stages.flatMap((s, i) => s.jobs.map((j, k) => ({ ...j, stage: i, idx: k })));
+const jobById = id => allJobs.find(j => j.id === id);
+const passed = id => (S.done[id] || 0) >= PASS;
+const jobsPassed = i => G.stages[i].jobs.every(j => passed(j.id));
+const examPassed = i => (S.exams[i] || 0) >= EXAM_PASS;
+const unlocked = i => S.finished || i <= S.stage;
+
+/* ---------- saving ---------- */
+let cloudRef = null, saving = false, again = false;
+const setSave = t => { $("#save").textContent = t; };
+function loadLocal() { try { const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+async function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ }
+  if (!cloudRef) return;
+  if (saving) { again = true; return; }
+  saving = true;
+  try { await cloudRef.set({ state: JSON.parse(JSON.stringify(S)), at: Date.now() }); setSave("Saved to your account"); }
+  catch (e) { setSave("Saved in this browser"); }
+  saving = false;
+  if (again) { again = false; persist(); }
+}
+async function initCloud() {
+  try {
+    if (!window.claude || !window.claude.use) return;
+    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    if (!db || !user) return;
+    const id = await user.id();
+    if (!id) return;
+    const ref = db.doc("data/users/" + id + "/save");
+    const snap = await ref.get();
+    cloudRef = ref;
+    const st = snap.exists ? (snap.data() || {}).state : null;
+    if (st && (st.xp || 0) > (S.xp || 0)) { S = Object.assign(fresh(), JSON.parse(JSON.stringify(st))); renderAll(); openCurrent(); }
+    else if (S.xp > 0) persist();
+    setSave("Saved to your account");
+  } catch (e) { setSave("Saved in this browser"); }
+}
+
+/* ---------- header, route, side panel ---------- */
+function renderTop() {
+  $("#rank").textContent = G.ranks[S.finished ? 5 : S.stage];
+  const st = Math.min(S.stage, 4);
+  const parts = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
+  const pct = S.finished ? 100 : parts / 4 * 100;
+  $("#xpfill").style.width = pct + "%";
+  $("#xpbar").setAttribute("aria-valuenow", Math.round(pct));
+  $("#xptext").textContent = S.xp.toLocaleString("en") + " XP" + (S.finished ? "" : "  ·  stage " + (st + 1) + " of 5");
+}
+function drawRoute() {
+  const W = routeSvg.clientWidth, H = routeSvg.clientHeight;
+  if (!W) return;
+  const m = Math.max(34, Math.min(80, W * 0.08)), y = 40;
+  const x = i => m + i * (W - 2 * m) / 4;
+  const narrow = W < 560;
+  let h = "";
+  for (let i = 0; i < 4; i++) {
+    const lit = i < S.stage || S.finished;
+    h += `<line x1="${x(i)}" y1="${y}" x2="${x(i + 1)}" y2="${y}" stroke="${lit ? "#ffd84a" : "rgba(255,255,255,.35)"}" stroke-width="${lit ? 5 : 3}" stroke-linecap="round" ${lit ? "" : 'stroke-dasharray="2 8"'}/>`;
+  }
+  for (let i = 0; i < 5; i++) {
+    const done = examPassed(i), cur = i === Math.min(S.stage, 4) && !S.finished, lock = !unlocked(i), seen = i === view;
+    const fill = done ? "#ffd84a" : cur ? "#ffffff" : lock ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.85)";
+    const port = done ? "#2f2500" : cur ? "#1f45d3" : "rgba(255,255,255,.4)";
+    const w = narrow ? 40 : 54, hh = narrow ? 26 : 30;
+    let ports = "";
+    for (let p = 0; p < 4; p++) ports += `<rect x="${x(i) - w / 2 + 8 + p * ((w - 16) / 4)}" y="${y - 3}" width="${(w - 16) / 4 - 3}" height="7" rx="1.5" fill="${port}"/>`;
+    const led = done ? "#2f2500" : cur ? "#0a7f6a" : "transparent";
+    const label = narrow ? (seen || cur ? SHORT[i] : String(i + 1)) : G.stages[i].name;
+    h += `<g class="st${lock ? " lock" : ""}" data-st="${i}" tabindex="0" role="button" aria-label="Stage ${i + 1}: ${esc(G.stages[i].name)}${lock ? " (locked)" : ""}">
+      <rect x="${x(i) - w / 2 - 6}" y="${y - hh / 2 - 8}" width="${w + 12}" height="${hh + 54}" fill="transparent"/>
+      ${seen ? `<rect x="${x(i) - w / 2 - 5}" y="${y - hh / 2 - 5}" width="${w + 10}" height="${hh + 10}" rx="9" fill="none" stroke="#ffd84a" stroke-width="2"/>` : ""}
+      <rect x="${x(i) - w / 2}" y="${y - hh / 2}" width="${w}" height="${hh}" rx="6" fill="${fill}" stroke="${lock ? "rgba(255,255,255,.45)" : "none"}" stroke-dasharray="${lock ? "4 4" : ""}"/>
+      ${ports}<circle cx="${x(i) + w / 2 - 7}" cy="${y - hh / 2 + 6}" r="2.6" fill="${led}"/>
+      <text x="${x(i)}" y="${y + hh / 2 + 22}" text-anchor="middle" opacity="${lock ? .7 : 1}">${esc(label)}</text>
+      ${!narrow ? `<text x="${x(i)}" y="${y + hh / 2 + 40}" text-anchor="middle" style="font-size:13px;font-weight:400" opacity=".75">${esc(G.stages[i].role)}</text>` : ""}
+    </g>`;
+  }
+  routeSvg.innerHTML = h;
+}
+const routeRO = new ResizeObserver(drawRoute);
+routeRO.observe(routeSvg);
+routeSvg.addEventListener("click", e => { const g = e.target.closest(".st"); if (g) pickStage(+g.dataset.st); });
+routeSvg.addEventListener("keydown", e => { const g = e.target.closest(".st"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickStage(+g.dataset.st); } });
+function pickStage(i) {
+  view = i;
+  if (unlocked(i)) {
+    const j = G.stages[i].jobs.find(j => !passed(j.id));
+    if (j) return openJob(j.id);
+    if (jobsPassed(i) && !examPassed(i)) return openExam(i);
+    return openJob(G.stages[i].jobs[0].id);
+  }
+  renderSide(); drawRoute();
+}
+
+function renderSide() {
+  const st = G.stages[view], lock = !unlocked(view);
+  const cur = S.cur || {};
+  const jobs = st.jobs.map(j => {
+    const sc = S.done[j.id];
+    const led = sc == null ? "" : sc >= PASS ? "ok" : "bad";
+    return `<li><button class="jb${cur.t === "job" && cur.id === j.id ? " cur" : ""}" data-job="${j.id}" ${lock ? "disabled" : ""}><i class="led ${led}"></i><span>${esc(j.title)}</span><small>${sc == null ? "Not started" : "Best " + sc}</small></button></li>`;
+  }).join("");
+  const exReady = jobsPassed(view) && !lock, exSc = S.exams[view];
+  const exam = `<li><button class="jb exam${cur.t === "exam" && cur.st === view ? " cur" : ""}" data-exam="${view}" ${exReady ? "" : "disabled"}><i class="led ${exSc == null ? "" : exSc >= EXAM_PASS ? "ok" : "bad"}"></i><span>${esc(st.cert)} exam<br><small>Real world: ${esc(st.realCert)}</small></span><small>${exSc == null ? (exReady ? "Ready" : "Pass all 3 jobs") : "Best " + exSc}</small></button></li>`;
+  const real = st.real.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : `<strong>${esc(r.t)}</strong>`}<span>${esc(r.d)}</span></li>`).join("");
+  const slaPct = S.stats.tickets ? Math.round(S.stats.sla / S.stats.tickets * 100) + "%" : "–";
+  const nDone = Object.values(S.done).filter(v => v >= PASS).length;
+  side.innerHTML = `
+    <section class="card">
+      <p class="role">Stage ${view + 1} of 5: ${esc(st.role)}</p>
+      <h2>${esc(st.name)}</h2>
+      <p class="muted">${lock ? "Locked. Pass the previous certification exam to get promoted here." : esc(st.blurb)}</p>
+      <ol class="jobs">${jobs}${exam}</ol>
+    </section>
+    <section class="card">
+      <h3>Practise this for real</h3>
+      <ul class="real">${real}</ul>
+    </section>
+    <section class="card">
+      <h3>Your record</h3>
+      <div class="stats">
+        <div><b>${nDone}</b><span>of 15 jobs passed</span></div>
+        <div><b>${Object.values(S.exams).filter(v => v >= EXAM_PASS).length}</b><span>of 5 certs</span></div>
+        <div><b>${slaPct}</b><span>SLA met (${S.stats.tickets} tickets)</span></div>
+      </div>
+      <div id="resetBox"><button class="mini" id="reset">Reset progress</button></div>
+    </section>`;
+  $$(".jb[data-job]", side).forEach(b => b.onclick = () => openJob(b.dataset.job));
+  $$(".jb[data-exam]", side).forEach(b => b.onclick = () => openExam(+b.dataset.exam));
+  $("#reset", side).onclick = () => {
+    $("#resetBox", side).innerHTML = `<p>Erase all progress and start again as a trainee?</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
+    $("#rsNo", side).onclick = renderSide;
+    $("#rsYes", side).onclick = () => { S = fresh(); view = 0; persist(); renderAll(); openCurrent(); };
+  };
+}
+function renderAll() { renderTop(); drawRoute(); renderSide(); }
+
+/* ---------- navigation ---------- */
+function stop() { if (cleanup) { cleanup(); cleanup = null; } }
+function frame(title, intro) {
+  ws.innerHTML = `<header class="wsh"><h2>${esc(title)}</h2><p>${esc(intro)}</p></header><div class="eng"></div>`;
+  window.scrollTo({ top: Math.min(window.scrollY, ws.offsetTop - 12) });
+  return $(".eng", ws);
+}
+function nextTarget() {
+  if (S.finished) return { t: "end" };
+  const i = S.stage;
+  const j = G.stages[i].jobs.find(j => !passed(j.id));
+  if (j) return { t: "job", id: j.id };
+  return { t: "exam", st: i };
+}
+function openCurrent() {
+  const c = S.cur && (S.cur.t === "job" ? jobById(S.cur.id) && unlocked(jobById(S.cur.id).stage) : S.cur.t === "exam" ? jobsPassed(S.cur.st) : S.finished) ? S.cur : nextTarget();
+  if (c.t === "job") openJob(c.id); else if (c.t === "exam") openExam(c.st); else openEnd();
+}
+function goNext() { const n = nextTarget(); if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
+
+function openJob(id) {
+  stop();
+  const j = jobById(id);
+  S.cur = { t: "job", id }; view = j.stage;
+  const el = frame(j.title, j.intro);
+  const fin = (sc, det) => finishJob(j, sc, det);
+  ({ quiz: () => quiz(el, j.items, fin), build: () => build(el, fin), trouble: () => trouble(el, j.cases, fin), shift: () => shift(el, fin),
+     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, fin), story: () => story(el, j.nodes, fin) })[j.kind]();
+  renderSide(); drawRoute();
+}
+function openExam(st) {
+  stop();
+  S.cur = { t: "exam", st }; view = st;
+  const s = G.stages[st];
+  const el = frame(s.cert + " exam", `Eight questions, ${EXAM_PASS}% to pass. Passing promotes you to the next stage. The real-world equivalent is ${s.realCert}.`);
+  quiz(el, s.exam, (sc, det) => finishExam(st, sc, det));
+  renderSide(); drawRoute();
+}
+function result(score, pass, title, det, retry) {
+  const n = nextTarget();
+  const nextLabel = n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "exam" ? "Next: " + G.stages[n.st].cert + " exam" : "See your career";
+  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `<button class="btn" id="rsRetry">Try again</button>`}</div></div>`;
+  $("#rsRetry", ws).onclick = retry;
+  const nb = $("#rsNext", ws); if (nb) nb.onclick = goNext;
+  (nb || $("#rsRetry", ws)).focus();
+}
+function finishJob(j, sc, det) {
+  stop();
+  sc = clamp(sc);
+  const prev = S.done[j.id];
+  if (prev == null || sc > prev) { S.xp += sc - (prev || 0); S.done[j.id] = sc; }
+  persist(); renderAll();
+  result(sc, sc >= PASS, j.title, det, () => openJob(j.id));
+}
+function finishExam(st, sc, det) {
+  sc = clamp(sc);
+  const prev = S.exams[st];
+  if (prev == null || sc > prev) { S.xp += (sc - (prev || 0)) * 2; S.exams[st] = sc; }
+  let promo = "";
+  if (sc >= EXAM_PASS && S.stage === st && !S.finished) {
+    if (st === 4) { S.finished = true; promo = "<p><strong>Promoted to Head of support.</strong></p>"; }
+    else { S.stage = st + 1; promo = `<p><strong>Promoted: ${esc(G.ranks[st + 1])}.</strong> Stage ${st + 2}, ${esc(G.stages[st + 1].name)}, is open.</p>`; }
+  }
+  persist(); renderAll();
+  result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", promo + det, () => openExam(st));
+}
+function openEnd() {
+  stop(); S.cur = { t: "end" }; view = 4;
+  const rows = G.stages.map((s, i) => `<tr><td>${esc(s.name)}</td><td>${s.jobs.map(j => S.done[j.id] ?? "–").join(" / ")}</td><td>${S.exams[i] ?? "–"}</td></tr>`).join("");
+  ws.innerHTML = `<div class="cert"><h2>Head of support</h2><p class="muted">You went from bench tech to running the desk: hardware, tickets, the command line, networks, the directory, broken servers, dispatch, incidents and security.</p>
+    <div class="scroll"><table><thead><tr><th>Stage</th><th>Job scores</th><th>Exam</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p style="margin-top:14px"><strong>${S.xp.toLocaleString("en")} XP</strong> earned, ${S.stats.tickets} live tickets handled.</p>
+    <h3>Now do it for real</h3><p>Each stage's panel lists where to practise next. The real path is roughly A+, then Network+, then CCNA or Azure Administrator, then ITIL 4 Foundation, with SadServers and a home lab as your daily gym.</p>
+    <div class="row"><button class="btn" id="replay">Replay a stage</button></div></div>`;
+  $("#replay", ws).onclick = () => pickStage(0);
+  renderSide(); drawRoute();
+}
+
+/* ---------- engine: quiz ---------- */
+function quiz(el, items, done, keepOrder) {
+  const qs = (keepOrder ? items : shuffle(items)).map(it => ({ ...it, opts: shuffle(it.a.map((t, i) => ({ t, ok: i === 0 }))) }));
+  let i = 0, right = 0;
+  const show = () => {
+    const it = qs[i];
+    el.innerHTML = `<div class="qhead"><span>Question ${i + 1} of ${qs.length}</span><span>${right} correct</span></div><div class="meter"><i style="width:${i / qs.length * 100}%"></i></div>
+      <h3 class="q">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fb" hidden></div>`;
+    $$(".opt", el).forEach(b => b.onclick = () => {
+      const o = it.opts[+b.dataset.k];
+      if (o.ok) right++;
+      $$(".opt", el).forEach((x, k) => { x.disabled = true; if (it.opts[k].ok) x.classList.add("right"); });
+      if (!o.ok) b.classList.add("wrong");
+      const fb = $(".fb", el);
+      fb.hidden = false; fb.className = "fb " + (o.ok ? "good" : "bad");
+      fb.innerHTML = `<strong>${o.ok ? "Correct." : "Not quite."}</strong> ${esc(it.why)}<div class="row"><button class="btn" id="qn">${i + 1 < qs.length ? "Next question" : "Finish"}</button></div>`;
+      const n = $("#qn", el); n.focus();
+      n.onclick = () => { i++; if (i < qs.length) show(); else done(right / qs.length * 100, `${right} of ${qs.length} correct.`, right); };
+    });
+  };
+  show();
+}
+
+/* ---------- engine: PC build ---------- */
+function pcSvg() {
+  return `<svg viewBox="0 0 440 330" role="img" aria-label="Open PC case on the bench">
+  <defs><linearGradient id="cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d3648"/><stop offset="1" stop-color="#181d29"/></linearGradient>
+  <linearGradient id="gp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4459"/><stop offset="1" stop-color="#232a39"/></linearGradient></defs>
+  <rect x="4" y="4" width="432" height="322" rx="18" fill="url(#cs)"/>
+  <rect x="18" y="18" width="404" height="294" rx="10" fill="#1f2534" stroke="#394358"/>
+  <g fill="none" stroke="#3d4864" stroke-width="2"><circle cx="392" cy="78" r="20"/><circle cx="392" cy="134" r="20"/><circle cx="392" cy="78" r="6"/><circle cx="392" cy="134" r="6"/></g>
+  <line x1="18" y1="236" x2="422" y2="236" stroke="#394358" stroke-width="2"/>
+  <g data-p="standoffs" class="pt" fill="#d9b44a"><circle cx="50" cy="40" r="4"/><circle cx="278" cy="40" r="4"/><circle cx="50" cy="210" r="4"/><circle cx="278" cy="210" r="4"/><circle cx="164" cy="40" r="4"/><circle cx="164" cy="210" r="4"/></g>
+  <rect data-p="board" class="board" x="40" y="30" width="250" height="190" rx="5"/>
+  <rect class="slot" x="116" y="56" width="60" height="60" rx="4"/>
+  <g class="slot-ram">${[204, 216, 228, 240].map(x => `<rect class="slot" x="${x}" y="44" width="8" height="104" rx="2"/>`).join("")}</g>
+  <rect class="slot" x="68" y="148" width="104" height="14" rx="2"/>
+  <rect class="slot" x="56" y="184" width="214" height="9" rx="2"/>
+  <rect data-p="cpu" class="pt" x="123" y="63" width="46" height="46" rx="3" fill="#c7cdd9"/>
+  <circle data-p="paste" class="pt" cx="146" cy="86" r="10" fill="#f1f3f7"/>
+  <g data-p="cooler" class="pt"><circle cx="146" cy="86" r="38" fill="#4c5873" stroke="#7a88a8" stroke-width="2"/>${Array.from({ length: 8 }, (_, k) => `<line x1="146" y1="86" x2="${146 + 32 * Math.cos(k * Math.PI / 4)}" y2="${86 + 32 * Math.sin(k * Math.PI / 4)}" stroke="#2c3447" stroke-width="5" stroke-linecap="round"/>`).join("")}<circle cx="146" cy="86" r="9" fill="#ffd84a"/></g>
+  <g data-p="ram" class="pt" fill="#5b7cff"><rect x="216" y="44" width="8" height="104" rx="2"/><rect x="240" y="44" width="8" height="104" rx="2"/></g>
+  <rect data-p="m2" class="pt" x="70" y="150" width="92" height="10" rx="2" fill="#8fa0c4"/>
+  <g data-p="gpu" class="pt"><rect x="48" y="176" width="232" height="38" rx="5" fill="url(#gp)" stroke="#5d6a88"/><circle cx="110" cy="195" r="14" fill="#1a1f2b"/><circle cx="210" cy="195" r="14" fill="#1a1f2b"/><circle cx="110" cy="195" r="4" fill="#5d6a88"/><circle cx="210" cy="195" r="4" fill="#5d6a88"/></g>
+  <g data-p="psu" class="pt"><rect x="30" y="248" width="170" height="54" rx="5" fill="#2b3245" stroke="#55617d"/><circle cx="115" cy="275" r="19" fill="#1a1f2b" stroke="#55617d"/><rect x="40" y="258" width="32" height="12" rx="2" fill="#ffd84a"/></g>
+  <g data-p="cables" class="pt" fill="none" stroke-linecap="round" stroke-width="5"><path d="M180 250 C 260 240, 300 200, 286 120" stroke="#e9edf5"/><path d="M150 250 C 160 160, 120 40, 130 46" stroke="#cfd6e4" stroke-width="3"/><path d="M200 262 C 300 262, 300 216, 260 212" stroke="#e9edf5" stroke-width="4"/></g>
+  <circle data-p="power" class="pt" cx="404" cy="292" r="7" fill="#3cc9aa"/>
+  <text x="404" y="318" text-anchor="middle" fill="#7d89a5" style="font:600 11px sans-serif">PWR</text>
+  </svg>`;
+}
+function build(el, done) {
+  const parts = shuffle(G.buildParts), inst = new Set();
+  let mistakes = 0, busy = false;
+  el.innerHTML = `<div class="bench"><div class="benchfig">${pcSvg()}</div><div><h3>Parts tray</h3><p class="muted">Pick the next part to fit. Order matters.</p><div class="parts"></div><div class="choice"></div><div class="blog" aria-live="polite"></div></div></div>`;
+  const say = (t, cls) => { const b = $(".blog", el); b.insertAdjacentHTML("afterbegin", `<p class="${cls}">${esc(t)}</p>`); while (b.children.length > 4) b.lastChild.remove(); };
+  const draw = () => {
+    $(".parts", el).innerHTML = parts.map(p => `<button class="part${inst.has(p.id) ? " in" : ""}" data-id="${p.id}" ${inst.has(p.id) || busy ? "disabled" : ""}>${esc(p.label)}</button>`).join("");
+    $$(".part", el).forEach(b => b.onclick = () => pick(b.dataset.id));
+  };
+  const install = p => {
+    inst.add(p.id);
+    $$(`[data-p="${p.id}"]`, el).forEach(n => n.classList.add("on"));
+    say(p.label + ": " + p.tip, "good");
+    busy = false; draw();
+    if (p.id === "power") after();
+  };
+  const pick = id => {
+    const p = G.buildParts.find(x => x.id === id);
+    if (p.needs.some(n => !inst.has(n))) { mistakes++; say(p.why || "Not yet.", "bad"); return; }
+    if (!p.choice) return install(p);
+    busy = true; draw();
+    const opts = shuffle(p.choice.a.map((t, i) => ({ t, ok: i === 0 })));
+    const c = $(".choice", el);
+    c.innerHTML = `<div class="fb"><strong>${esc(p.choice.q)}</strong><div class="opts" style="margin-top:8px">${opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div></div>`;
+    $$(".opt", c).forEach(b => b.onclick = () => {
+      const ok = opts[+b.dataset.k].ok;
+      if (!ok) { mistakes++; say(p.choice.why, "bad"); } else say(p.choice.why, "good");
+      c.innerHTML = ""; install(p);
+    });
+  };
+  const after = () => {
+    const c = $(".choice", el);
+    c.innerHTML = `<div class="fb bad"><strong>Power on.</strong> Fans spin, the screen stays black and the DRAM debug LED is lit.</div><div class="sub2" style="margin-top:12px"></div>`;
+    quiz($(".sub2", c), G.buildAfter, (sc, det, right) => {
+      const wrong = G.buildAfter.length - right;
+      done(100 - 6 * mistakes - 15 * wrong, `${mistakes} assembly mistake${mistakes === 1 ? "" : "s"} and ${wrong} wrong diagnos${wrong === 1 ? "is" : "es"}. Each wrong part order costs 6 points.`);
+    }, true);
+  };
+  draw();
+}
+
+/* ---------- engine: troubleshooting case ---------- */
+function runCase(el, c, onEnd, o = {}) {
+  const s = o.state || (o.state = { used: [], bad: [], log: [], time: 0, wrong: 0, viol: false, over: false });
+  const checks = c.checks, fixes = c.fixesOrder || (c.fixesOrder = shuffle(c.fixes.map((f, i) => i)));
+  const draw = () => {
+    el.innerHTML = `<div class="case">
+      ${o.noNote ? "" : `<div class="note"><b>${esc(c.title)}</b><span class="who">${esc(c.who)}</span><p>"${esc(c.report)}"</p></div>`}
+      <div class="acts"><div><h4>Investigate</h4>${checks.map((k, i) => `<button class="act" data-c="${i}" ${s.used.includes(i) || s.over ? "disabled" : ""}><span>${esc(k.t)}</span><small>${k.cost} min</small></button>`).join("")}</div>
+      <div><h4>Fix or escalate</h4>${fixes.map(i => `<button class="act fix" data-f="${i}" ${s.bad.includes(i) || s.over ? "disabled" : ""}><span>${esc(c.fixes[i].t)}</span><small>${c.fixes[i].cost} min</small></button>`).join("")}</div></div>
+      <p class="muted" style="margin:0">Time on this job: <strong>${s.time} min</strong>${c.par ? ` (par ${c.par})` : ""}</p>
+      <div class="clog">${s.log.map(l => `<p class="${l[1]}">${esc(l[0])}</p>`).join("")}</div></div>`;
+    $$(".act[data-c]", el).forEach(b => b.onclick = () => { const k = checks[+b.dataset.c]; s.used.push(+b.dataset.c); s.time += k.cost; o.onCost && o.onCost(k.cost); s.log.unshift([k.r, ""]); draw(); });
+    $$(".act[data-f]", el).forEach(b => b.onclick = () => {
+      const i = +b.dataset.f, f = c.fixes[i];
+      s.time += f.cost; o.onCost && o.onCost(f.cost);
+      if (!f.ok) { s.wrong++; s.bad.push(i); s.log.unshift([f.r, "bad"]); return draw(); }
+      if (f.needs && f.needs.some(n => !s.used.includes(n))) { s.viol = true; s.log.unshift([f.needMsg, "bad"]); }
+      s.log.unshift([f.r, "good"]); s.over = true; draw();
+      onEnd(s);
+    });
+  };
+  draw();
+}
+function trouble(el, cases, done) {
+  let i = 0; const scores = [];
+  const next = () => {
+    const c = cases[i];
+    el.innerHTML = `<div class="qhead"><span>Machine ${i + 1} of ${cases.length}</span><span>Par ${c.par} min</span></div><div class="meter"><i style="width:${i / cases.length * 100}%"></i></div><div class="cs"></div><div class="nx"></div>`;
+    runCase($(".cs", el), { ...c, fixesOrder: null }, s => {
+      const sc = clamp(100 - 25 * s.wrong - (s.viol ? 30 : 0) - 4 * Math.max(0, s.time - c.par));
+      scores.push(sc);
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? s.wrong + " wrong fix" + (s.wrong > 1 ? "es" : "") + " cost you parts and time." : "No wasted parts."}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next machine" : "Finish"}</button></div></div>`;
+      $("#cn", el).focus();
+      $("#cn", el).onclick = () => { i++; if (i < cases.length) next(); else done(scores.reduce((a, b) => a + b, 0) / scores.length, `Scores per machine: ${scores.join(", ")}. Investigate first: checks are cheap, wrong parts are not.`); };
+    });
+  };
+  next();
+}
+
+/* ---------- engine: live shift ---------- */
+function shift(el, done) {
+  const SLA = { P1: 75, P2: 110, P3: 160, P4: 220 }, PR = ["P1", "P2", "P3", "P4"];
+  const pool = shuffle(G.shiftTickets).slice(0, 6);
+  const q = []; let sel = null, t = 0, next = 22, paused = false, results = [];
+  el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">SLA met 0</span><button class="mini" id="shPause">Pause</button></div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
+  const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  const spawn = () => { if (q.length < pool.length) { q.push({ ...pool[q.length], n: q.length + 1, age: 0, extra: 0, st: "new", fixesOrder: null }); drawQueue(); } };
+  const used = k => k.age + k.extra;
+  const drawQueue = () => {
+    $(".queue", el).innerHTML = q.map((k, i) => `<button class="qt note${sel === i ? " sel" : ""}${k.st === "closed" ? " closed" : ""}" data-i="${i}">
+      <b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span>
+      <div class="row" style="margin-top:6px;justify-content:space-between"><span class="tag ${k.st !== "new" && k.p === "P1" ? "p1" : ""}">${k.st === "new" ? "New" : k.p}</span><span class="tm">${k.st === "closed" ? (k.met ? "Closed in SLA" : "Closed late") : "open " + fmt(used(k))}</span></div>
+      ${k.st !== "new" ? `<div class="bar"><i style="width:${Math.min(100, used(k) / SLA[k.p] * 100)}%" class="${used(k) > SLA[k.p] ? "late" : ""}"></i></div>` : ""}</button>`).join("");
+    $$(".qt", el).forEach(b => b.onclick = () => { sel = +b.dataset.i; drawQueue(); drawDesk(); });
+  };
+  const tick = () => {
+    $("#shClock", el).textContent = "Shift " + fmt(t);
+    $$(".qt", el).forEach((b, i) => {
+      const k = q[i]; if (!k || k.st === "closed") return;
+      $(".tm", b).textContent = "open " + fmt(used(k));
+      const bar = $(".bar i", b); if (bar) { bar.style.width = Math.min(100, used(k) / SLA[k.p] * 100) + "%"; bar.classList.toggle("late", used(k) > SLA[k.p]); }
+    });
+  };
+  const timer = setInterval(() => {
+    if (paused || document.hidden) return;
+    t++; q.forEach(k => { if (k.st !== "closed") k.age++; });
+    if ((t >= next || q.every(k => k.st === "closed")) && q.length < pool.length) { spawn(); next = t + 20; }
+    tick();
+  }, 1000);
+  cleanup = () => clearInterval(timer);
+  $("#shPause", el).onclick = e => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; $(".shift", el).style.opacity = paused ? .35 : 1; $(".shift", el).inert = paused; };
+  const drawDesk = () => {
+    const d = $(".desk", el), k = q[sel];
+    if (!k) { d.innerHTML = `<div class="card"><h3>Your desk</h3><p class="muted">Pick a ticket from the queue. New ones keep coming in, so watch the clocks.</p></div>`; return; }
+    if (k.st === "new") {
+      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><div class="field"><h4>Set the priority (impact times urgency)</h4><div class="prio">${PR.map(p => `<button class="pill" data-p="${p}">${p}</button>`).join("")}</div></div>`;
+      $$(".pill", d).forEach(b => b.onclick = () => {
+        const gap = Math.abs(PR.indexOf(b.dataset.p) - PR.indexOf(k.p));
+        k.prioPts = gap === 0 ? 20 : gap === 1 ? 10 : 0; k.prioMsg = gap === 0 ? `Priority ${k.p}: correct.` : `You said ${b.dataset.p}. The right call is ${k.p}.`;
+        k.st = "work"; drawQueue(); drawDesk();
+      });
+      return;
+    }
+    if (k.st === "work") {
+      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><p class="muted" style="margin:10px 0">${esc(k.prioMsg)} Each action adds work time to the SLA clock.</p><div class="cw"></div>`;
+      runCase($(".cw", d), k, s => { k.cs = s; k.st = "note"; setTimeout(() => { drawQueue(); drawDesk(); }, 700); }, { state: k.cs || (k.cs = { used: [], bad: [], log: [], time: 0, wrong: 0, viol: false, over: false }), noNote: true, onCost: c => { k.extra += c * 4; tick(); } });
+      return;
+    }
+    if (k.st === "note") {
+      const notes = k.noteOrder || (k.noteOrder = shuffle(k.notes.map((n, i) => i)));
+      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span></div><div class="field"><h4>Pick the ticket note to close it with</h4><div class="opts">${notes.map(i => `<button class="opt" data-n="${i}">${esc(k.notes[i])}</button>`).join("")}</div></div>`;
+      $$(".opt", d).forEach(b => b.onclick = () => {
+        const s = k.cs, best = +b.dataset.n === 0;
+        k.met = used(k) <= SLA[k.p];
+        k.score = k.prioPts + Math.max(0, 50 - 15 * s.wrong - (s.viol ? 25 : 0)) + (k.met ? 20 : 0) + (best ? 10 : 0);
+        k.st = "closed"; results.push(k);
+        $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
+        $("#shSla", el).textContent = "SLA met " + results.filter(r => r.met).length;
+        d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Inside SLA." : "SLA breached."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
+        sel = null; drawQueue();
+        if (results.length === pool.length) {
+          cleanup && cleanup(); cleanup = null;
+          const met = results.filter(r => r.met).length;
+          S.stats.tickets += results.length; S.stats.sla += met;
+          setTimeout(() => done(results.reduce((a, r) => a + r.score, 0) / results.length, `${met} of ${results.length} tickets inside SLA. ${results.map(r => esc(r.title) + ": " + r.score).join("; ")}.`), 900);
+        } else if (q.length < pool.length && q.every(r => r.st === "closed")) { spawn(); next = t + 20; }
+      });
+    }
+  };
+  spawn(); spawn(); drawDesk(); tick();
+}
+
+/* ---------- engine: classify (triage, phishing) ---------- */
+function classify(el, job, done) {
+  const items = shuffle(job.items); let i = 0, total = 0;
+  const show = () => {
+    const it = items[i], pick = {};
+    const card = job.render === "mail"
+      ? `<div class="mail"><div class="mh"><div><strong>From:</strong> ${esc(it.from)}</div><div><strong>Subject:</strong> ${esc(it.subj)}</div></div><div class="mb"><p>${esc(it.body)}</p>${it.link ? `<p style="margin:0">Link goes to: <code>${esc(it.link)}</code></p>` : ""}</div></div>`
+      : `<div class="note"><b>Ticket ${i + 1}</b><p>"${esc(it.text)}"</p></div>`;
+    el.innerHTML = `<div class="qhead"><span>${i + 1} of ${items.length}</span><span>Score so far ${i ? Math.round(total / i * 100) : 0}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>${card}
+      ${job.fields.map(f => `<div class="field"><h4>${esc(f.label)}</h4><div class="prio" data-f="${f.key}">${f.opts.map(o => `<button class="pill" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>`).join("")}
+      <div class="row"><button class="btn" id="clSub" disabled>Submit</button></div><div class="fbx"></div>`;
+    $$(".prio", el).forEach(g => $$(".pill", g).forEach(b => b.onclick = () => {
+      if ($("#clSub", el).dataset.done) return;
+      $$(".pill", g).forEach(x => x.classList.toggle("sel", x === b)); pick[g.dataset.f] = b.dataset.v;
+      $("#clSub", el).disabled = Object.keys(pick).length < job.fields.length;
+    }));
+    $("#clSub", el).onclick = e => {
+      e.target.dataset.done = 1; e.target.hidden = true;
+      let pts = 0;
+      job.fields.forEach(f => {
+        const g = $(`.prio[data-f="${f.key}"]`, el), right = it[f.key], got = pick[f.key];
+        const gap = Math.abs(f.opts.indexOf(got) - f.opts.indexOf(right));
+        pts += got === right ? 1 : f.near && gap === 1 ? .5 : 0;
+        $$(".pill", g).forEach(x => { x.classList.remove("sel"); if (x.dataset.v === right) x.classList.add("right"); else if (x.dataset.v === got) x.classList.add("wrong"); x.disabled = true; });
+      });
+      pts /= job.fields.length; total += pts;
+      $(".fbx", el).innerHTML = `<div class="fb ${pts === 1 ? "good" : "bad"}"><strong>${pts === 1 ? "Spot on." : pts > 0 ? "Partly right." : "Not this time."}</strong> ${esc(it.why)}<div class="row"><button class="btn" id="clN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
+      $("#clN", el).focus();
+      $("#clN", el).onclick = () => { i++; if (i < items.length) show(); else done(total / items.length * 100, `${Math.round(total * 10) / 10} of ${items.length} points.`); };
+    };
+  };
+  show();
+}
+
+/* ---------- engine: shell ---------- */
+function tok(line) {
+  const out = []; let cur = "", q = null, has = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === q) q = null; else cur += c; continue; }
+    if (c === '"' || c === "'") { q = c; has = true; continue; }
+    if (c === "\\" && i + 1 < line.length && line[i + 1] === " ") { cur += " "; i++; continue; }
+    if (/\s/.test(c)) { if (cur || has) { out.push(cur); cur = ""; has = false; } continue; }
+    cur += c;
+  }
+  if (cur || has) out.push(cur);
+  return out;
+}
+const resolve = (c, p) => {
+  if (!p || p === "~") return c.home;
+  if (p.startsWith("~/")) p = c.home + p.slice(1);
+  const base = p.startsWith("/") ? [] : c.cwd.split("/").filter(Boolean);
+  for (const s of p.split("/")) { if (!s || s === ".") continue; if (s === "..") base.pop(); else base.push(s); }
+  return "/" + base.join("/");
+};
+const isDir = (c, p) => { if (p === "/") return true; const pre = p + "/"; for (const k of c.fs.keys()) if (k.startsWith(pre)) return true; return (c.dirs || []).includes(p); };
+const kids = (c, p) => {
+  const pre = p === "/" ? "/" : p + "/", set = new Set();
+  for (const k of c.fs.keys()) if (k.startsWith(pre)) set.add(k.slice(pre.length).split("/")[0]);
+  (c.dirs || []).forEach(d => { if (d.startsWith(pre)) set.add(d.slice(pre.length).split("/")[0]); });
+  return [...set].sort();
+};
+const filesUnder = (c, p) => { const pre = p === "/" ? "/" : p + "/"; return [...c.fs.keys()].filter(k => k.startsWith(pre)).sort(); };
+const permStr = o => o.split("").map(d => { d = +d; return (d & 4 ? "r" : "-") + (d & 2 ? "w" : "-") + (d & 1 ? "x" : "-"); }).join("");
+function lsLine(c, p, name) {
+  const m = c.meta[p] || {}, dir = !c.fs.has(p);
+  const size = m.size || (dir ? "4096" : String(c.fs.get(p).length));
+  return `${dir ? "d" : "-"}${m.perm || (dir ? "rwxr-xr-x" : "rw-r--r--")} 1 ${(m.owner || c.user).padEnd(6)} ${(m.group || c.user).padEnd(6)} ${size.padStart(6)} Dec  5 09:14 ${name}`;
+}
+const LINUX = {
+  pwd: c => c.cwd,
+  whoami: c => c.user,
+  hostname: c => c.host,
+  echo: (c, a) => a.join(" "),
+  cd: (c, a) => { const p = resolve(c, a[0]); if (!isDir(c, p)) return `cd: ${a[0]}: No such file or directory`; c.cwd = p; return ""; },
+  ls: (c, a) => {
+    const fl = a.filter(x => x.startsWith("-")).join(""), args = a.filter(x => !x.startsWith("-"));
+    const all = fl.includes("a"), long = fl.includes("l");
+    return (args.length ? args : ["."]).map(t => {
+      const p = resolve(c, t);
+      if (c.fs.has(p)) return long ? lsLine(c, p, t) : t;
+      if (!isDir(c, p)) return `ls: cannot access '${t}': No such file or directory`;
+      const names = kids(c, p).filter(n => all || !n.startsWith("."));
+      const body = long ? names.map(n => lsLine(c, (p === "/" ? "" : p) + "/" + n, n)).join("\n") : names.map(n => /\s/.test(n) ? `'${n}'` : n).join("  ");
+      return (args.length > 1 ? t + ":\n" : "") + body;
+    }).join("\n");
+  },
+  cat: (c, a) => a.length ? a.filter(x => !x.startsWith("-")).map(f => { const p = resolve(c, f); if (c.fs.has(p)) return c.fs.get(p).replace(/\n$/, ""); if (isDir(c, p)) return `cat: ${f}: Is a directory`; return `cat: ${f}: No such file or directory`; }).join("\n") : "cat: missing file operand",
+  head: (c, a, tail) => {
+    let n = 10; const i = a.indexOf("-n"); if (i > -1) { n = +a[i + 1] || 10; a = a.filter((x, k) => k !== i && k !== i + 1); }
+    const f = a.find(x => !x.startsWith("-")); if (!f) return "missing file operand";
+    const p = resolve(c, f); if (!c.fs.has(p)) return `${f}: No such file or directory`;
+    const l = c.fs.get(p).replace(/\n$/, "").split("\n"); return (tail ? l.slice(-n) : l.slice(0, n)).join("\n");
+  },
+  tail: (c, a) => LINUX.head(c, a, true),
+  wc: (c, a) => { const f = a.find(x => !x.startsWith("-")); const p = resolve(c, f); if (!c.fs.has(p)) return `wc: ${f}: No such file or directory`; return c.fs.get(p).split("\n").filter((x, i, arr) => i < arr.length - 1 || x).length + " " + f; },
+  grep: (c, a) => {
+    const fl = a.filter(x => /^-[a-zA-Z]+$/.test(x)).join(""), rest = a.filter(x => !/^-[a-zA-Z]+$/.test(x));
+    const rec = /[rR]/.test(fl), ci = fl.includes("i"), num = fl.includes("n");
+    const pat = rest[0]; if (pat == null) return "usage: grep [-rin] PATTERN [FILE...]";
+    let paths = rest.slice(1); if (!paths.length) { if (rec) paths = ["."]; else return "grep: reading from the keyboard is not supported here. Give a file."; }
+    const hit = l => ci ? l.toLowerCase().includes(pat.toLowerCase()) : l.includes(pat);
+    const out = [], many = paths.length > 1 || rec;
+    for (const arg of paths) {
+      const p = resolve(c, arg);
+      let files = [];
+      if (c.fs.has(p)) files = [[p, arg]];
+      else if (isDir(c, p)) { if (!rec) { out.push(`grep: ${arg}: Is a directory`); continue; } files = filesUnder(c, p).map(k => [k, arg.replace(/\/$/, "") + k.slice(p === "/" ? 0 : p.length)]); }
+      else { out.push(`grep: ${arg}: No such file or directory`); continue; }
+      for (const [k, shown] of files) c.fs.get(k).split("\n").forEach((l, i) => { if (l && hit(l)) out.push((many ? shown + ":" : "") + (num ? (i + 1) + ":" : "") + l); });
+    }
+    return out.join("\n");
+  },
+  find: (c, a) => {
+    let start = ".", name = null, type = null;
+    for (let i = 0; i < a.length; i++) { if (a[i] === "-name" || a[i] === "-iname") name = a[++i]; else if (a[i] === "-type") type = a[++i]; else if (!a[i].startsWith("-")) start = a[i]; }
+    const p = resolve(c, start); if (!isDir(c, p)) return `find: '${start}': No such file or directory`;
+    const re = name ? new RegExp("^" + name.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i") : null;
+    const items = new Set([p]);
+    filesUnder(c, p).forEach(k => { items.add(k); let d = k; while ((d = d.slice(0, d.lastIndexOf("/"))) && d.length > p.length) items.add(d); });
+    return [...items].sort().filter(k => {
+      const base = k.split("/").pop(); const f = c.fs.has(k);
+      if (type === "f" && !f) return false; if (type === "d" && f) return false;
+      return !re || re.test(base);
+    }).map(k => start.replace(/\/$/, "") + k.slice(p === "/" ? 0 : p.length)).join("\n");
+  }
+};
+
+/* Windows network lab */
+const ipcfg = (o, all) => `Windows IP Configuration\n\nEthernet adapter Ethernet:\n\n   Connection-specific DNS Suffix  . : contoso.local\n${all ? `   Description . . . . . . . . . . . : Intel(R) Ethernet Connection I219-LM\n   Physical Address. . . . . . . . . : 3C-52-82-1A-7F-09\n   DHCP Enabled. . . . . . . . . . . : ${o.dhcp === false ? "No" : "Yes"}\n` : ""}${o.apipa ? "   Autoconfiguration IPv4 Address. . : " : "   IPv4 Address. . . . . . . . . . . : "}${o.ip}\n   Subnet Mask . . . . . . . . . . . : ${o.mask}\n   Default Gateway . . . . . . . . . : ${o.gw || ""}${all ? `\n   DNS Servers . . . . . . . . . . . : ${o.dns || ""}` : ""}`;
+const pingOk = (h, ip, ms = 3) => `\nPinging ${h === ip ? ip : h + " [" + ip + "]"} with 32 bytes of data:\n` + [0, 1, 2, 3].map(k => `Reply from ${ip}: bytes=32 time=${ms + k % 2}ms TTL=${ip.startsWith("10.") || ip.startsWith("192.") ? 128 : 117}`).join("\n") + `\n\nPing statistics for ${ip}:\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss)`;
+const pingUnreach = (ip, from) => `\nPinging ${ip} with 32 bytes of data:\n` + [0, 1, 2, 3].map(() => `Reply from ${from}: Destination host unreachable.`).join("\n") + `\n\nPing statistics for ${ip}:\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss)`;
+const pingFail = h => `\nPinging ${h} with 32 bytes of data:\n` + [0, 1, 2, 3].map(() => "PING: transmit failed. General failure.").join("\n") + `\n\nPing statistics for ${h}:\n    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss)`;
+const noHost = h => `Ping request could not find host ${h}. Please check the name and try again.`;
+const NAMES = { "intranet.contoso.local": "10.0.0.80", "intranet": "10.0.0.80", "google.com": "142.250.179.206", "www.google.com": "142.250.179.206", "contoso.com": "20.70.246.20", "printer": "192.168.10.20" };
+const ipOf = h => /^\d+\.\d+\.\d+\.\d+$/.test(h) ? h : NAMES[h.toLowerCase()];
+const WIN = [
+  (c, cmd, a, raw) => { // no DHCP
+    const s = c.st, sw = (a[0] || "").toLowerCase();
+    const conf = () => s.dhcp ? { ip: "10.0.20.57", mask: "255.255.255.0", gw: "10.0.20.1", dns: "10.0.0.53" } : { ip: "169.254.23.7", mask: "255.255.0.0", gw: "", dns: "fec0:0:0:ffff::1%1", apipa: true };
+    if (cmd === "ipconfig") {
+      if (sw === "/release") { s.released = true; return "\nWindows IP Configuration\n\nEthernet adapter Ethernet: address released."; }
+      if (sw === "/renew") { s.dhcp = true; return ipcfg(conf()); }
+      if (sw === "/flushdns") return "Successfully flushed the DNS Resolver Cache.";
+      return ipcfg(conf(), sw === "/all");
+    }
+    if (cmd === "ping" || cmd === "tracert") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; if (!s.dhcp) return pingFail(h); const ip = ipOf(h); if (!ip) return noHost(h); return cmd === "ping" ? pingOk(h, ip) : `\nTracing route to ${h} [${ip}]\n  1    <1 ms    <1 ms    <1 ms  10.0.20.1\n  2     2 ms     2 ms     2 ms  ${ip}\n\nTrace complete.`; }
+    if (cmd === "nslookup") return s.dhcp ? `Server:  dc01.contoso.local\nAddress:  10.0.0.53\n\nName:    ${a[0] || "contoso.local"}\nAddress:  ${ipOf(a[0] || "") || "10.0.0.10"}` : "DNS request timed out.\n    timeout was 2 seconds.\n*** Can't find server name: no response from server";
+    if (cmd === "check") { if (s.dhcp) { c.solved = true; return "Lease 10.0.20.57 from DHCP, gateway answers. Maria is back online."; } c.fails++; return "Not yet: Maria still has no working address."; }
+  },
+  (c, cmd, a, raw) => { // wrong DNS
+    const s = c.st, sw = (a[0] || "").toLowerCase(), ok = s.dns === "10.0.0.53";
+    if (cmd === "ipconfig") { if (sw === "/flushdns") { s.flushed = true; return "Successfully flushed the DNS Resolver Cache."; } if (sw === "/release" || sw === "/renew") return ipcfg({ ip: "10.0.20.88", mask: "255.255.255.0", gw: "10.0.20.1" }); return ipcfg({ ip: "10.0.20.88", mask: "255.255.255.0", gw: "10.0.20.1", dns: s.dns, dhcp: false }, sw === "/all"); }
+    if (cmd === "ping" || cmd === "tracert") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(h); if (!isIp && !ok) return noHost(h); const ip = ipOf(h); if (!ip) return noHost(h); return pingOk(h, ip); }
+    if (cmd === "nslookup") { const h = a[0] || "contoso.local"; return ok ? `Server:  dc01.contoso.local\nAddress:  10.0.0.53\n\nName:    ${h}\nAddress:  ${ipOf(h) || "10.0.0.10"}` : `DNS request timed out.\n    timeout was 2 seconds.\nServer:  UnKnown\nAddress:  ${s.dns}\n\n*** Request to UnKnown timed-out`; }
+    if (/^(netsh)$/i.test(cmd) && /set\s+dns(servers)?/i.test(raw) || /^set-dnsclientserveraddress$/i.test(cmd)) { const ips = raw.match(/\d+\.\d+\.\d+\.\d+/g); if (!ips) return "The syntax supplied for this command is not valid. Check help for the correct syntax."; s.dns = ips[0]; return ""; }
+    if (cmd === "check") { if (ok) { c.solved = true; return "intranet.contoso.local resolves to 10.0.0.80 via 10.0.0.53. Pieter's browser works again." + (s.flushed ? "" : " (Tip: ipconfig /flushdns clears old failed lookups.)"); } c.fails++; return `Not yet: names still don't resolve. DNS server is ${s.dns}.`; }
+  },
+  (c, cmd, a, raw) => { // subnet mask
+    const s = c.st, sw = (a[0] || "").toLowerCase(), ok = s.mask === "255.255.255.0";
+    if (cmd === "ipconfig") { if (sw === "/flushdns") return "Successfully flushed the DNS Resolver Cache."; return ipcfg({ ip: "192.168.10.130", mask: s.mask, gw: "192.168.10.1", dns: "192.168.10.1", dhcp: false }, sw === "/all"); }
+    if (cmd === "ping" || cmd === "tracert") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; const ip = ipOf(h); if (!ip) return noHost(h); if (ip.startsWith("192.168.10.") && !ok && +ip.split(".")[3] < 128) return pingUnreach(ip, "192.168.10.130"); if (!ip.startsWith("192.168.10.") && !ok) return pingFail(h); return pingOk(h, ip, 1); }
+    if (cmd === "nslookup") return ok ? `Server:  router.contoso.local\nAddress:  192.168.10.1\n\nName:    ${a[0]}\nAddress:  ${ipOf(a[0] || "") || "192.168.10.20"}` : "DNS request timed out.\n    timeout was 2 seconds.";
+    if (/^netsh$/i.test(cmd) && /set\s+addr(ess)?/i.test(raw) || /^new-netipaddress$/i.test(cmd)) { const m = raw.match(/255\.255\.255\.\d+/); const pl = raw.match(/-prefixlength\s+(\d+)/i); if (pl) { s.mask = pl[1] === "24" ? "255.255.255.0" : "255.255.255.128"; return ""; } if (!m) return "The syntax supplied for this command is not valid. Check help for the correct syntax."; s.mask = m[0]; return ""; }
+    if (cmd === "check") { if (ok) { c.solved = true; return "Mask /24: printer 192.168.10.20 and gateway answer. Test page printed."; } c.fails++; return "Not yet: 192.168.10.20 is still unreachable."; }
+  }
+];
+const WIN_HELP = "Commands: ipconfig [/all | /release | /renew | /flushdns], ping <host>, nslookup <name>, tracert <host>, netsh interface ip set dns|address ..., cls, hint, check";
+
+/* sysadmin servers */
+const big = c => c.fs.has("/var/log/app/debug.log") && c.fs.get("/var/log/app/debug.log").length > 0;
+const SRV = {
+  disk: {
+    title: "web01: shop down", host: "web01", user: "admin", home: "/home/admin", par: 360,
+    brief: "Ticket: \"The web shop shows connection refused since 03:00.\" Bring it back and remove the cause. Type check when you think it is fixed.",
+    files: { "/home/admin/NOTES.txt": "web01 runs nginx (the shop) and applog (writes to /var/log/app).\nHealthy means: curl localhost returns HTTP 200.\n", "/var/log/app/debug.log": "[DEBUG] 03:00:00 request headers dump ...\n[DEBUG] 03:00:00 request headers dump ...\n(37 GB of this)\n", "/var/log/app/app.log": "03:00:01 INFO shop started\n", "/var/log/nginx/error.log": "2026/12/05 03:00:14 [emerg] 812#812: write() to \"/run/nginx.pid\" failed (28: No space left on device)\n", "/etc/nginx/nginx.conf": "user www-data;\nworker_processes auto;\npid /run/nginx.pid;\ninclude /etc/nginx/sites-enabled/*;\n" },
+    dirs: ["/usr", "/opt", "/tmp", "/var/lib"], meta: { "/var/log/app/debug.log": { size: "37G", owner: "app", group: "app" }, "/var/log/app/app.log": { size: "12M", owner: "app", group: "app" } },
+    state: { full: true, held: false, nginx: false, stopped: false },
+    hints: ["Read the error first: systemctl status nginx", "No space left on device. Check the disk with df -h, then find what's big with du -sh /var/log/*", "Empty the giant log without deleting it: truncate -s 0 /var/log/app/debug.log, then systemctl restart nginx"],
+    help: "Commands: ls, cd, cat, grep, df -h, du -sh <path>, systemctl status|start|stop|restart <svc>, journalctl -u <svc>, lsof +L1, rm, truncate -s 0 <file>, curl localhost, hint, check",
+    run(c, cmd, a, raw) {
+      const s = c.st;
+      const red = raw.match(/^:?\s*>\s*(\S+)$/);
+      if (red) { cmd = "truncate"; a = ["-s", "0", red[1]]; }
+      if (cmd === "df") return `Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        40G  ${s.full ? " 40G     0 100%" : "3.1G   35G   9%"} /\ntmpfs           2.0G     0  2.0G   0% /dev/shm`;
+      if (cmd === "du") {
+        const sizes = { "/var/log/app/debug.log": big(c) ? "37G" : "0", "/var/log/app/app.log": "12M", "/var/log/app": big(c) ? "37G" : "12M", "/var/log/nginx": "8.0K", "/var/log": big(c) ? "37G" : "14M", "/var/lib": "180M", "/var": big(c) ? "38G" : "200M", "/usr": "2.1G", "/etc": "6.2M", "/home": "48K", "/opt": "4.0K", "/tmp": "64K", "/": big(c) ? "40G" : "2.4G" };
+        const targets = a.filter(x => !x.startsWith("-")); if (!targets.length) targets.push(".");
+        return targets.flatMap(t => {
+          if (t.endsWith("/*")) { const b = resolve(c, t.slice(0, -2) || "/"); return kids(c, b).map(k => (b === "/" ? "" : b) + "/" + k); }
+          return [resolve(c, t)];
+        }).map(p => `${(sizes[p] || "4.0K").padEnd(7)} ${p}`).join("\n");
+      }
+      if (cmd === "rm") {
+        const f = a.filter(x => !x.startsWith("-"));
+        if (f.some(x => resolve(c, x) === "/" || x === "/*")) { c.pen += 20; c.notes.push("Tried rm on /. Never."); return "rm: it is dangerous to operate recursively on '/'\nrm: use --no-preserve-root to override this failsafe"; }
+        return f.map(x => { const p = resolve(c, x);
+          if (!c.fs.has(p)) return isDir(c, p) ? `rm: cannot remove '${x}': Is a directory` : `rm: cannot remove '${x}': No such file or directory`;
+          c.fs.delete(p);
+          if (p === "/var/log/app/debug.log") { if (s.full) s.held = true; }
+          if (p === "/var/log/app/app.log") { c.pen += 5; c.notes.push("Deleted the app's current log, which you may need later."); }
+          return ""; }).filter(Boolean).join("\n");
+      }
+      if (cmd === "truncate") { const f = a.filter(x => !x.startsWith("-") && x !== "0")[0]; const p = resolve(c, f || ""); c.fs.set(p, ""); c.meta[p] = { size: "0", owner: "app", group: "app" }; if (p === "/var/log/app/debug.log" && !s.held) s.full = false; return ""; }
+      if (cmd === "lsof") return s.held ? "COMMAND  PID USER   FD   TYPE        SIZE/OFF NLINK NAME\napplog  2231  app    3w   REG     39728447488     0 /var/log/app/debug.log (deleted)" : "";
+      if (cmd === "systemctl") {
+        const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (sub === "cat" && svc === "applog") return "[Service]\nUser=app\nExecStart=/opt/applog/applog --level=DEBUG --out=/var/log/app/debug.log\nRestart=always";
+        if (svc === "nginx") {
+          if (sub === "status") return s.nginx ? "● nginx.service - A high performance web server\n     Active: active (running)" : "● nginx.service - A high performance web server\n     Loaded: loaded (/lib/systemd/system/nginx.service; enabled)\n     Active: failed (Result: exit-code) since Sat 2026-12-05 03:00:14\n    Process: 812 ExecStart=/usr/sbin/nginx (code=exited, status=1/FAILURE)\n\nDec 05 03:00:14 web01 nginx[812]: nginx: [emerg] write() to \"/run/nginx.pid\" failed (28: No space left on device)";
+          if (sub === "start" || sub === "restart") { if (s.full) return "Job for nginx.service failed because the control process exited with error code.\nSee \"systemctl status nginx.service\" and \"journalctl -xeu nginx.service\" for details."; s.nginx = true; return ""; }
+          if (sub === "stop") { s.nginx = false; return ""; }
+        }
+        if (svc === "applog") {
+          if (sub === "status") return s.stopped ? "● applog.service\n     Active: inactive (dead)" : "● applog.service - App logger\n     Active: active (running)\n   Main PID: 2231 (applog)\n     Note: running with --level=DEBUG";
+          if (sub === "restart" || sub === "stop") { if (s.held) { s.held = false; s.full = false; } s.stopped = sub === "stop"; return ""; }
+          if (sub === "start") { s.stopped = false; return ""; }
+        }
+        if (svc === "nginx" || svc === "applog") return "";
+        return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|start|stop|restart <service>";
+      }
+      if (cmd === "journalctl") { const svc = (a[a.indexOf("-u") + 1] || "").replace(".service", ""); if (svc === "nginx") return "Dec 05 03:00:14 web01 nginx[812]: [emerg] write() to \"/run/nginx.pid\" failed (28: No space left on device)\nDec 05 03:00:14 web01 systemd[1]: nginx.service: Failed with result 'exit-code'."; if (svc === "applog") return "Dec 04 14:02:11 web01 applog[2231]: started with --level=DEBUG (temporary, remove after test -- Kim)\nDec 04 14:02:11 web01 applog[2231]: writing to /var/log/app/debug.log"; return "-- No entries --"; }
+      if (cmd === "curl") return s.nginx ? "HTTP/1.1 200 OK\nServer: nginx\n\n<!doctype html><title>Contoso Shop</title>" : "curl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused";
+      if (cmd === "check") {
+        if (s.nginx && !s.full) { if (s.stopped) { c.pen += 10; c.notes.push("You left applog stopped: the app now logs nothing."); } c.solved = true; return "curl localhost: 200 OK. Disk at 9%. The shop is back.\nReal-world follow-up: set applog back to INFO and add logrotate so this can't happen again."; }
+        c.fails++; return "Not yet: " + (s.full ? "the disk is still full." : "nginx isn't running.");
+      }
+    }
+  },
+  port: {
+    title: "web02: nginx won't start", host: "web02", user: "admin", home: "/home/admin", par: 300,
+    brief: "Ticket: \"Team wiki is down since this morning's reboot.\" nginx serves the wiki on port 80. Fix it and type check.",
+    files: { "/home/admin/NOTES.txt": "web02: nginx serves the internal wiki on port 80.\n", "/home/dev/README": "quick test server on :80, will kill it later -- dev\n", "/etc/nginx/sites-enabled/wiki": "server {\n  listen 80;\n  root /srv/wiki;\n}\n" },
+    dirs: ["/srv/wiki", "/tmp"], meta: {}, state: { py: true, nginx: false, pg: true },
+    hints: ["Read why nginx fails: systemctl status nginx or journalctl -u nginx", "Address already in use: something else holds port 80. ss -tlnp shows who.", "kill 4120 (the leftover python test server), then systemctl start nginx"],
+    help: "Commands: ls, cd, cat, systemctl status|start|restart <svc>, journalctl -u <svc>, ss -tlnp, ps aux, kill <pid>, curl localhost, hint, check",
+    run(c, cmd, a) {
+      const s = c.st;
+      if (cmd === "systemctl") {
+        const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (svc === "nginx") {
+          if (sub === "status") return s.nginx ? "● nginx.service\n     Active: active (running)" : "● nginx.service - A high performance web server\n     Active: failed (Result: exit-code) since Sat 2026-12-05 07:58:03\n\nDec 05 07:58:03 web02 nginx[990]: nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)";
+          if (sub === "start" || sub === "restart") { if (s.py) return "Job for nginx.service failed because the control process exited with error code.\nSee \"systemctl status nginx.service\" and \"journalctl -xeu nginx.service\" for details."; s.nginx = true; return ""; }
+          if (sub === "enable") { s.enabled = true; return "Created symlink /etc/systemd/system/multi-user.target.wants/nginx.service."; }
+        }
+        if (svc === "postgresql" && sub === "status") return s.pg ? "● postgresql.service\n     Active: active (running)" : "● postgresql.service\n     Active: failed";
+        if (svc === "nginx") return "";
+        return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|start|restart <service>";
+      }
+      if (cmd === "journalctl") return "Dec 05 07:58:03 web02 nginx[990]: nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)\nDec 05 07:58:03 web02 nginx[990]: nginx: [emerg] still could not bind()\nDec 05 07:58:03 web02 systemd[1]: nginx.service: Failed with result 'exit-code'.";
+      if (cmd === "ss" || cmd === "netstat") return "State   Recv-Q Send-Q  Local Address:Port   Process\nLISTEN  0      128           0.0.0.0:22     users:((\"sshd\",pid=702,fd=3))\n" + (s.py ? "LISTEN  0      5             0.0.0.0:80     users:((\"python3\",pid=4120,fd=3))\n" : "") + (s.nginx ? "LISTEN  0      511           0.0.0.0:80     users:((\"nginx\",pid=5012,fd=6))\n" : "") + (s.pg ? "LISTEN  0      244         127.0.0.1:5432   users:((\"postgres\",pid=812,fd=5))" : "");
+      if (cmd === "ps") return "USER       PID %CPU %MEM COMMAND\nroot         1  0.0  0.1 /sbin/init\nroot       702  0.0  0.1 sshd: /usr/sbin/sshd -D\n" + (s.pg ? "postgres   812  0.3  2.4 /usr/lib/postgresql/16/bin/postgres -D /var/lib/postgresql\n" : "") + (s.py ? "dev       4120  0.0  0.3 python3 -m http.server 80\n" : "") + (s.nginx ? "root      5012  0.0  0.2 nginx: master process /usr/sbin/nginx\n" : "") + "admin     5100  0.0  0.1 -bash";
+      if (cmd === "kill" || cmd === "pkill" || cmd === "killall") {
+        const t = a.filter(x => !x.startsWith("-"))[0] || "";
+        if (t === "4120" || /python/.test(t)) { s.py = false; return ""; }
+        if (t === "812" || /postgres/.test(t)) { s.pg = false; c.pen += 20; c.notes.push("You killed the database (postgres) on the way."); return ""; }
+        if (t === "1" || t === "702" || /sshd|init/.test(t)) { c.pen += 15; c.notes.push("Killed a system process (" + t + "). Read ps output before killing."); return "Operation not permitted (and a very bad idea)"; }
+        return `kill: (${t}) - No such process`;
+      }
+      if (cmd === "curl") return s.py ? "HTTP/1.0 200 OK\nServer: SimpleHTTP/0.6 Python/3.12\n\n<title>Directory listing for /</title>  (that is the python test server, not the wiki)" : s.nginx ? "HTTP/1.1 200 OK\nServer: nginx\n\n<title>Team wiki</title>" : "curl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused";
+      if (cmd === "check") { if (s.nginx && !s.py) { c.solved = true; return "nginx owns port 80 and the wiki answers.\nReal-world follow-up: tell the dev, and make sure nothing else claims port 80 at boot."; } c.fails++; return "Not yet: " + (s.py ? "port 80 is still taken by the python test server." : "nginx isn't running."); }
+    }
+  },
+  perm: {
+    title: "app01: billing crashes", host: "app01", user: "admin", home: "/home/admin", par: 360,
+    brief: "Ticket: \"Invoices didn't go out, billing service is dead.\" Find out why it crashes, fix it safely and type check.",
+    files: { "/home/admin/NOTES.txt": "app01 runs billing (systemd unit billing.service).\nIt reads /etc/billing/config.yml, which holds the database password.\n", "/etc/billing/config.yml": "db_host: 10.0.5.12\ndb_user: billing\ndb_password: ********\ninvoice_day: 1\n", "/opt/billing/run": "#!/bin/sh\nexec python3 /opt/billing/app.py\n" },
+    dirs: ["/tmp"], meta: {}, state: { owner: "root", group: "root", perm: "600", running: false, warned: false },
+    hints: ["See why it crashes: journalctl -u billing", "Permission denied on the config. Who runs the service (systemctl cat billing) and who owns the file (ls -l /etc/billing)?", "chown root:billing /etc/billing/config.yml and chmod 640 /etc/billing/config.yml, then systemctl restart billing"],
+    help: "Commands: ls -l, cd, cat, systemctl status|restart|cat <svc>, journalctl -u <svc>, id <user>, chown <user[:group]> <file>, chgrp, chmod <mode> <file>, hint, check",
+    run(c, cmd, a) {
+      const s = c.st, P = "/etc/billing/config.yml";
+      c.meta[P] = { perm: permStr(s.perm), owner: s.owner, group: s.group };
+      const readable = () => (s.owner === "billing" && +s.perm[0] >= 4) || (s.group === "billing" && +s.perm[1] >= 4) || +s.perm[2] >= 4;
+      const target = x => { const p = resolve(c, x); return p === P || p === "/etc/billing"; };
+      if (cmd === "systemctl") {
+        const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (svc !== "billing") return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|restart|cat <service>";
+        if (sub === "cat") return "# /etc/systemd/system/billing.service\n[Unit]\nDescription=Billing service\n\n[Service]\nUser=billing\nGroup=billing\nExecStart=/opt/billing/run\nRestart=on-failure\n\n[Install]\nWantedBy=multi-user.target";
+        if (sub === "status") return s.running ? "● billing.service - Billing service\n     Active: active (running)" : "● billing.service - Billing service\n     Active: failed (Result: exit-code) since Sat 2026-12-05 06:00:02\n    Process: 3311 ExecStart=/opt/billing/run (code=exited, status=1/FAILURE)";
+        if (sub === "start" || sub === "restart") { if (!readable()) return "Job for billing.service failed because the control process exited with error code.\nSee \"systemctl status billing.service\" and \"journalctl -xeu billing.service\" for details."; s.running = true; return ""; }
+      }
+      if (cmd === "journalctl") return "Dec 05 06:00:02 app01 billing[3311]: Traceback (most recent call last):\nDec 05 06:00:02 app01 billing[3311]:   File \"/opt/billing/app.py\", line 14, in load_config\nDec 05 06:00:02 app01 billing[3311]: PermissionError: [Errno 13] Permission denied: '/etc/billing/config.yml'\nDec 05 06:00:02 app01 systemd[1]: billing.service: Main process exited, code=exited, status=1/FAILURE";
+      if (cmd === "id") return a[0] === "billing" ? "uid=1002(billing) gid=1002(billing) groups=1002(billing)" : "uid=1000(admin) gid=1000(admin) groups=1000(admin),27(sudo)";
+      if (cmd === "chown") { const f = a.filter(x => !x.startsWith("-")); if (f.length < 2 || !target(f[1])) return "chown: missing operand or wrong file"; const [o, g] = f[0].split(":"); if (o) s.owner = o; if (g) s.group = g; return ""; }
+      if (cmd === "chgrp") { const f = a.filter(x => !x.startsWith("-")); if (f.length < 2 || !target(f[1])) return "chgrp: missing operand or wrong file"; s.group = f[0]; return ""; }
+      if (cmd === "chmod") {
+        const f = a.filter(x => !/^-[A-Z]+$/.test(x)); if (f.length < 2 || !target(f[1])) return "chmod: missing operand or wrong file";
+        let m = f[0];
+        if (/^[0-7]{3,4}$/.test(m)) s.perm = m.slice(-3);
+        else { const sm = m.match(/^([ugoa]*)([+-])([rwx]+)$/); if (!sm) return `chmod: invalid mode: '${m}'`; const who = sm[1] || "a"; const bits = (sm[3].includes("r") ? 4 : 0) | (sm[3].includes("w") ? 2 : 0) | (sm[3].includes("x") ? 1 : 0); const d = s.perm.split("").map(Number); [["u", 0], ["g", 1], ["o", 2]].forEach(([w, i]) => { if (who.includes(w) || who.includes("a")) d[i] = sm[2] === "+" ? d[i] | bits : d[i] & ~bits; }); s.perm = d.join(""); }
+        if (!s.warned && (+s.perm[2] & 2)) { s.warned = true; c.pen += 30; c.notes.push("World-writable config: anyone on the box can change billing settings. Never 777."); }
+        else if (!s.warned && (+s.perm[2] & 4)) { s.warned = true; c.pen += 10; c.notes.push("World-readable config: every account on the box can read the database password."); }
+        return "";
+      }
+      if (cmd === "check") { if (s.running) { c.solved = true; return `billing is running. Config is ${permStr(s.perm)} ${s.owner}:${s.group}.` + (+s.perm[2] ? "" : " Locked down properly."); } c.fails++; return "Not yet: billing is not running."; }
+      if (cmd === "ls" || cmd === "cat") return undefined;
+    }
+  }
+};
+
+function shell(el, job, done) {
+  const list = job.mode === "srv" ? [SRV[job.srv]] : job.scen;
+  let i = 0; const scores = [];
+  const run = () => {
+    const sc = list[i], win = job.mode === "win";
+    const c = { fs: new Map(Object.entries(sc.files || {})), dirs: sc.dirs || [], meta: { ...(sc.meta || {}) }, home: sc.home || "/", cwd: sc.home || "/", user: sc.user || "admin", host: sc.host || "wargame", st: JSON.parse(JSON.stringify(sc.state || {})), pen: 0, notes: [], solved: false, hints: 0, fails: 0 };
+    const runner = win ? WIN[i] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { if (a[0] === sc.pw) { cx.solved = true; return "Correct. Level complete."; } cx.fails++; return "Wrong password."; } };
+    const help = win ? WIN_HELP : sc.help || "Commands: ls [-a] [-l], cd, pwd, cat, grep [-r] [-i], find -name, head, tail, wc -l, clear, hint, submit <password>";
+    const prompt = () => win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
+    const t0 = Date.now(), hist = []; let hp = 0;
+    el.innerHTML = `${list.length > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1} of ${list.length}</span></div><div class="meter"><i style="width:${i / list.length * 100}%"></i></div>` : ""}
+      <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p></div>
+      <div class="term"><div class="tb"><span>${esc(win ? "Command Prompt" : c.user + "@" + c.host)}</span>${sc.par ? `<b id="tTime">0:00 / par ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
+      <div class="out" id="tOut"></div><form class="inrow" id="tForm" autocomplete="off"><span class="pr" id="tPr"></span><input id="tIn" aria-label="Command" spellcheck="false" autocapitalize="off" autocorrect="off"></form></div>
+      <div class="row"><button class="btn ghost" id="tHint">Hint (−${sc.par ? 12 : 15})</button><button class="btn ghost" id="tHelp">Commands</button></div><div class="nx"></div>`;
+    const out = $("#tOut", el), inp = $("#tIn", el);
+    const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = t; out.appendChild(d); out.scrollTop = out.scrollHeight; };
+    const setPr = () => { $("#tPr", el).textContent = prompt(); };
+    let tm = null;
+    if (sc.par) { tm = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); const n = $("#tTime", el); if (n) n.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} / par ${Math.floor(sc.par / 60)}:00`; }, 1000); cleanup = () => clearInterval(tm); }
+    print(win ? "Microsoft Windows [Version 10.0.26100]\n(c) Microsoft Corporation. All rights reserved." : `Welcome to ${c.host}. Type help for commands.`, "sys");
+    setPr();
+    const hint = () => { if (c.hints < sc.hints.length) { print("Hint: " + sc.hints[c.hints], "sys"); c.hints++; } else print("No more hints. You've got this.", "sys"); };
+    const finish = () => {
+      if (tm) clearInterval(tm); cleanup = null;
+      inp.disabled = true;
+      const secs = Math.round((Date.now() - t0) / 1000);
+      const s = job.mode === "srv" ? clamp(100 - 12 * c.hints - 10 * c.fails - c.pen - Math.max(0, (secs - sc.par) / 6)) : clamp(100 - 15 * c.hints - (job.mode === "win" ? 10 : 5) * c.fails);
+      scores.push(s);
+      const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>Solved${job.mode === "srv" ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}. Score ${s}.</strong> Hints used: ${c.hints}.${notes}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
+      $("#tNext", el).focus();
+      $("#tNext", el).onclick = () => { i++; if (i < list.length) run(); else done(scores.reduce((x, y) => x + y, 0) / scores.length, `Scores: ${scores.join(", ")}. ${job.mode === "srv" ? "Time, hints, failed checks and risky commands cost points." : "Hints and wrong answers cost points."}`); };
+    };
+    const exec = line => {
+      print(prompt() + " " + line, "cmd");
+      const raw = line.trim(); if (!raw) return;
+      hist.push(raw); hp = hist.length;
+      let argv = tok(raw); if (argv[0] === "sudo") argv = argv.slice(1);
+      const cmd = win ? (argv[0] || "").toLowerCase() : (argv[0] || ""), a = argv.slice(1), rawNoSudo = raw.replace(/^sudo\s+/, "");
+      if (cmd === "clear" || cmd === "cls") { out.innerHTML = ""; return; }
+      if (cmd === "hint") return hint();
+      if (cmd === "help") return print(help);
+      let r = runner(c, cmd, a, rawNoSudo);
+      if (r === undefined && win && cmd === "hostname") r = "PC-" + sc.prompt.split("\\")[2].replace(">", "").toUpperCase();
+      if (r === undefined && win && cmd === "whoami") r = "contoso\\" + sc.prompt.split("\\")[2].replace(">", "");
+      if (r === undefined && !win && LINUX[cmd]) r = LINUX[cmd](c, a);
+      if (r === undefined && /^:?\s*>/.test(rawNoSudo) && !win) r = "";
+      if (r === undefined) r = win ? `'${argv[0]}' is not recognized as an internal or external command,\noperable program or batch file.` : `${argv[0]}: command not found`;
+      if (r) print(r, c.solved ? "okl" : "");
+      setPr();
+      if (c.solved) finish();
+    };
+    $("#tForm", el).onsubmit = e => { e.preventDefault(); const v = inp.value; inp.value = ""; exec(v); };
+    inp.onkeydown = e => {
+      if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); hp = Math.max(0, hp - 1); inp.value = hist[hp]; }
+      if (e.key === "ArrowDown") { e.preventDefault(); hp = Math.min(hist.length, hp + 1); inp.value = hist[hp] || ""; }
+    };
+    out.onclick = () => inp.focus();
+    $("#tHint", el).onclick = () => { hint(); inp.focus(); };
+    $("#tHelp", el).onclick = () => { print(help); inp.focus(); };
+    inp.focus({ preventScroll: true });
+  };
+  run();
+}
+
+/* ---------- engine: directory admin ---------- */
+function adGame(el, done) {
+  const A = JSON.parse(JSON.stringify(G.adSetup));
+  const users = A.users.map(u => ({ ...u, pwReset: false, mustChange: false, deleted: false }));
+  const declined = new Set(), log = [];
+  let sel = users[0].id, confirmDel = false, newForm = false;
+  const why = ["Unlocked after a verified callback.", "Reset with \"must change\" so only Tom ends up knowing his password.", "Disabled and moved to Leavers: logon blocked, mailbox kept. Deleting would destroy the mail you must keep.", "Access through the group, never rights on the individual account.", "Declined. Admin rights for convenience break least privilege: install the tool for him or deploy it.", "New account in the Sales OU, in SALES-All, enabled."];
+  el.innerHTML = `<div class="ad"><div class="adtasks card"><h3>Requests</h3><ol>${A.tasks.map((t, i) => `<li><span>${esc(t)}</span><button class="mini" data-dec="${i}">Decline</button></li>`).join("")}</ol></div>
+    <div><div class="row" style="justify-content:space-between;margin:0 0 8px"><h3 style="margin:0">Directory users</h3><button class="btn ghost" id="adNew">New user</button></div>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Logon</th><th>OU</th><th>Status</th></tr></thead><tbody id="adBody"></tbody></table></div>
+    <div class="addet card" id="adDet"></div><div class="adlog" id="adLog" aria-live="polite"></div>
+    <div class="row"><button class="btn" id="adSub">Submit work</button></div><div class="nx"></div></div></div>`;
+  const audit = t => { log.unshift(t); $("#adLog", el).innerHTML = log.slice(0, 6).map(l => `<div>${esc(l)}</div>`).join(""); };
+  const live = () => users.filter(u => !u.deleted);
+  const drawTable = () => {
+    $("#adBody", el).innerHTML = live().map(u => `<tr class="${u.id === sel ? "sel" : ""}"><td><button class="ubtn" data-u="${u.id}">${esc(u.name)}</button></td><td>${esc(u.id)}</td><td>${esc(u.ou)}</td><td class="st-${u.status}">${u.status}</td></tr>`).join("");
+    $$(".ubtn", el).forEach(b => b.onclick = () => { sel = b.dataset.u; newForm = false; confirmDel = false; drawTable(); drawDet(); });
+  };
+  const drawDet = () => {
+    const d = $("#adDet", el);
+    if (newForm) {
+      d.innerHTML = `<h3>New user</h3><div class="ctl"><input type="text" id="nuF" placeholder="First name" aria-label="First name"><input type="text" id="nuL" placeholder="Last name" aria-label="Last name"><select id="nuO" aria-label="OU">${A.ous.map(o => `<option>${o}</option>`).join("")}</select></div>
+        <div class="ctl">${A.groups.map(g => `<label><input type="checkbox" value="${g}" class="nuG">${g}</label>`).join("")}</div><div class="row"><button class="btn" id="nuGo">Create account</button><button class="btn ghost" id="nuX">Cancel</button></div>`;
+      $("#nuX", d).onclick = () => { newForm = false; drawDet(); };
+      $("#nuGo", d).onclick = () => {
+        const f = $("#nuF", d).value.trim(), l = $("#nuL", d).value.trim();
+        if (!f || !l) { audit("A new user needs a first and last name."); return; }
+        let id = (f[0] + l).toLowerCase().replace(/[^a-z]/g, ""); while (users.some(u => u.id === id)) id += "2";
+        users.push({ id, name: f + " " + l, ou: $("#nuO", d).value, status: "Enabled", groups: $$(".nuG", d).filter(x => x.checked).map(x => x.value), pwReset: true, mustChange: true, deleted: false });
+        audit(`Created ${f} ${l} (${id}) in ${$("#nuO", d).value}.`); sel = id; newForm = false; drawTable(); drawDet();
+      };
+      return;
+    }
+    const u = users.find(x => x.id === sel && !x.deleted);
+    if (!u) { d.innerHTML = `<p class="muted">Select a user.</p>`; return; }
+    d.innerHTML = `<h3>${esc(u.name)} <span class="muted" style="font-weight:400">(${esc(u.id)})</span></h3>
+      <div>Status: <strong class="st-${u.status}">${u.status}</strong>${u.pwReset ? ` · password reset${u.mustChange ? ", must change at next logon" : ""}` : ""}</div>
+      <div class="chips">${u.groups.map(g => `<span class="chip">${esc(g)}<button aria-label="Remove from ${esc(g)}" data-rg="${esc(g)}">×</button></span>`).join("") || '<span class="muted">No groups</span>'}</div>
+      <div class="ctl">${u.status === "Locked" ? '<button class="mini" id="aUnlock">Unlock</button>' : ""}<button class="mini" id="aToggle">${u.status === "Disabled" ? "Enable" : "Disable"}</button><button class="mini" id="aReset">Reset password</button><label><input type="checkbox" id="aMust"> Must change at next logon</label></div>
+      <div class="ctl"><select id="aOu" aria-label="Move to OU">${A.ous.map(o => `<option ${o === u.ou ? "selected" : ""}>${o}</option>`).join("")}</select><button class="mini" id="aMove">Move</button>
+      <select id="aGrp" aria-label="Add to group">${A.groups.filter(g => !u.groups.includes(g)).map(g => `<option>${g}</option>`).join("")}</select><button class="mini" id="aAdd">Add to group</button></div>
+      <div class="ctl">${confirmDel ? `<span>Delete ${esc(u.name)} for good?</span><button class="mini on" id="aDelY">Delete</button><button class="mini" id="aDelN">Keep</button>` : '<button class="mini" id="aDel">Delete user</button>'}</div>`;
+    const re = () => { drawTable(); drawDet(); };
+    const on = (id, fn) => { const b = $("#" + id, d); if (b) b.onclick = fn; };
+    on("aUnlock", () => { u.status = "Enabled"; audit(`Unlocked ${u.name}.`); re(); });
+    on("aToggle", () => { u.status = u.status === "Disabled" ? "Enabled" : "Disabled"; audit(`${u.status === "Disabled" ? "Disabled" : "Enabled"} ${u.name}.`); re(); });
+    on("aReset", () => { u.pwReset = true; u.mustChange = $("#aMust", d).checked; if (u.status === "Locked") u.status = "Enabled"; audit(`Reset password for ${u.name}${u.mustChange ? " (must change)" : ""}.`); re(); });
+    on("aMove", () => { u.ou = $("#aOu", d).value; audit(`Moved ${u.name} to ${u.ou}.`); re(); });
+    on("aAdd", () => { const g = $("#aGrp", d).value; if (g) { u.groups.push(g); audit(`Added ${u.name} to ${g}.`); re(); } });
+    on("aDel", () => { confirmDel = true; drawDet(); });
+    on("aDelN", () => { confirmDel = false; drawDet(); });
+    on("aDelY", () => { u.deleted = true; confirmDel = false; audit(`Deleted ${u.name}.`); sel = live()[0].id; re(); });
+    $$("[data-rg]", d).forEach(b => b.onclick = () => { u.groups = u.groups.filter(g => g !== b.dataset.rg); audit(`Removed ${u.name} from ${b.dataset.rg}.`); re(); });
+  };
+  $$("[data-dec]", el).forEach(b => b.onclick = () => { const i = +b.dataset.dec; if (declined.has(i)) declined.delete(i); else declined.add(i); b.classList.toggle("on", declined.has(i)); b.textContent = declined.has(i) ? "Declined" : "Decline"; audit(`${declined.has(i) ? "Declined" : "Reopened"} request ${i + 1}.`); });
+  $("#adNew", el).onclick = () => { newForm = true; drawDet(); };
+  $("#adSub", el).onclick = () => {
+    const u = id => users.find(x => x.id === id && !x.deleted);
+    const lisa = users.find(x => !x.deleted && /lisa/i.test(x.name) && /vos/i.test(x.name));
+    const ok = [
+      u("mjansen") && u("mjansen").status === "Enabled",
+      u("tbakker") && u("tbakker").pwReset && u("tbakker").mustChange,
+      u("swit") && u("swit").status === "Disabled" && u("swit").ou === "Leavers",
+      u("arahman") && u("arahman").groups.includes("FIN-Share-RW"),
+      declined.has(4) && u("kdekker") && !u("kdekker").groups.includes("Domain Admins"),
+      lisa && lisa.ou === "Sales" && lisa.groups.includes("SALES-All") && lisa.status === "Enabled"
+    ].map((v, i) => !!v && (i === 4 || !declined.has(i)));
+    const dels = users.filter(x => x.deleted).length, admins = users.filter(x => !x.deleted && x.groups.includes("Domain Admins")).length;
+    const score = ok.filter(Boolean).length / 6 * 100 - 15 * dels - 25 * admins;
+    $("#adSub", el).disabled = true;
+    done(score, `<ol style="margin:0;padding-left:1.3em">${ok.map((v, i) => `<li><strong>${v ? "Done right." : "Missed."}</strong> ${esc(why[i])}</li>`).join("")}</ol>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
+  };
+  drawTable(); drawDet();
+}
+
+/* ---------- engine: dispatch board ---------- */
+function dispatch(el, done) {
+  const D = G.dispatch, techs = D.techs.map(t => ({ ...t, sk: { ...t.sk } }));
+  let i = 0, total = 0, last = "";
+  const value = (t, k) => { const s = t.sk[k.s]; const hi = k.p === "P1" || k.p === "P2"; const fit = hi ? (s === 3 ? 60 : s === 2 ? 30 : 0) : k.train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40); return fit + Math.max(0, 40 - 15 * t.load); };
+  const draw = () => {
+    const k = D.tickets[i];
+    el.innerHTML = `<div class="qhead"><span>Ticket ${i + 1} of ${D.tickets.length}</span><span>Score so far ${i ? Math.round(total / i) : 0}</span></div><div class="meter"><i style="width:${i / D.tickets.length * 100}%"></i></div>
+      ${last}<div class="note"><b>${esc(k.t)}</b><div class="row" style="margin-top:8px"><span class="tag ${k.p === "P1" ? "p1" : ""}">${k.p}</span><span>Needs: <strong>${D.skills[k.s]}</strong></span>${k.train ? "<span>Low pressure: good for training</span>" : ""}</div></div>
+      <div class="techs">${techs.map((t, n) => `<button class="tech" data-t="${n}"><b>${esc(t.n)}</b><div class="sk">${Object.keys(D.skills).map(s => `<span class="${s === k.s ? "need" : ""}">${D.skills[s]}</span><span class="pips ${s === k.s ? "need" : ""}" style="display:flex">${[1, 2, 3].map(p => `<i class="${t.sk[s] >= p ? "f" : ""}"></i>`).join("")}</span>`).join("")}</div><div class="load">Open tickets: ${t.load ? Array.from({ length: t.load }, () => "<i></i>").join("") : "none"}</div></button>`).join("")}</div>`;
+    $$(".tech", el).forEach(b => b.onclick = () => {
+      const t = techs[+b.dataset.t], v = value(t, k), vals = techs.map(x => value(x, k)), best = Math.max(...vals), bt = techs[vals.indexOf(best)];
+      const sc = v / best * 100; total += sc;
+      let why = "";
+      if (v < best) {
+        if ((k.p === "P1" || k.p === "P2") && t.sk[k.s] < 3) why = `a ${k.p} needs your strongest ${D.skills[k.s].toLowerCase()} person`;
+        else if (k.train && t.sk[k.s] === 3) why = "a low-priority job is the moment to let someone less experienced learn";
+        else if (t.load > bt.load) why = `${t.n} already had ${t.load} open ticket${t.load > 1 ? "s" : ""}`;
+        else why = "a better skill match was free";
+      }
+      last = `<div class="fb ${v === best ? "good" : "bad"}" style="margin-bottom:12px">${v === best ? `<strong>Good call:</strong> ${esc(t.n)} takes "${esc(k.t)}".` : `<strong>${esc(t.n)} took it.</strong> Better: ${esc(bt.n)}, because ${esc(why)}.`}</div>`;
+      t.load++; i++;
+      if (i % 2 === 0) techs.forEach(x => x.load = Math.max(0, x.load - 1));
+      if (i < D.tickets.length) draw(); else done(total / D.tickets.length, "Skill match on urgent work, spread load, and let juniors grow on low-risk tickets.");
+    });
+  };
+  draw();
+}
+
+/* ---------- engine: story (major incident) ---------- */
+function story(el, nodes, done) {
+  let i = 0, pts = 0;
+  const max = nodes.reduce((a, n) => a + Math.max(...n.c.map(c => c.p)), 0);
+  const draw = () => {
+    const n = nodes[i], ch = shuffle(n.c);
+    el.innerHTML = `<div class="qhead"><span>Decision ${i + 1} of ${nodes.length}</span><span>${pts} points</span></div><div class="meter"><i style="width:${i / nodes.length * 100}%"></i></div>
+      <div class="note"><p style="margin:0;font-size:18px">${esc(n.s)}</p></div><div class="opts" style="margin-top:14px">${ch.map((c, k) => `<button class="opt" data-k="${k}">${esc(c.t)}</button>`).join("")}</div><div class="fbx"></div>`;
+    $$(".opt", el).forEach(b => b.onclick = () => {
+      const c = ch[+b.dataset.k], top = Math.max(...n.c.map(x => x.p)); pts += c.p;
+      $$(".opt", el).forEach((x, k) => { x.disabled = true; if (ch[k].p === top) x.classList.add("right"); });
+      if (c.p < top) b.classList.add("wrong");
+      $(".fbx", el).innerHTML = `<div class="fb ${c.p === top ? "good" : "bad"}">${esc(c.f)}<div class="row"><button class="btn" id="stN">${i + 1 < nodes.length ? "Next" : "Finish"}</button></div></div>`;
+      $("#stN", el).focus();
+      $("#stN", el).onclick = () => { i++; if (i < nodes.length) draw(); else done(pts / max * 100, `${pts} of ${max} points. Coordinate, communicate, restore, verify, learn.`); };
+    });
+  };
+  draw();
+}
+
+/* ---------- boot ---------- */
+function start(data) {
+  const local = loadLocal();
+  if (data && data.v) S = Object.assign(fresh(), data);
+  else if (local && local.v) S = Object.assign(fresh(), local);
+  view = Math.min(S.stage, 4);
+  renderAll(); openCurrent();
+  if (window.chrome && window.chrome.webview) setSave("Saved on this PC"); else initCloud();
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => S);
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : {});
+}
