@@ -16,9 +16,11 @@ for line in text.splitlines():
 if not out:
     sys.exit(f"CHANGELOG.md has no '## {version}' section")
 body = "\n".join(out).strip()
-body += ("\n\n---\n**Install:** download `Escalation-Setup-%s.exe` and run it (no admin rights needed). "
-         "Or use the portable zip: unpack anywhere and start `Escalation.exe`.\n"
+body += ("\n\n---\n**Windows:** download `Escalation-Setup-{v}.exe` and run it (no admin rights needed), "
+         "or unpack the portable zip and start `Escalation.exe`. "
          "Windows may show *Windows protected your PC* because the app is not code-signed: "
-         "click **More info → Run anyway**. Needs the WebView2 runtime, which Windows 11 already has." % version)
+         "click **More info → Run anyway**.\n\n"
+         "**Android:** open this page on your phone and tap `Escalation-{v}.apk`. "
+         "It installs over the previous version and keeps your progress.").format(v=version)
 sys.stdout.reconfigure(encoding="utf-8")
 print(body)

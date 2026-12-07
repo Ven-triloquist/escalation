@@ -7,7 +7,7 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Sysadmin", "Lead"];
-const fresh = () => ({ v: 1, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null });
+const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null });
 let S = fresh();
 let cleanup = null;
 let view = 0;
@@ -25,6 +25,7 @@ const setSave = t => { $("#save").textContent = t; };
 function loadLocal() { try { const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
 async function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ }
+  if (sync.code) { clearTimeout(sync.timer); sync.timer = setTimeout(syncNow, 600); }
   if (!cloudRef) return;
   if (saving) { again = true; return; }
   saving = true;
@@ -48,6 +49,117 @@ async function initCloud() {
     else if (S.xp > 0) persist();
     setSave("Saved to your account");
   } catch (e) { setSave("Saved in this browser"); }
+}
+
+/* ---------- cross-device sync for the Windows and Android apps ----------
+   The save is stored on a small Cloudflare Worker (sync/ in the repo) under a random sync code.
+   Both devices merge: best score per job and exam wins, so progress from either device is kept.
+   A reset raises "gen", and the higher gen replaces the older save everywhere. */
+const SYNC_URL = "https://escalation-sync.escalation-game.workers.dev/v1/save/";
+const SYNC_KEY = "escalation-sync-code";
+const IN_APP = !!(window.chrome && window.chrome.webview) || /EscalationApp/.test(navigator.userAgent);
+const DEVICE = /Android/.test(navigator.userAgent) ? "this phone" : "this PC";
+const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const sync = { code: null, status: "idle", at: null, busy: false, again: false, timer: 0, entering: false, draft: "", err: "" };
+try { sync.code = localStorage.getItem(SYNC_KEY); } catch (e) { /* no storage */ }
+const fmtCode = c => c.replace(/(.{4})(?=.)/g, "$1-");
+const normCode = t => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const newCode = () => { const b = new Uint8Array(12); crypto.getRandomValues(b); return [...b].map(x => ALPHA[x % ALPHA.length]).join(""); };
+const sorted = o => Object.keys(o || {}).sort().map(k => [k, o[k]]);
+const progKey = s => JSON.stringify([s.gen || 0, s.stage || 0, !!s.finished, sorted(s.done), sorted(s.exams), s.stats || {}]);
+const sum = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
+function merge(a, b) {
+  if ((a.gen || 0) !== (b.gen || 0)) return Object.assign(fresh(), JSON.parse(JSON.stringify((a.gen || 0) > (b.gen || 0) ? a : b)));
+  const m = Object.assign(fresh(), JSON.parse(JSON.stringify(a)));
+  for (const [k, v] of Object.entries(b.done || {})) m.done[k] = Math.max(m.done[k] ?? 0, v);
+  for (const [k, v] of Object.entries(b.exams || {})) m.exams[k] = Math.max(m.exams[k] ?? 0, v);
+  m.stage = Math.max(a.stage || 0, b.stage || 0);
+  m.finished = !!(a.finished || b.finished);
+  m.stats = { tickets: Math.max(a.stats?.tickets || 0, b.stats?.tickets || 0), sla: Math.max(a.stats?.sla || 0, b.stats?.sla || 0) };
+  m.xp = sum(m.done) + 2 * sum(m.exams);
+  return m;
+}
+function syncLabel() {
+  if (!IN_APP) return;
+  if (!sync.code) return setSave("Saved on " + DEVICE);
+  if (sync.status === "ok") return setSave("Synced " + sync.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  if (sync.status === "err") return setSave("Saved on " + DEVICE + ", not synced");
+  setSave("Syncing…");
+}
+async function syncNow() {
+  if (!sync.code) return;
+  if (sync.busy) { sync.again = true; return; }
+  sync.busy = true; sync.status = "busy"; renderSync();
+  try {
+    const r = await fetch(SYNC_URL + sync.code, { cache: "no-store" });
+    let remote = null;
+    if (r.ok) remote = (await r.json()).state;
+    else if (r.status !== 404) throw new Error("server answered " + r.status);
+    const merged = remote ? merge(S, remote) : S;
+    merged.cur = S.cur;
+    if (progKey(merged) !== progKey(S)) {
+      S = merged;
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* no storage */ }
+      renderTop(); drawRoute(); renderSide();
+    }
+    if (!remote || progKey(remote) !== progKey(S)) {
+      const p = await fetch(SYNC_URL + sync.code, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: { ...S, cur: null } }) });
+      if (!p.ok) throw new Error("server answered " + p.status);
+    }
+    sync.status = "ok"; sync.at = new Date(); sync.err = "";
+  } catch (e) {
+    sync.status = "err"; sync.err = e && e.message && !/fetch/i.test(e.message) ? e.message : "no connection";
+  }
+  sync.busy = false; renderSync();
+  if (sync.again) { sync.again = false; syncNow(); }
+}
+function setCode(c) { sync.code = c; try { if (c) localStorage.setItem(SYNC_KEY, c); else localStorage.removeItem(SYNC_KEY); } catch (e) { /* no storage */ } }
+async function connectCode(raw) {
+  const c = normCode(raw);
+  if (!/^[A-HJKMNP-Z2-9]{12}$/.test(c)) return "A sync code has 12 letters and digits, like ABCD-EFGH-JK23.";
+  try {
+    const r = await fetch(SYNC_URL + c, { cache: "no-store" });
+    if (r.status === 404) return "No save found for that code. Check it, or turn on sync on the other device first.";
+    if (!r.ok) return "The sync server answered " + r.status + ". Try again in a minute.";
+  } catch (e) { return "No connection to the sync server. Check the internet and try again."; }
+  setCode(c); sync.entering = false; sync.draft = ""; await syncNow(); return "";
+}
+function renderSync() {
+  syncLabel();
+  const box = $("#syncCard", side);
+  if (!box) return;
+  if (!sync.code) {
+    box.innerHTML = `<h3>Sync between devices</h3><p class="muted">Play on your PC and your phone with the same progress. Turn it on here, then type the code on the other device.</p>
+      ${sync.entering ? `<div class="ctl"><input type="text" id="syCode" placeholder="ABCD-EFGH-JK23" aria-label="Sync code" value="${esc(sync.draft)}" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="syGo">Connect</button><button class="btn ghost" id="syX">Cancel</button></div>`
+        : `<div class="row"><button class="btn" id="syOn">Turn on sync</button><button class="btn ghost" id="syHave">I have a code</button></div>`}
+      ${sync.err ? `<p class="syerr">${esc(sync.err)}</p>` : ""}`;
+    const on = (id, fn) => { const b = $("#" + id, box); if (b) b.onclick = fn; };
+    on("syOn", () => { sync.err = ""; setCode(newCode()); syncNow(); });
+    on("syHave", () => { sync.err = ""; sync.entering = true; renderSync(); $("#syCode", box).focus(); });
+    on("syX", () => { sync.entering = false; sync.err = ""; renderSync(); });
+    on("syGo", async () => { const b = $("#syGo", box); b.disabled = true; b.textContent = "Checking…"; sync.err = await connectCode($("#syCode", box).value); renderSync(); });
+    const inp = $("#syCode", box);
+    if (inp) { inp.oninput = () => { sync.draft = inp.value; }; inp.onkeydown = e => { if (e.key === "Enter") $("#syGo", box).click(); }; }
+    return;
+  }
+  const st = sync.status === "ok" ? `Synced at ${sync.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Your progress is in the cloud.`
+    : sync.status === "err" ? `Not synced: ${esc(sync.err)}. Your progress is safe on ${DEVICE} and syncs when the connection is back.`
+    : "Syncing…";
+  box.innerHTML = `<h3>Sync between devices</h3><p class="muted" style="margin:0">Your sync code</p><div class="sycode">${fmtCode(sync.code)}</div>
+    <p class="${sync.status === "err" ? "syerr" : sync.status === "ok" ? "syok" : "muted"}">${st}</p>
+    <p class="muted" style="font-size:14px">Type this code on your other device under "I have a code". Keep it private: anyone with it can load or overwrite this save.</p>
+    <div class="row"><button class="btn" id="syNow" ${sync.busy ? "disabled" : ""}>Sync now</button><button class="btn ghost" id="syCopy">Copy code</button><button class="btn ghost" id="syOff">Turn off</button></div>`;
+  $("#syNow", box).onclick = () => syncNow();
+  $("#syCopy", box).onclick = async e => { try { await navigator.clipboard.writeText(fmtCode(sync.code)); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Copy failed"; } };
+  $("#syOff", box).onclick = () => {
+    box.querySelector(".row").outerHTML = `<p>Stop syncing on ${DEVICE}? The cloud copy stays, so you can reconnect with the code.</p><div class="row"><button class="btn warn" id="syOffY">Turn off</button><button class="btn ghost" id="syOffN">Keep syncing</button></div>`;
+    $("#syOffY", box).onclick = () => { setCode(null); sync.status = "idle"; renderSync(); };
+    $("#syOffN", box).onclick = () => renderSync();
+  };
+}
+if (IN_APP) {
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+  window.addEventListener("online", () => syncNow());
 }
 
 /* ---------- header, route, side panel ---------- */
@@ -138,13 +250,14 @@ function renderSide() {
         <div><b>${slaPct}</b><span>SLA met (${S.stats.tickets} tickets)</span></div>
       </div>
       <div id="resetBox"><button class="mini" id="reset">Reset progress</button></div>
-    </section>`;
+    </section>${IN_APP ? '<section class="card" id="syncCard"></section>' : ""}`;
+  renderSync();
   $$(".jb[data-job]", side).forEach(b => b.onclick = () => openJob(b.dataset.job));
   $$(".jb[data-exam]", side).forEach(b => b.onclick = () => openExam(+b.dataset.exam));
   $("#reset", side).onclick = () => {
-    $("#resetBox", side).innerHTML = `<p>Erase all progress and start again as a trainee?</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
+    $("#resetBox", side).innerHTML = `<p>Erase all progress and start again as a trainee?${sync.code ? " This also resets your other synced devices." : ""}</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
     $("#rsNo", side).onclick = renderSide;
-    $("#rsYes", side).onclick = () => { S = fresh(); view = 0; persist(); renderAll(); openCurrent(); };
+    $("#rsYes", side).onclick = () => { const g = (S.gen || 0) + 1; S = fresh(); S.gen = g; view = 0; persist(); renderAll(); openCurrent(); };
   };
 }
 function renderAll() { renderTop(); drawRoute(); renderSide(); }
@@ -928,7 +1041,7 @@ function start(data) {
   else if (local && local.v) S = Object.assign(fresh(), local);
   view = Math.min(S.stage, 4);
   renderAll(); openCurrent();
-  if (window.chrome && window.chrome.webview) setSave("Saved on this PC"); else initCloud();
+  if (IN_APP) { syncLabel(); syncNow(); } else initCloud();
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => S);

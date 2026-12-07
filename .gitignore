@@ -10,3 +10,16 @@ notes.md
 *.pfx
 *.p12
 password.txt
+
+# Android
+.gradle/
+build/
+local.properties
+*.apk
+*.keystore
+.idea/
+*.iml
+# Cloudflare
+node_modules/
+.wrangler/
+.dev.vars

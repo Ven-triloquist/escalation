@@ -1,0 +1,9 @@
+# Escalation save sync. Deploy from this folder: npx wrangler deploy
+name = "escalation-sync"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "SAVES"
+id = "9a63aee60d5e4ea1bc9967954aaa609b"

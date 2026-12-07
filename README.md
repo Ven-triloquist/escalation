@@ -10,12 +10,14 @@ Linux servers, dispatching a team, running a major incident and spotting phishin
 - `web/` is the game itself (plain HTML, CSS and JavaScript). The same files run as a Claude artifact page.
 - `src/Escalation/` is a small WPF app that shows `web/` in WebView2, so it runs as a Windows app.
 - `installer/Escalation.iss` is the per-user Inno Setup installer.
+- `android/` is the Android app (Kotlin, WebView). Gradle copies `web/` into the APK's assets. Package `dev.escalation`, signed with the key in `Projects/escalation-signing` (secrets `ESCALATION_KEYSTORE_B64` / `ESCALATION_KEYSTORE_PASSWORD`).
+- `sync/` is the save-sync server: a Cloudflare Worker with one KV namespace on the free plan, at `https://escalation-sync.escalation-game.workers.dev`. Deploy changes with `npx wrangler deploy` from that folder. The apps store the save under a random 12-character sync code and merge progress (best score per job and exam wins, and a reset raises `gen`).
 
 ## Build
 
 There is no local build. Every push to `main` makes GitHub Actions publish a self-contained `Escalation.exe`,
-build the installer and portable zip, and create release `v<Version>` from the `<Version>` in
-`src/Escalation/Escalation.csproj` and the matching section of `CHANGELOG.md`.
+build the installer, the portable zip and the signed APK, and create release `v<Version>` from the `<Version>` in
+`src/Escalation/Escalation.csproj` (the Android version is derived from it) and the matching section of `CHANGELOG.md`.
 
 To ship a change: bump `<Version>`, add a `## x.y.z` section to `CHANGELOG.md`, push.
 

@@ -1,5 +1,8 @@
 name: Build and release
 
+# One version for the whole game (src/Escalation/Escalation.csproj <Version>).
+# Every push to main builds the Windows app and the Android app, then puts both in release v<Version>.
+
 on:
   push:
     branches: [main]
@@ -9,18 +12,16 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
 
       - name: Check the game scripts
         run: |
@@ -36,9 +37,9 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
           Write-Host "Version $v"
 
-      - name: Release notes
+      - name: Release notes exist
         shell: bash
-        run: python tools/changelog-section.py "${{ steps.ver.outputs.version }}" > notes.md
+        run: python tools/changelog-section.py "${{ steps.ver.outputs.version }}" > /dev/null
 
       - name: Publish (self-contained exe + web folder)
         run: >
@@ -49,7 +50,6 @@ jobs:
       - name: Check the publish folder
         shell: pwsh
         run: |
-          Get-ChildItem -Recurse publish | Format-Table FullName, Length
           if (-not (Test-Path publish/Escalation.exe)) { throw "Escalation.exe missing" }
           if (-not (Test-Path publish/web/index.html)) { throw "web/index.html missing" }
 
@@ -67,20 +67,91 @@ jobs:
             choco install innosetup -y --no-progress | Out-Null
             $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
           }
-          Write-Host "Using $($iscc.FullName)"
           & $iscc.FullName "/DAppVersion=${{ steps.ver.outputs.version }}" installer/Escalation.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem dist | Format-Table Name, Length
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check strings
+        run: node tools/check-strings.mjs
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      # Sign with the same key every time, so a new APK installs over the old one.
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ESCALATION_KEYSTORE_B64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/escalation.p12"
+          echo "ESCALATION_KEYSTORE=$RUNNER_TEMP/escalation.p12" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          ESCALATION_KEYSTORE_PASSWORD: ${{ secrets.ESCALATION_KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: |
+          VERSION=$(grep -oP '<Version>\K[^<]+' ../src/Escalation/Escalation.csproj)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk "../dist/Escalation-$VERSION.apk"
+          unzip -l "../dist/Escalation-$VERSION.apk" | grep -q "assets/web/index.html"
+
+      # Fails the build if the APK isn't signed with the Escalation key
+      # (an APK with another key would refuse to install as an update).
+      - name: Check signing certificate
+        run: |
+          set -o pipefail
+          APKSIGNER=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "../dist/Escalation-$VERSION.apk" | tee certs.txt
+          grep -qi "f1bfe4082a365a8d058ce801065ea7500b520bb790fb3106f4426d5e01d6e00f" certs.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Create or update release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="${{ steps.ver.outputs.version }}"
+          v="${{ needs.windows.outputs.version }}"
+          python3 tools/changelog-section.py "$v" > notes.md
+          ls -l dist
           if gh release view "v$v" >/dev/null 2>&1; then
             gh release upload "v$v" dist/* --clobber
             gh release edit "v$v" --notes-file notes.md
           else
-            gh release create "v$v" dist/* --title "Escalation $v" --notes-file notes.md
+            gh release create "v$v" dist/* --title "Escalation $v" --notes-file notes.md --latest
           fi
