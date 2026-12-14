@@ -4,6 +4,8 @@ An IT support career game: start as a trainee bench tech and work your way up to
 Five stages, three hands-on jobs and a certification exam each: PC building, ticket triage, a live helpdesk
 shift with SLA clocks, a Linux terminal wargame, a Windows network lab, a user directory console, broken
 Linux servers, dispatching a team, running a major incident and spotting phishing.
+Every run draws a new set of questions, tickets, faults and levels from bigger pools, and a daily shift
+changes every day.
 
 ## Layout
 

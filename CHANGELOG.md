@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- **A new set every time you play**: quizzes, exams, bench repairs, triage, phishing, dispatch and the live shift now draw from bigger pools, so replaying a job gives you different questions and tickets. About 150 quiz and exam questions in total, up from about 60.
+- **Daily shift**: after the Service Desk exam, a new card offers six live tickets that change every day. Play as often as you like; your best score per day is kept and synced between devices.
+- **More wargame levels**: each of the five levels picks one of two puzzles (a docs folder, a file called "-", a hidden key, the last line of a log, capitals in grep), and the passwords change every run.
+- **Network lab, three new faults**: a wrong gateway, a leftover proxy and a duplicate IP address. Each run picks three of the six. New commands: arp, route, curl and netsh winhttp.
+- **Three new broken servers**: a memory leak that trips the OOM killer, an expired HTTPS certificate, and an nginx typo you fix with sed because there is no editor. Each server job picks one of two problems.
+- **Directory admin, nine kinds of request**: new hires, movers, returners, shares, unlocks, resets, leavers, and requests you should turn down. Names and departments change every run.
+- **Two new major incidents**: ransomware on a file server and a mail outage, next to the VPN outage.
+- **Fixed**: picking a job from the Jobs list on a phone now opens it at the top instead of where you were scrolled.
+
 ## 0.3.0
 
 - **Jobs bar on your phone**: a bar at the bottom shows your current job and how far you are in the stage. Tap **Jobs** to switch to another job, exam or stage without scrolling. On Android the back gesture closes that list.

@@ -3,12 +3,15 @@ const G = window.GAME;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const shuffle = (a, rnd = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from a bigger pool: every run plays a new set
+// Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
+const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.3.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.4.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Sysadmin", "Lead"];
-const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null });
+const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, finished: false, cur: null });
 let S = fresh();
 let cleanup = null;
 let view = 0;
@@ -67,13 +70,15 @@ const fmtCode = c => c.replace(/(.{4})(?=.)/g, "$1-");
 const normCode = t => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const newCode = () => { const b = new Uint8Array(12); crypto.getRandomValues(b); return [...b].map(x => ALPHA[x % ALPHA.length]).join(""); };
 const sorted = o => Object.keys(o || {}).sort().map(k => [k, o[k]]);
-const progKey = s => JSON.stringify([s.gen || 0, s.stage || 0, !!s.finished, sorted(s.done), sorted(s.exams), s.stats || {}]);
+const progKey = s => JSON.stringify([s.gen || 0, s.stage || 0, !!s.finished, sorted(s.done), sorted(s.exams), s.stats || {}, sorted(s.daily)]);
 const sum = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
 function merge(a, b) {
   if ((a.gen || 0) !== (b.gen || 0)) return Object.assign(fresh(), JSON.parse(JSON.stringify((a.gen || 0) > (b.gen || 0) ? a : b)));
   const m = Object.assign(fresh(), JSON.parse(JSON.stringify(a)));
   for (const [k, v] of Object.entries(b.done || {})) m.done[k] = Math.max(m.done[k] ?? 0, v);
   for (const [k, v] of Object.entries(b.exams || {})) m.exams[k] = Math.max(m.exams[k] ?? 0, v);
+  m.daily = m.daily || {};
+  for (const [k, v] of Object.entries(b.daily || {})) m.daily[k] = Math.max(m.daily[k] ?? 0, v);
   m.stage = Math.max(a.stage || 0, b.stage || 0);
   m.finished = !!(a.finished || b.finished);
   m.stats = { tickets: Math.max(a.stats?.tickets || 0, b.stats?.tickets || 0), sla: Math.max(a.stats?.sla || 0, b.stats?.sla || 0) };
@@ -247,6 +252,7 @@ function renderSide() {
       <p class="muted">${lock ? "Locked. Pass the previous certification exam to get promoted here." : esc(st.blurb)}</p>
       ${jobList(view)}
     </section>${IN_APP ? '<section class="card" id="syncCard"></section>' : ""}
+    ${dailyCard()}
     <section class="card">
       <h3>Practise this for real</h3>
       <ul class="real">${real}</ul>
@@ -263,6 +269,7 @@ function renderSide() {
   renderSync();
   renderBar();
   bindJobs(side);
+  const db = $("#dailyGo", side); if (db) db.onclick = openDaily;
   $("#reset", side).onclick = () => {
     $("#resetBox", side).innerHTML = `<p>Erase all progress and start again as a trainee?${sync.code ? " This also resets your other synced devices." : ""}</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
     $("#rsNo", side).onclick = renderSide;
@@ -279,6 +286,7 @@ function curTitle() {
   if (c.t === "job" && jobById(c.id)) return jobById(c.id).title;
   if (c.t === "exam") return G.stages[c.st].cert + " exam";
   if (c.t === "end") return "Head of support";
+  if (c.t === "daily") return "Daily shift";
   return "Pick a job";
 }
 function renderBar() {
@@ -293,8 +301,10 @@ function drawSheet() {
   sheet.innerHTML = `<div class="grip"></div><div class="shhead"><h3 id="shTitle">Jobs</h3><button class="xbtn" id="shX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     <div class="stabs" role="group" aria-label="Stages">${G.stages.map((s, i) => `<button data-sv="${i}" class="${i === v ? "sel" : ""}" ${unlocked(i) ? "" : "disabled"} aria-pressed="${i === v}">${esc(SHORT[i])}<small>${examPassed(i) ? "passed" : unlocked(i) ? "stage " + (i + 1) : "locked"}</small></button>`).join("")}</div>
     <p class="role">Stage ${v + 1} of 5: ${esc(st.role)}</p><h3>${esc(st.name)}</h3>
-    ${jobList(v)}`;
+    ${jobList(v)}
+    ${dailyOpen() ? `<ol class="jobs"><li><button class="jb${(S.cur || {}).t === "daily" ? " cur" : ""}" id="shDaily"><i class="led ${S.daily && S.daily[today()] != null ? "ok" : ""}"></i><span>Daily shift<br><small>Six tickets, new every day</small></span><small>${S.daily && S.daily[today()] != null ? "Today " + S.daily[today()] : "Not played today"}</small></button></li></ol>` : ""}`;
   $("#shX", sheet).onclick = closeSheet;
+  const sd = $("#shDaily", sheet); if (sd) sd.onclick = () => { closeSheet(); openDaily(); };
   $$("[data-sv]", sheet).forEach(b => b.onclick = () => { sheetView = +b.dataset.sv; drawSheet(); });
   bindJobs(sheet, closeSheet);
 }
@@ -311,6 +321,9 @@ function closeSheet(fromBack) {
   sheet.close();
   if (fromBack !== true) { try { if (history.state && history.state.sheet) history.back(); } catch (e) { /* sandboxed page */ } }
 }
+// Stepping back out of the sheet's history entry must not scroll the page back to where it was:
+// a job picked in the sheet opens at the top.
+try { history.scrollRestoration = "manual"; } catch (e) { /* not supported */ }
 sheet.addEventListener("cancel", e => { e.preventDefault(); closeSheet(); });
 window.addEventListener("popstate", () => closeSheet(true));
 sheet.addEventListener("click", e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && e.clientY < r.top) closeSheet(); });
@@ -360,6 +373,7 @@ function nextTarget() {
   return { t: "exam", st: i };
 }
 function openCurrent() {
+  if (S.cur && S.cur.t === "daily" && dailyOpen()) return openDaily();
   const c = S.cur && (S.cur.t === "job" ? jobById(S.cur.id) && unlocked(jobById(S.cur.id).stage) : S.cur.t === "exam" ? jobsPassed(S.cur.st) : S.finished) ? S.cur : nextTarget();
   if (c.t === "job") openJob(c.id); else if (c.t === "exam") openExam(c.st); else openEnd();
 }
@@ -371,8 +385,8 @@ function openJob(id) {
   S.cur = { t: "job", id }; view = j.stage;
   const el = frame(j.title, j.intro);
   const fin = (sc, det) => finishJob(j, sc, det);
-  ({ quiz: () => quiz(el, j.items, fin), build: () => build(el, fin), trouble: () => trouble(el, j.cases, fin), shift: () => shift(el, fin),
-     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, fin), story: () => story(el, j.nodes, fin) })[j.kind]();
+  ({ quiz: () => quiz(el, pick(j.items, j.ask || j.items.length), fin), build: () => build(el, fin), trouble: () => trouble(el, pick(j.cases, j.ask || j.cases.length), fin), shift: () => shift(el, fin),
+     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, pick(j.stories, 1)[0], fin) })[j.kind]();
   renderSide(); drawRoute();
 }
 function openExam(st) {
@@ -380,7 +394,7 @@ function openExam(st) {
   S.cur = { t: "exam", st }; view = st;
   const s = G.stages[st];
   const el = frame(s.cert + " exam", `Eight questions, ${EXAM_PASS}% to pass. Passing promotes you to the next stage. The real-world equivalent is ${s.realCert}.`);
-  quiz(el, s.exam, (sc, det) => finishExam(st, sc, det));
+  quiz(el, pick(s.exam, 8), (sc, det) => finishExam(st, sc, det));
   renderSide(); drawRoute();
 }
 function result(score, pass, title, det, retry) {
@@ -411,6 +425,35 @@ function finishExam(st, sc, det) {
   persist(); renderAll();
   result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", promo + det, () => openExam(st));
 }
+/* ---------- daily shift: the same six tickets for everyone on one day, best score per day ---------- */
+const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const dailyOpen = () => S.stage >= 2 || S.finished; // after the Helpdesk exam, where the live shift is learned
+const daySeed = d => { let h = 2166136261; for (const ch of "escalation " + d) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+function dailyCard() {
+  const D = S.daily || {}, d = today(), days = Object.keys(D).length, best = days ? Math.max(...Object.values(D)) : null;
+  if (!dailyOpen()) return `<section class="card"><h3>Daily shift</h3><p class="muted">Six live tickets, a new set every day. Opens after the Service Desk exam.</p></section>`;
+  return `<section class="card"><h3>Daily shift</h3><p class="muted">Six live tickets, a new set every day. Play as often as you like: your best score counts.</p>
+    <div class="stats"><div><b>${D[d] ?? "–"}</b><span>today's best</span></div><div><b>${best ?? "–"}</b><span>best ever</span></div><div><b>${days}</b><span>days played</span></div></div>
+    <button class="btn" id="dailyGo">${D[d] != null ? "Play today's shift again" : "Play today's shift"}</button></section>`;
+}
+function openDaily() {
+  stop();
+  S.cur = { t: "daily" }; const d = today();
+  const el = frame("Daily shift", `Six tickets for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}. Same rules as the live shift: set the priority, investigate, fix or escalate, write the note.`);
+  shift(el, (sc, det) => {
+    stop(); sc = clamp(sc);
+    S.daily = S.daily || {};
+    const prev = S.daily[d], best = prev == null || sc > prev;
+    if (best) S.daily[d] = sc;
+    const keep = Object.keys(S.daily).sort().slice(-60); // keep two months of history
+    S.daily = Object.fromEntries(keep.map(k => [k, S.daily[k]]));
+    persist(); renderAll();
+    result(sc, sc >= PASS, "Daily shift", (best && prev != null ? `<p><strong>New best for today</strong> (was ${prev}).</p>` : "") + det, openDaily);
+    const r = $("#rsRetry", ws); if (r) r.textContent = "Play again";
+  }, seeded(daySeed(d)));
+  renderSide(); drawRoute();
+}
+
 function openEnd() {
   stop(); S.cur = { t: "end" }; view = 4;
   const rows = G.stages.map((s, i) => `<tr><td>${esc(s.name)}</td><td>${s.jobs.map(j => S.done[j.id] ?? "–").join(" / ")}</td><td>${S.exams[i] ?? "–"}</td></tr>`).join("");
@@ -504,10 +547,10 @@ function build(el, done) {
     });
   };
   const after = () => {
-    const c = $(".choice", el);
-    c.innerHTML = `<div class="fb bad"><strong>Power on.</strong> Fans spin, the screen stays black and the DRAM debug LED is lit.</div><div class="sub2" style="margin-top:12px"></div>`;
-    quiz($(".sub2", c), G.buildAfter, (sc, det, right) => {
-      const wrong = G.buildAfter.length - right;
+    const c = $(".choice", el), sc0 = pick(G.buildAfter, 1)[0];
+    c.innerHTML = `<div class="fb bad"><strong>${esc(sc0.sym)}</strong></div><div class="sub2" style="margin-top:12px"></div>`;
+    quiz($(".sub2", c), sc0.qs, (sc, det, right) => {
+      const wrong = sc0.qs.length - right;
       done(100 - 6 * mistakes - 15 * wrong, `${mistakes} assembly mistake${mistakes === 1 ? "" : "s"} and ${wrong} wrong diagnos${wrong === 1 ? "is" : "es"}. Each wrong part order costs 6 points.`);
     }, true);
   };
@@ -554,9 +597,9 @@ function trouble(el, cases, done) {
 }
 
 /* ---------- engine: live shift ---------- */
-function shift(el, done) {
+function shift(el, done, rnd) {
   const SLA = { P1: 75, P2: 110, P3: 160, P4: 220 }, PR = ["P1", "P2", "P3", "P4"];
-  const pool = shuffle(G.shiftTickets).slice(0, 6);
+  const pool = pick(G.shiftTickets, 6, rnd); // rnd is seeded for the daily shift
   const q = []; let sel = null, t = 0, next = 22, paused = false, results = [];
   el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">SLA met 0</span><button class="mini" id="shPause">Pause</button></div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
   const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -628,7 +671,7 @@ function shift(el, done) {
 
 /* ---------- engine: classify (triage, phishing) ---------- */
 function classify(el, job, done) {
-  const items = shuffle(job.items); let i = 0, total = 0;
+  const items = pick(job.items, job.ask || job.items.length); let i = 0, total = 0;
   const show = () => {
     const it = items[i], pick = {};
     const card = job.render === "mail"
@@ -713,7 +756,7 @@ const LINUX = {
       return (args.length > 1 ? t + ":\n" : "") + body;
     }).join("\n");
   },
-  cat: (c, a) => a.length ? a.filter(x => !x.startsWith("-")).map(f => { const p = resolve(c, f); if (c.fs.has(p)) return c.fs.get(p).replace(/\n$/, ""); if (isDir(c, p)) return `cat: ${f}: Is a directory`; return `cat: ${f}: No such file or directory`; }).join("\n") : "cat: missing file operand",
+  cat: (c, a) => a.includes("-") ? "(cat - reads from the keyboard: a lone - means standard input, not a file. To read a file named -, give a path to it.)" : a.length ? a.filter(x => !x.startsWith("-")).map(f => { const p = resolve(c, f); if (c.fs.has(p)) return c.fs.get(p).replace(/\n$/, ""); if (isDir(c, p)) return `cat: ${f}: Is a directory`; return `cat: ${f}: No such file or directory`; }).join("\n") : "cat: missing file operand",
   head: (c, a, tail) => {
     let n = 10; const i = a.indexOf("-n"); if (i > -1) { n = +a[i + 1] || 10; a = a.filter((x, k) => k !== i && k !== i + 1); }
     const f = a.find(x => !x.startsWith("-")); if (!f) return "missing file operand";
@@ -762,8 +805,8 @@ const pingFail = h => `\nPinging ${h} with 32 bytes of data:\n` + [0, 1, 2, 3].m
 const noHost = h => `Ping request could not find host ${h}. Please check the name and try again.`;
 const NAMES = { "intranet.contoso.local": "10.0.0.80", "intranet": "10.0.0.80", "google.com": "142.250.179.206", "www.google.com": "142.250.179.206", "contoso.com": "20.70.246.20", "printer": "192.168.10.20" };
 const ipOf = h => /^\d+\.\d+\.\d+\.\d+$/.test(h) ? h : NAMES[h.toLowerCase()];
-const WIN = [
-  (c, cmd, a, raw) => { // no DHCP
+const WIN = {
+  dhcp: (c, cmd, a, raw) => { // no DHCP
     const s = c.st, sw = (a[0] || "").toLowerCase();
     const conf = () => s.dhcp ? { ip: "10.0.20.57", mask: "255.255.255.0", gw: "10.0.20.1", dns: "10.0.0.53" } : { ip: "169.254.23.7", mask: "255.255.0.0", gw: "", dns: "fec0:0:0:ffff::1%1", apipa: true };
     if (cmd === "ipconfig") {
@@ -776,7 +819,7 @@ const WIN = [
     if (cmd === "nslookup") return s.dhcp ? `Server:  dc01.contoso.local\nAddress:  10.0.0.53\n\nName:    ${a[0] || "contoso.local"}\nAddress:  ${ipOf(a[0] || "") || "10.0.0.10"}` : "DNS request timed out.\n    timeout was 2 seconds.\n*** Can't find server name: no response from server";
     if (cmd === "check") { if (s.dhcp) { c.solved = true; return "Lease 10.0.20.57 from DHCP, gateway answers. Maria is back online."; } c.fails++; return "Not yet: Maria still has no working address."; }
   },
-  (c, cmd, a, raw) => { // wrong DNS
+  dns: (c, cmd, a, raw) => { // wrong DNS
     const s = c.st, sw = (a[0] || "").toLowerCase(), ok = s.dns === "10.0.0.53";
     if (cmd === "ipconfig") { if (sw === "/flushdns") { s.flushed = true; return "Successfully flushed the DNS Resolver Cache."; } if (sw === "/release" || sw === "/renew") return ipcfg({ ip: "10.0.20.88", mask: "255.255.255.0", gw: "10.0.20.1" }); return ipcfg({ ip: "10.0.20.88", mask: "255.255.255.0", gw: "10.0.20.1", dns: s.dns, dhcp: false }, sw === "/all"); }
     if (cmd === "ping" || cmd === "tracert") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(h); if (!isIp && !ok) return noHost(h); const ip = ipOf(h); if (!ip) return noHost(h); return pingOk(h, ip); }
@@ -784,16 +827,52 @@ const WIN = [
     if (/^(netsh)$/i.test(cmd) && /set\s+dns(servers)?/i.test(raw) || /^set-dnsclientserveraddress$/i.test(cmd)) { const ips = raw.match(/\d+\.\d+\.\d+\.\d+/g); if (!ips) return "The syntax supplied for this command is not valid. Check help for the correct syntax."; s.dns = ips[0]; return ""; }
     if (cmd === "check") { if (ok) { c.solved = true; return "intranet.contoso.local resolves to 10.0.0.80 via 10.0.0.53. Pieter's browser works again." + (s.flushed ? "" : " (Tip: ipconfig /flushdns clears old failed lookups.)"); } c.fails++; return `Not yet: names still don't resolve. DNS server is ${s.dns}.`; }
   },
-  (c, cmd, a, raw) => { // subnet mask
+  mask: (c, cmd, a, raw) => { // subnet mask
     const s = c.st, sw = (a[0] || "").toLowerCase(), ok = s.mask === "255.255.255.0";
     if (cmd === "ipconfig") { if (sw === "/flushdns") return "Successfully flushed the DNS Resolver Cache."; return ipcfg({ ip: "192.168.10.130", mask: s.mask, gw: "192.168.10.1", dns: "192.168.10.1", dhcp: false }, sw === "/all"); }
     if (cmd === "ping" || cmd === "tracert") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; const ip = ipOf(h); if (!ip) return noHost(h); if (ip.startsWith("192.168.10.") && !ok && +ip.split(".")[3] < 128) return pingUnreach(ip, "192.168.10.130"); if (!ip.startsWith("192.168.10.") && !ok) return pingFail(h); return pingOk(h, ip, 1); }
     if (cmd === "nslookup") return ok ? `Server:  router.contoso.local\nAddress:  192.168.10.1\n\nName:    ${a[0]}\nAddress:  ${ipOf(a[0] || "") || "192.168.10.20"}` : "DNS request timed out.\n    timeout was 2 seconds.";
     if (/^netsh$/i.test(cmd) && /set\s+addr(ess)?/i.test(raw) || /^new-netipaddress$/i.test(cmd)) { const m = raw.match(/255\.255\.255\.\d+/); const pl = raw.match(/-prefixlength\s+(\d+)/i); if (pl) { s.mask = pl[1] === "24" ? "255.255.255.0" : "255.255.255.128"; return ""; } if (!m) return "The syntax supplied for this command is not valid. Check help for the correct syntax."; s.mask = m[0]; return ""; }
     if (cmd === "check") { if (ok) { c.solved = true; return "Mask /24: printer 192.168.10.20 and gateway answer. Test page printed."; } c.fails++; return "Not yet: 192.168.10.20 is still unreachable."; }
+  },
+  gw: (c, cmd, a, raw) => { // wrong default gateway
+    const s = c.st, sw = (a[0] || "").toLowerCase(), ok = s.gw === "192.168.20.1";
+    const conf = all => ipcfg({ ip: "192.168.20.45", mask: "255.255.255.0", gw: s.gw, dns: "10.0.0.53", dhcp: false }, all);
+    const local = ip => ip.startsWith("192.168.20.");
+    if (cmd === "ipconfig") { if (sw === "/flushdns") return "Successfully flushed the DNS Resolver Cache."; return conf(sw === "/all"); }
+    if (cmd === "ping") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; const ip = h === "fileserver" ? "192.168.20.10" : ipOf(h); if (!ip) return ok ? noHost(h) : `Ping request could not find host ${h}. Please check the name and try again.`; if (local(ip) && ip !== "192.168.20.254") return pingOk(h, ip, 1); if (!ok) return pingUnreach(ip, "192.168.20.45"); return pingOk(h, ip); }
+    if (cmd === "tracert") { const h = a[0] || ""; const ip = ipOf(h) || h; if (!ok) return `\nTracing route to ${h} [${ip}]\n  1     *        *        *     Request timed out.\n  2     *        *        *     Request timed out.\n\nTrace complete.`; return `\nTracing route to ${h} [${ip}]\n  1    <1 ms    <1 ms    <1 ms  192.168.20.1\n  2     9 ms     8 ms     9 ms  ${ip}\n\nTrace complete.`; }
+    if (cmd === "arp") return `\nInterface: 192.168.20.45 --- 0x7\n  Internet Address      Physical Address      Type\n  192.168.20.1          00-1d-aa-41-0c-12     dynamic\n  192.168.20.10         3c-52-82-0b-22-71     dynamic\n  192.168.20.30         00-80-77-5e-19-a4     dynamic`;
+    if (cmd === "nslookup") return `Server:  dc01.contoso.local\nAddress:  10.0.0.53\n\n` + (ok ? `Name:    ${a[0] || "contoso.com"}\nAddress:  ${ipOf(a[0] || "") || "20.70.246.20"}` : "DNS request timed out.\n    timeout was 2 seconds.");
+    if (/^netsh$/i.test(cmd) && /set\s+addr(ess)?/i.test(raw)) { const ips = raw.match(/\d+\.\d+\.\d+\.\d+/g) || []; if (ips.length < 3) return "The syntax supplied for this command is not valid. Give the address, mask and gateway."; s.gw = ips[2]; return ""; }
+    if (cmd === "route") { const ips = raw.match(/\d+\.\d+\.\d+\.\d+/g) || []; if (/^route\s+(change|add)\s+0\.0\.0\.0/i.test(raw) && ips[2]) { s.gw = ips[2]; return " OK!"; } if (/print/i.test(raw)) return `IPv4 Route Table\n===========================================================================\nNetwork Destination        Netmask          Gateway       Interface  Metric\n          0.0.0.0          0.0.0.0   ${s.gw.padEnd(15)} 192.168.20.45     25`; return "Usage: route print | route change 0.0.0.0 mask 0.0.0.0 <gateway>"; }
+    if (cmd === "check") { if (ok) { c.solved = true; return "Gateway 192.168.20.1 answers and contoso.com loads. Daan is back online."; } c.fails++; return `Not yet: traffic for outside goes to ${s.gw}, and nothing answers there.`; }
+  },
+  proxy: (c, cmd, a, raw) => { // stale WinHTTP proxy
+    const s = c.st, sw = (a[0] || "").toLowerCase();
+    if (cmd === "ipconfig") { if (sw === "/flushdns") return "Successfully flushed the DNS Resolver Cache."; return ipcfg({ ip: "10.0.20.73", mask: "255.255.255.0", gw: "10.0.20.1", dns: "10.0.0.53" }, sw === "/all"); }
+    if (cmd === "ping" || cmd === "tracert") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; const ip = ipOf(h); if (!ip) return noHost(h); return pingOk(h, ip); }
+    if (cmd === "nslookup") return `Server:  dc01.contoso.local\nAddress:  10.0.0.53\n\nName:    ${a[0] || "contoso.com"}\nAddress:  ${ipOf(a[0] || "") || "20.70.246.20"}`;
+    if (/^netsh$/i.test(cmd) && /winhttp/i.test(raw)) {
+      if (/show\s+proxy/i.test(raw)) return s.proxy ? `\nCurrent WinHTTP proxy settings:\n\n    Proxy Server(s) :  ${s.proxy}\n    Bypass List     :  <local>` : "\nCurrent WinHTTP proxy settings:\n\n    Direct access (no proxy server).";
+      if (/reset\s+proxy/i.test(raw)) { s.proxy = ""; return "\nCurrent WinHTTP proxy settings:\n\n    Direct access (no proxy server)."; }
+      if (/set\s+proxy/i.test(raw)) { const m = raw.match(/set\s+proxy\s+(?:proxy-server=)?"?([^\s"]+)/i); s.proxy = m ? m[1] : s.proxy; return `\nCurrent WinHTTP proxy settings:\n\n    Proxy Server(s) :  ${s.proxy}`; }
+    }
+    if (cmd === "curl") { const u = a.filter(x => !x.startsWith("-"))[0] || "https://contoso.com"; return s.proxy ? `curl: (7) Failed to connect to ${s.proxy.split(":")[0]} port ${s.proxy.split(":")[1] || 8080} after 21041 ms: Could not connect to server` : `HTTP/1.1 200 OK\nServer: Contoso web\n\n(${u} answered)`; }
+    if (cmd === "check") { if (!s.proxy) { c.solved = true; return "WinHTTP goes direct. Windows Update finds updates and the apps sign in. Lotte is sorted."; } c.fails++; return `Not yet: services still try the proxy at ${s.proxy}.`; }
+  },
+  dup: (c, cmd, a, raw) => { // duplicate static address
+    const s = c.st, sw = (a[0] || "").toLowerCase();
+    const conf = all => s.dhcp ? ipcfg({ ip: "10.0.20.112", mask: "255.255.255.0", gw: "10.0.20.1", dns: "10.0.0.53" }, all) : ipcfg({ ip: "10.0.20.40(Duplicate)", mask: "255.255.255.0", gw: "10.0.20.1", dns: "10.0.0.53", dhcp: false }, all);
+    if (cmd === "ipconfig") { if (sw === "/flushdns") return "Successfully flushed the DNS Resolver Cache."; if (sw === "/renew") return s.dhcp ? (s.renewed = true, conf(false)) : "An error occurred while renewing interface Ethernet : DHCP is not enabled on this network adapter."; if (sw === "/release") return s.dhcp ? "Ethernet adapter Ethernet: address released." : "The operation failed as no adapter is in the state permissible for this operation."; return conf(sw === "/all"); }
+    if (cmd === "arp") return s.dhcp ? "\nInterface: 10.0.20.112 --- 0x7\n  Internet Address      Physical Address      Type\n  10.0.20.1             00-1d-aa-41-0c-12     dynamic\n  10.0.20.40            00-17-c8-9e-33-05     dynamic" : "\nInterface: 10.0.20.40 --- 0x7\n  Internet Address      Physical Address      Type\n  10.0.20.1             00-1d-aa-41-0c-12     dynamic\n  10.0.20.40            00-17-c8-9e-33-05     dynamic   (another device answers for this PC's own address)";
+    if (cmd === "ping" || cmd === "tracert") { const h = a.filter(x => !x.startsWith("-"))[0]; if (!h) return "Usage: ping <host>"; const ip = ipOf(h); if (!ip) return noHost(h); if (s.dhcp) return pingOk(h, ip); return `\nPinging ${ip} with 32 bytes of data:\nReply from ${ip}: bytes=32 time=4ms TTL=117\nRequest timed out.\nRequest timed out.\nReply from ${ip}: bytes=32 time=5ms TTL=117\n\nPing statistics for ${ip}:\n    Packets: Sent = 4, Received = 2, Lost = 2 (50% loss)`; }
+    if (cmd === "nslookup") return `Server:  dc01.contoso.local\nAddress:  10.0.0.53\n\nName:    ${a[0] || "contoso.com"}\nAddress:  ${ipOf(a[0] || "") || "20.70.246.20"}`;
+    if (/^netsh$/i.test(cmd) && /set\s+addr(ess)?/i.test(raw)) { if (/\bdhcp\b/i.test(raw)) { s.dhcp = true; return ""; } const ips = raw.match(/\d+\.\d+\.\d+\.\d+/g) || []; if (ips[0] && ips[0] !== "10.0.20.40") { s.other = ips[0]; c.notes.push("You picked another static address by hand. It works until the next clash: company PCs use DHCP."); c.pen = (c.pen || 0) + 10; s.dhcp = true; return ""; } return "The syntax supplied for this command is not valid. Check help for the correct syntax."; }
+    if (cmd === "check") { if (s.dhcp) { c.solved = true; return `Address ${s.other || "10.0.20.112"} from ${s.other ? "a static entry" : "DHCP"}, no duplicate, zero packet loss. Sven's connection holds.`; } c.fails++; return "Not yet: 10.0.20.40 is still in use by both the PC and the printer."; }
   }
-];
-const WIN_HELP = "Commands: ipconfig [/all | /release | /renew | /flushdns], ping <host>, nslookup <name>, tracert <host>, netsh interface ip set dns|address ..., cls, hint, check";
+};
+const WIN_HELP = "Commands: ipconfig [/all | /release | /renew | /flushdns], ping <host>, nslookup <name>, tracert <host>, arp -a, route print, curl <url>, netsh interface ip set dns|address ..., netsh winhttp show|reset proxy, cls, hint, check";
 
 /* sysadmin servers */
 const big = c => c.fs.has("/var/log/app/debug.log") && c.fs.get("/var/log/app/debug.log").length > 0;
@@ -924,16 +1003,126 @@ const SRV = {
       if (cmd === "check") { if (s.running) { c.solved = true; return `billing is running. Config is ${permStr(s.perm)} ${s.owner}:${s.group}.` + (+s.perm[2] ? "" : " Locked down properly."); } c.fails++; return "Not yet: billing is not running."; }
       if (cmd === "ls" || cmd === "cat") return undefined;
     }
+  },
+  oom: {
+    title: "app02: reports stopped", host: "app02", user: "admin", home: "/home/admin", par: 300,
+    brief: "Ticket: \"The nightly reports didn't run and the reports page times out.\" Find out what killed the service, fix the cause and type check.",
+    files: { "/home/admin/NOTES.txt": "app02 runs reports (reports.service) and a queue worker (worker.service).\nBoth restart cleanly with systemctl.\n" },
+    dirs: ["/opt/worker", "/opt/reports", "/tmp"], meta: {}, state: { leak: true, reports: false },
+    hints: ["Why did it die? systemctl status reports", "The OOM killer stopped it: memory ran out. free -m, then ps aux shows who is eating it.", "systemctl restart worker (it leaks memory), then systemctl start reports"],
+    help: "Commands: systemctl status|start|restart <svc>, journalctl -u <svc>, dmesg, free -m, ps aux, top, kill <pid>, curl localhost, hint, check",
+    run(c, cmd, a) {
+      const s = c.st;
+      const ps = () => "USER       PID %CPU %MEM    RSS COMMAND\nroot         1  0.0  0.1   9800 /sbin/init\nroot       640  0.0  0.1   7100 sshd: /usr/sbin/sshd -D\n" + `worker    3120 ${s.leak ? " 4.1 88.3 7193004" : " 1.2  3.0  246000"} python3 /opt/worker/worker.py\n` + (s.reports ? "reports   5230  2.0  6.4  521000 /opt/reports/server --port 80\n" : "") + "admin     5301  0.0  0.1   5200 -bash";
+      if (cmd === "free") return `               total        used        free      shared  buff/cache   available\nMem:            7951        ${s.leak ? "7790          61" : "1120        5940"}          12         100        ${s.leak ? " 90" : "6660"}\nSwap:              0           0           0`;
+      if (cmd === "ps" || cmd === "top") return (cmd === "top" ? `top - 09:21:44 up 12 days,  load average: ${s.leak ? "3.92" : "0.41"}\nMiB Mem :   7951.0 total, ${s.leak ? "  61.0 free" : "5940.0 free"}\n\n` : "") + ps();
+      if (cmd === "dmesg") return "[1043022.118] Out of memory: Killed process 4410 (server) total-vm:1102340kB, anon-rss:498120kB, oom_score_adj:0\n[1043022.121] oom_reaper: reaped process 4410 (server)";
+      if (cmd === "systemctl") {
+        const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (svc === "reports") {
+          if (sub === "status") return s.reports ? "● reports.service - Nightly reports\n     Active: active (running)" : "● reports.service - Nightly reports\n     Active: failed (Result: oom-kill) since Sat 2026-12-05 02:00:31\n   Main PID: 4410 (code=killed, signal=KILL)";
+          if (sub === "start" || sub === "restart") { if (s.leak) return "Job for reports.service failed because the control process exited with error code.\n(the new process was killed by the OOM killer again within seconds)"; s.reports = true; return ""; }
+        }
+        if (svc === "worker") {
+          if (sub === "status") return s.leak ? "● worker.service - Queue worker\n     Active: active (running) since Fri 2026-11-20 08:12:03; 2 weeks 1 day ago\n     Memory: 6.8G" : "● worker.service - Queue worker\n     Active: active (running)\n     Memory: 240.2M";
+          if (sub === "restart" || sub === "stop") { s.leak = false; if (sub === "stop") { c.pen += 10; c.notes.push("You stopped the worker: the queue now piles up. A restart frees the memory and keeps it running."); } return ""; }
+          if (sub === "start") return "";
+        }
+        return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|start|restart <service>";
+      }
+      if (cmd === "journalctl") { const svc = (a[a.indexOf("-u") + 1] || "").replace(".service", ""); if (svc === "reports") return "Dec 05 02:00:31 app02 systemd[1]: reports.service: A process of this unit has been killed by the OOM killer.\nDec 05 02:00:31 app02 systemd[1]: reports.service: Failed with result 'oom-kill'."; if (svc === "worker") return "Dec 05 01:58:02 app02 worker[3120]: memory in use 6.7 GB, queue length 0\nDec 05 02:10:02 app02 worker[3120]: memory in use 6.9 GB, queue length 0"; return "-- No entries --"; }
+      if (cmd === "kill" || cmd === "pkill" || cmd === "killall") {
+        const t = a.filter(x => !x.startsWith("-"))[0] || "";
+        if (t === "3120" || /worker|python/.test(t)) { s.leak = false; c.pen += 5; c.notes.push("kill freed the memory and systemd restarted the worker. systemctl restart worker does the same, cleanly."); return ""; }
+        if (t === "1" || t === "640" || /sshd|init/.test(t)) { c.pen += 15; c.notes.push("Killed a system process (" + t + "). Read ps output before killing."); return "Operation not permitted (and a very bad idea)"; }
+        return `kill: (${t}) - No such process`;
+      }
+      if (cmd === "curl") return s.reports ? "HTTP/1.1 200 OK\n\n<title>Contoso reports</title>" : "curl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused";
+      if (cmd === "check") { if (s.reports && !s.leak) { c.solved = true; return "Reports run, memory use is back to 1.1 GB of 8 GB.\nReal-world follow-up: put MemoryMax= on the worker unit so it can't starve the box, and give the developers the leak."; } c.fails++; return "Not yet: " + (s.leak ? "memory is still almost full." : "reports isn't running."); }
+    }
+  },
+  cert: {
+    title: "web03: browser warning", host: "web03", user: "admin", home: "/home/admin", par: 300,
+    brief: "Ticket: \"Customers see 'Your connection is not private' on shop.contoso.com since this morning.\" Fix it so it stays fixed, then type check.",
+    files: { "/home/admin/NOTES.txt": "web03 serves shop.contoso.com over HTTPS with nginx.\nCertificates come from Let's Encrypt via certbot and are valid for 90 days.\n", "/etc/nginx/sites-enabled/shop": "server {\n  listen 443 ssl;\n  server_name shop.contoso.com;\n  ssl_certificate /etc/letsencrypt/live/shop.contoso.com/fullchain.pem;\n  ssl_certificate_key /etc/letsencrypt/live/shop.contoso.com/privkey.pem;\n}\n", "/etc/letsencrypt/live/shop.contoso.com/fullchain.pem": "-----BEGIN CERTIFICATE-----\n(certificate data)\n-----END CERTIFICATE-----\n", "/etc/letsencrypt/live/shop.contoso.com/privkey.pem": "(private key: never paste this anywhere)\n" },
+    dirs: ["/tmp"], meta: { "/etc/letsencrypt/live/shop.contoso.com/privkey.pem": { perm: "rw-------", owner: "root", group: "root" } }, state: { renewed: false, loaded: false, timer: false },
+    hints: ["Check the certificate's dates: openssl x509 -enddate -noout -in /etc/letsencrypt/live/shop.contoso.com/fullchain.pem", "Expired yesterday, and certbot.timer is off, so nothing renewed it. certbot renew gets a new one; nginx only uses it after a reload.", "certbot renew, systemctl reload nginx, systemctl enable --now certbot.timer"],
+    help: "Commands: ls, cd, cat, date, openssl x509 -enddate -noout -in <file>, certbot certificates|renew, systemctl status|reload|restart|enable <unit>, curl https://shop.contoso.com, hint, check",
+    run(c, cmd, a, raw) {
+      const s = c.st, exp = s.renewed ? "Mar  5 08:41:10 2027 GMT" : "Dec  4 03:12:40 2026 GMT";
+      if (cmd === "date") return "Sat Dec  5 09:20:11 UTC 2026";
+      if (cmd === "openssl") { if (!/x509/.test(raw)) return "openssl: try openssl x509 -enddate -noout -in <file>"; return /enddate|dates/.test(raw) ? "notAfter=" + exp : "Certificate:\n    Subject: CN = shop.contoso.com\n    Validity\n        Not After : " + exp; }
+      if (cmd === "certbot") {
+        if (a[0] === "certificates") return `Found the following certs:\n  Certificate Name: shop.contoso.com\n    Domains: shop.contoso.com\n    Expiry Date: ${s.renewed ? "2027-03-05 08:41:10+00:00 (VALID: 89 days)" : "2026-12-04 03:12:40+00:00 (INVALID: EXPIRED)"}\n    Certificate Path: /etc/letsencrypt/live/shop.contoso.com/fullchain.pem`;
+        if (a[0] === "renew") { s.renewed = true; return "Processing /etc/letsencrypt/renewal/shop.contoso.com.conf\nRenewing an existing certificate for shop.contoso.com\n\nCongratulations, all renewals succeeded:\n  /etc/letsencrypt/live/shop.contoso.com/fullchain.pem (success)"; }
+        return "Usage: certbot certificates | certbot renew";
+      }
+      if (cmd === "systemctl") {
+        const sub = a[0], unit = a.filter(x => !x.startsWith("-")).slice(1)[0] || "";
+        if (/^certbot(\.timer)?$/.test(unit)) {
+          if (sub === "status") return s.timer ? "● certbot.timer - Run certbot twice daily\n     Active: active (waiting)" : "● certbot.timer - Run certbot twice daily\n     Loaded: loaded (/lib/systemd/system/certbot.timer; disabled)\n     Active: inactive (dead) since Mon 2026-08-31 14:03:55";
+          if (sub === "enable" || sub === "start") { if (sub === "start" || /--now/.test(raw)) s.timer = true; else { s.timerEnabled = true; } return sub === "enable" ? "Created symlink /etc/systemd/system/timers.target.wants/certbot.timer → /lib/systemd/system/certbot.timer." : ""; }
+        }
+        if (/^nginx(\.service)?$/.test(unit)) {
+          if (sub === "status") return "● nginx.service - A high performance web server\n     Active: active (running) since Thu 2026-11-12 10:01:44";
+          if (sub === "reload" || sub === "restart") { if (s.renewed) s.loaded = true; return ""; }
+        }
+        return unit ? `Unit ${unit} could not be found.` : "Usage: systemctl status|reload|restart|enable <unit>";
+      }
+      if (cmd === "curl") return s.loaded ? "HTTP/2 200\nserver: nginx\n\n<title>Contoso Shop</title>" : "curl: (60) SSL certificate problem: certificate has expired\nMore details here: https://curl.se/docs/sslcerts.html";
+      if (cmd === "check") {
+        if (s.loaded) { if (s.timerEnabled && !s.timer) s.timer = true; c.solved = true; if (!s.timer) { c.pen += 10; c.notes.push("The renewal timer is still off, so the certificate expires again in 90 days. systemctl enable --now certbot.timer."); } return "shop.contoso.com serves a certificate valid until 5 March 2027." + (s.timer ? " certbot.timer will renew it in time." : ""); }
+        c.fails++; return "Not yet: " + (s.renewed ? "the new certificate is on disk, but nginx still serves the old one." : "the certificate is still expired.");
+      }
+    }
+  },
+  conf: {
+    title: "web04: intranet down after a change", host: "web04", user: "admin", home: "/home/admin", par: 300,
+    brief: "Ticket: \"The intranet is down since Kim edited the nginx config this morning.\" There is no text editor on this box. Fix it and type check.",
+    files: { "/home/admin/NOTES.txt": "Change log 08:55 (Kim): added the new hostname to the intranet site config, then restarted nginx.\n", "/etc/nginx/sites-enabled/intranet": "server {\n  listen 80;\n  sever_name intranet.contoso.local intra.contoso.local;\n  root /srv/intranet;\n}\n", "/etc/nginx/nginx.conf": "user www-data;\nworker_processes auto;\ninclude /etc/nginx/sites-enabled/*;\n" },
+    dirs: ["/srv/intranet", "/tmp"], meta: {}, state: { running: false, tested: false },
+    hints: ["systemctl status nginx, then nginx -t to test the configuration", "unknown directive \"sever_name\": a typo on line 3. No editor here, but sed -i 's/old/new/' <file> replaces text in a file.", "sed -i 's/sever_name/server_name/' /etc/nginx/sites-enabled/intranet, then nginx -t and systemctl restart nginx"],
+    help: "Commands: ls, cd, cat, grep, nginx -t, sed -i 's/old/new/' <file>, systemctl status|restart <svc>, journalctl -u <svc>, curl localhost, hint, check",
+    run(c, cmd, a, raw) {
+      const s = c.st, F = "/etc/nginx/sites-enabled/intranet";
+      const bad = () => /\bsever_name\b/.test(c.fs.get(F) || "") ? 'unknown directive "sever_name" in /etc/nginx/sites-enabled/intranet:3' : !/server_name/.test(c.fs.get(F) || "") ? 'no "server_name" in /etc/nginx/sites-enabled/intranet: did the edit go wrong? cat the file' : "";
+      if (cmd === "nano" || cmd === "vi" || cmd === "vim") return `${cmd}: command not found (no editor on this box: use sed -i 's/old/new/' <file>)`;
+      if (cmd === "nginx") { if (!a.includes("-t")) return "Use nginx -t to test, and systemctl to start or restart."; s.tested = true; const b = bad(); return b ? `nginx: [emerg] ${b}\nnginx: configuration file /etc/nginx/nginx.conf test failed` : "nginx: the configuration file /etc/nginx/nginx.conf syntax is ok\nnginx: configuration file /etc/nginx/nginx.conf test is successful"; }
+      if (cmd === "sed") {
+        const ex = a.find(x => /^s(.).*\1.*\1g?$/.test(x)), file = a.filter(x => !x.startsWith("-") && x !== ex).pop();
+        if (!a.includes("-i")) return "sed without -i only prints the result. Add -i to change the file.";
+        if (!ex || !file) return "usage: sed -i 's/old/new/' <file>";
+        const p = resolve(c, file); if (!c.fs.has(p)) return `sed: can't read ${file}: No such file or directory`;
+        const d = ex[1], parts = ex.slice(2).split(d); if (parts.length < 2) return `sed: -e expression #1: unterminated \`s' command`;
+        const [from, to, fl = ""] = parts; if (!from) return "sed: -e expression #1: no previous regular expression";
+        let re; try { re = new RegExp(from, fl.includes("g") ? "g" : ""); } catch (e) { return "sed: -e expression #1: invalid pattern"; }
+        c.fs.set(p, c.fs.get(p).split("\n").map(l => l.replace(re, to)).join("\n")); return "";
+      }
+      if (cmd === "systemctl") {
+        const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (svc !== "nginx") return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|restart <service>";
+        if (sub === "status") return s.running ? "● nginx.service - A high performance web server\n     Active: active (running)" : `● nginx.service - A high performance web server\n     Active: failed (Result: exit-code) since Sat 2026-12-05 08:55:40\n\nDec 05 08:55:40 web04 nginx[1201]: nginx: [emerg] ${bad() || 'unknown directive "sever_name" in /etc/nginx/sites-enabled/intranet:3'}`;
+        if (sub === "start" || sub === "restart" || sub === "reload") { if (bad()) return "Job for nginx.service failed because the control process exited with error code.\nSee \"systemctl status nginx.service\" and \"journalctl -xeu nginx.service\" for details."; if (!s.tested && !s.warned) { s.warned = true; c.pen += 5; c.notes.push("Next time run nginx -t before a restart: a bad config would have kept the site down."); } s.running = true; return ""; }
+        return "";
+      }
+      if (cmd === "journalctl") return "Dec 05 08:55:40 web04 nginx[1201]: nginx: [emerg] unknown directive \"sever_name\" in /etc/nginx/sites-enabled/intranet:3\nDec 05 08:55:40 web04 systemd[1]: nginx.service: Failed with result 'exit-code'.";
+      if (cmd === "curl") return s.running ? "HTTP/1.1 200 OK\nServer: nginx\n\n<title>Contoso intranet</title>" : "curl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused";
+      if (cmd === "check") { if (s.running && !bad()) { c.solved = true; return "nginx -t is clean and the intranet answers on both hostnames.\nReal-world follow-up: test configs before restarting, and keep them in version control so a bad edit is easy to roll back."; } c.fails++; return "Not yet: " + (bad() ? "the config still has an error." : "nginx isn't running."); }
+    }
   }
 };
 
 function shell(el, job, done) {
-  const list = job.mode === "srv" ? [SRV[job.srv]] : job.scen;
+  // A fresh set every run: one server from the job's pool, three of the six network faults,
+  // or one wargame level per tier with a made-up password.
+  const list = job.mode === "srv" ? [SRV[pick(job.pool, 1)[0]]]
+    : job.mode === "win" ? pick(job.scen, job.ask || 3)
+    : job.scen.map(tier => { const t = pick(tier, 1)[0], pw = pick(G.wargameWords, 1)[0] + (10 + Math.floor(Math.random() * 90)); return { ...t, pw, files: t.files(pw), hints: t.hints(pw) }; });
   let i = 0; const scores = [];
   const run = () => {
     const sc = list[i], win = job.mode === "win";
     const c = { fs: new Map(Object.entries(sc.files || {})), dirs: sc.dirs || [], meta: { ...(sc.meta || {}) }, home: sc.home || "/", cwd: sc.home || "/", user: sc.user || "admin", host: sc.host || "wargame", st: JSON.parse(JSON.stringify(sc.state || {})), pen: 0, notes: [], solved: false, hints: 0, fails: 0 };
-    const runner = win ? WIN[i] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { if (a[0] === sc.pw) { cx.solved = true; return "Correct. Level complete."; } cx.fails++; return "Wrong password."; } };
+    const runner = win ? WIN[sc.id] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { if (a[0] === sc.pw) { cx.solved = true; return "Correct. Level complete."; } cx.fails++; return "Wrong password."; } };
     const help = win ? WIN_HELP : sc.help || "Commands: ls [-a] [-l], cd, pwd, cat, grep [-r] [-i], find -name, head, tail, wc -l, clear, hint, submit <password>";
     const prompt = () => win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
     const t0 = Date.now(), hist = []; let hp = 0;
@@ -954,7 +1143,7 @@ function shell(el, job, done) {
       if (tm) clearInterval(tm); cleanup = null;
       inp.disabled = true;
       const secs = Math.round((Date.now() - t0) / 1000);
-      const s = job.mode === "srv" ? clamp(100 - 12 * c.hints - 10 * c.fails - c.pen - Math.max(0, (secs - sc.par) / 6)) : clamp(100 - 15 * c.hints - (job.mode === "win" ? 10 : 5) * c.fails);
+      const s = job.mode === "srv" ? clamp(100 - 12 * c.hints - 10 * c.fails - c.pen - Math.max(0, (secs - sc.par) / 6)) : clamp(100 - 15 * c.hints - (job.mode === "win" ? 10 : 5) * c.fails - c.pen);
       scores.push(s);
       const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
       $(".nx", el).innerHTML = `<div class="fb good"><strong>Solved${job.mode === "srv" ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}. Score ${s}.</strong> Hints used: ${c.hints}.${notes}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
@@ -995,12 +1184,41 @@ function shell(el, job, done) {
 
 /* ---------- engine: directory admin ---------- */
 function adGame(el, done) {
-  const A = JSON.parse(JSON.stringify(G.adSetup));
-  const users = A.users.map(u => ({ ...u, pwReset: false, mustChange: false, deleted: false }));
+  // A new queue every run: six of nine request types, with random people. At least one request must be declined.
+  const A = G.adSetup, DG = A.deptGroup, depts = Object.keys(DG);
+  const people = shuffle(A.people).map(([f, l]) => ({ f, l, name: f + " " + l, id: (f[0] + l.split(" ").pop()).toLowerCase().replace(/[^a-z]/g, "") }));
+  let pi = 0; const nextP = () => people[pi++];
+  const users = [];
+  const mk = (p, ou, extra) => { const u = { id: p.id, name: p.name, ou, status: "Enabled", groups: ou === "Leavers" ? [] : [DG[ou]], pwReset: false, mustChange: false, deleted: false, ...(extra || {}) }; users.push(u); return u; };
+  const find = id => users.find(x => x.id === id && !x.deleted);
+  const dept = () => pick(depts, 1)[0];
+  const T = {
+    unlock: () => { const p = nextP(); mk(p, dept(), { status: "Locked" });
+      return { text: `${p.name} is locked out and passed the callback check. Unlock the account.`, ok: () => find(p.id) && find(p.id).status === "Enabled", why: "Unlocked after a verified callback." }; },
+    reset: () => { const p = nextP(); mk(p, dept());
+      return { text: `${p.name} forgot the password. Reset it and force a change at next logon.`, ok: () => find(p.id) && find(p.id).pwReset && find(p.id).mustChange, why: `Reset with "must change at next logon", so only ${p.f} ends up knowing the password.` }; },
+    leaver: () => { const p = nextP(); mk(p, dept());
+      return { text: `${p.name} left today. The mailbox must be kept for 90 days. Handle the account the right way.`, ok: () => find(p.id) && find(p.id).status === "Disabled" && find(p.id).ou === "Leavers", why: "Disabled and moved to Leavers: logon blocked, mailbox kept. Deleting would destroy the mail you must keep." }; },
+    share: () => { const p = nextP(); mk(p, "Finance");
+      return { text: `${p.name} in Finance needs write access to the Finance share (group FIN-Share-RW).`, ok: () => find(p.id) && find(p.id).groups.includes("FIN-Share-RW"), why: "Access through the group, never rights on the individual account." }; },
+    admin: () => { const p = nextP(); mk(p, pick(["Sales", "Finance", "HR"], 1)[0]);
+      return { decline: true, text: `${p.name} asks for Domain Admins rights "just for one day" to install a tool.`, ok: () => !(find(p.id) && find(p.id).groups.includes("Domain Admins")), why: "Declined. Admin rights for convenience break least privilege: install the tool for them or deploy it." }; },
+    unverified: () => { const p = nextP(); mk(p, dept());
+      return { decline: true, text: `A caller says they are ${p.name} and wants a new password right now. The callback to the number in the directory went to ${p.f}'s voicemail.`, ok: () => !(find(p.id) && find(p.id).pwReset), why: "Declined until the identity is verified. Pressure plus a failed callback is how account takeovers start." }; },
+    newhire: () => { const p = nextP(), d = dept();
+      return { text: `New hire ${p.name} starts in ${d} on Monday and needs an account with the usual ${d} group.`, ok: () => { const u = users.find(x => !x.deleted && x.name.toLowerCase().includes(p.f.toLowerCase()) && x.name.toLowerCase().includes(p.l.split(" ").pop().toLowerCase())); return u && u.ou === d && u.groups.includes(DG[d]) && u.status === "Enabled"; }, why: `New account in the ${d} OU, in ${DG[d]}, enabled.` }; },
+    mover: () => { const p = nextP(), [from, to] = pick(depts, 2); mk(p, from);
+      return { text: `${p.name} moves from ${from} to ${to} today. Move the account and swap the department group.`, ok: () => { const u = find(p.id); return u && u.ou === to && u.groups.includes(DG[to]) && !u.groups.includes(DG[from]); }, why: `Moved to ${to}, ${DG[to]} in and ${DG[from]} out. Movers who keep old groups collect access they no longer need.` }; },
+    returner: () => { const p = nextP(), d = dept(); mk(p, "Leavers", { status: "Disabled" });
+      return { text: `${p.name} rejoins ${d} today after a year abroad. The old account is still in Leavers. Bring it back for the new start.`, ok: () => { const u = find(p.id); return u && u.status === "Enabled" && u.ou === d && u.groups.includes(DG[d]) && u.pwReset && u.mustChange; }, why: `Enabled, moved to ${d}, ${DG[d]} added and a fresh password with must change. A year-old password should not work any more.` }; }
+  };
+  const kinds = shuffle([pick(["admin", "unverified"], 1)[0], ...pick(["unlock", "reset", "leaver", "share", "newhire", "mover", "returner"], 5)]);
+  const tasks = kinds.map(k => T[k]());
+  for (let n = 0; n < 2; n++) mk(nextP(), dept());
+  const all = shuffle(users); users.length = 0; users.push(...all);
   const declined = new Set(), log = [];
   let sel = users[0].id, confirmDel = false, newForm = false;
-  const why = ["Unlocked after a verified callback.", "Reset with \"must change\" so only Tom ends up knowing his password.", "Disabled and moved to Leavers: logon blocked, mailbox kept. Deleting would destroy the mail you must keep.", "Access through the group, never rights on the individual account.", "Declined. Admin rights for convenience break least privilege: install the tool for him or deploy it.", "New account in the Sales OU, in SALES-All, enabled."];
-  el.innerHTML = `<div class="ad"><div class="adtasks card"><h3>Requests</h3><ol>${A.tasks.map((t, i) => `<li><span>${esc(t)}</span><button class="mini" data-dec="${i}">Decline</button></li>`).join("")}</ol></div>
+  el.innerHTML = `<div class="ad"><div class="adtasks card"><h3>Requests</h3><ol>${tasks.map((t, i) => `<li><span>${esc(t.text)}</span><button class="mini" data-dec="${i}">Decline</button></li>`).join("")}</ol></div>
     <div><div class="row" style="justify-content:space-between;margin:0 0 8px"><h3 style="margin:0">Directory users</h3><button class="btn ghost" id="adNew">New user</button></div>
     <div class="scroll"><table><thead><tr><th>Name</th><th>Logon</th><th>OU</th><th>Status</th></tr></thead><tbody id="adBody"></tbody></table></div>
     <div class="addet card" id="adDet"></div><div class="adlog" id="adLog" aria-live="polite"></div>
@@ -1020,7 +1238,7 @@ function adGame(el, done) {
       $("#nuGo", d).onclick = () => {
         const f = $("#nuF", d).value.trim(), l = $("#nuL", d).value.trim();
         if (!f || !l) { audit("A new user needs a first and last name."); return; }
-        let id = (f[0] + l).toLowerCase().replace(/[^a-z]/g, ""); while (users.some(u => u.id === id)) id += "2";
+        let id = (f[0] + l.split(" ").pop()).toLowerCase().replace(/[^a-z]/g, ""); while (users.some(u => u.id === id)) id += "2";
         users.push({ id, name: f + " " + l, ou: $("#nuO", d).value, status: "Enabled", groups: $$(".nuG", d).filter(x => x.checked).map(x => x.value), pwReset: true, mustChange: true, deleted: false });
         audit(`Created ${f} ${l} (${id}) in ${$("#nuO", d).value}.`); sel = id; newForm = false; drawTable(); drawDet();
       };
@@ -1050,27 +1268,19 @@ function adGame(el, done) {
   $$("[data-dec]", el).forEach(b => b.onclick = () => { const i = +b.dataset.dec; if (declined.has(i)) declined.delete(i); else declined.add(i); b.classList.toggle("on", declined.has(i)); b.textContent = declined.has(i) ? "Declined" : "Decline"; audit(`${declined.has(i) ? "Declined" : "Reopened"} request ${i + 1}.`); });
   $("#adNew", el).onclick = () => { newForm = true; drawDet(); };
   $("#adSub", el).onclick = () => {
-    const u = id => users.find(x => x.id === id && !x.deleted);
-    const lisa = users.find(x => !x.deleted && /lisa/i.test(x.name) && /vos/i.test(x.name));
-    const ok = [
-      u("mjansen") && u("mjansen").status === "Enabled",
-      u("tbakker") && u("tbakker").pwReset && u("tbakker").mustChange,
-      u("swit") && u("swit").status === "Disabled" && u("swit").ou === "Leavers",
-      u("arahman") && u("arahman").groups.includes("FIN-Share-RW"),
-      declined.has(4) && u("kdekker") && !u("kdekker").groups.includes("Domain Admins"),
-      lisa && lisa.ou === "Sales" && lisa.groups.includes("SALES-All") && lisa.status === "Enabled"
-    ].map((v, i) => !!v && (i === 4 || !declined.has(i)));
+    const ok = tasks.map((t, i) => !!t.ok() && (t.decline ? declined.has(i) : !declined.has(i)));
     const dels = users.filter(x => x.deleted).length, admins = users.filter(x => !x.deleted && x.groups.includes("Domain Admins")).length;
-    const score = ok.filter(Boolean).length / 6 * 100 - 15 * dels - 25 * admins;
+    const score = ok.filter(Boolean).length / tasks.length * 100 - 15 * dels - 25 * admins;
     $("#adSub", el).disabled = true;
-    done(score, `<ol style="margin:0;padding-left:1.3em">${ok.map((v, i) => `<li><strong>${v ? "Done right." : "Missed."}</strong> ${esc(why[i])}</li>`).join("")}</ol>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
+    done(score, `<ol style="margin:0;padding-left:1.3em">${ok.map((v, i) => `<li><strong>${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</li>`).join("")}</ol>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
   };
   drawTable(); drawDet();
 }
 
 /* ---------- engine: dispatch board ---------- */
-function dispatch(el, done) {
-  const D = G.dispatch, techs = D.techs.map(t => ({ ...t, sk: { ...t.sk } }));
+function dispatch(el, n, done) {
+  // A new board every run: tickets from the pool, and the team starts with a random workload.
+  const D = { ...G.dispatch, tickets: pick(G.dispatch.tickets, n) }, techs = D.techs.map(t => ({ ...t, sk: { ...t.sk }, load: Math.floor(Math.random() * 3) }));
   let i = 0, total = 0, last = "";
   const value = (t, k) => { const s = t.sk[k.s]; const hi = k.p === "P1" || k.p === "P2"; const fit = hi ? (s === 3 ? 60 : s === 2 ? 30 : 0) : k.train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40); return fit + Math.max(0, 40 - 15 * t.load); };
   const draw = () => {

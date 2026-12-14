@@ -18,9 +18,24 @@ const buildParts = [
   { id: "cables", label: "Connect cables", needs: ["board", "psu", "gpu"], why: "Cables run from the PSU to the board and the GPU. All three must be in place.", tip: "24-pin to the board, 8-pin to the CPU, PCIe power to the GPU." },
   { id: "power", label: "Power on", needs: ["standoffs", "cpu", "paste", "cooler", "ram", "m2", "board", "psu", "gpu", "cables"], why: "Not everything is installed yet. Check the parts tray.", tip: "Fans spin. Now watch the debug LEDs." }
 ];
+// After power on: one scenario per build, a symptom and two questions about it.
 const buildAfter = [
-  { q: "Fans spin, but the screen stays black and the motherboard's DRAM debug LED stays lit. Most likely cause?", a: ["A RAM stick is not fully seated", "The power supply is dead", "Windows is corrupted", "The graphics driver is missing"], why: "The DRAM LED means memory training failed. Reseat both sticks until both latches click. A dead PSU would not spin the fans, and Windows and drivers load much later." },
-  { q: "It boots into BIOS. Your RAM is rated 6000 MT/s but shows 4800. What do you turn on?", a: ["XMP / EXPO memory profile", "Secure Boot", "Fast Boot", "CSM legacy mode"], why: "RAM runs at a safe default speed until you enable its XMP (Intel) or EXPO (AMD) profile." }
+  { sym: "Power on. Fans spin, the screen stays black and the DRAM debug LED is lit.", qs: [
+      { q: "Fans spin, but the screen stays black and the motherboard's DRAM debug LED stays lit. Most likely cause?", a: ["A RAM stick is not fully seated", "The power supply is dead", "Windows is corrupted", "The graphics driver is missing"], why: "The DRAM LED means memory training failed. Reseat both sticks until both latches click. A dead PSU would not spin the fans, and Windows and drivers load much later." },
+      { q: "It boots into BIOS. Your RAM is rated 6000 MT/s but shows 4800. What do you turn on?", a: ["XMP / EXPO memory profile", "Secure Boot", "Fast Boot", "CSM legacy mode"], why: "RAM runs at a safe default speed until you enable its XMP (Intel) or EXPO (AMD) profile." }
+    ] },
+  { sym: "Power on. Fans spin, the screen stays black and the CPU debug LED is lit.", qs: [
+      { q: "Fans spin, the screen stays black and the CPU debug LED stays lit. Check this first:", a: ["The 8-pin CPU power cable", "The RAM latches", "The monitor's input source", "The Windows installer"], why: "The CPU LED means the board can't start the processor. On a new build the usual cause is the 8-pin EPS cable at the top left of the board, which is easy to forget." },
+      { q: "It now boots into BIOS. Where do you check that the CPU cooler works?", a: ["The hardware monitor page", "The boot order page", "The Secure Boot page", "The memory profile page"], why: "The hardware monitor shows CPU temperature and fan speed. Idle in BIOS you expect roughly 30 to 50 °C and a spinning CPU fan." }
+    ] },
+  { sym: "Power on. Fans spin, the debug LEDs go out, but the monitor says No signal.", qs: [
+      { q: "The monitor cable is in the HDMI port next to the USB ports on the back. Most likely cause?", a: ["Video comes from the graphics card", "The HDMI cable is the wrong version", "The monitor needs a driver first", "HDMI only works once Windows loads"], why: "With a graphics card fitted, most boards switch off their own video output, and many CPUs have no graphics at all. Plug the monitor into the card." },
+      { q: "Windows starts. Device Manager lists Microsoft Basic Display Adapter. What next?", a: ["Install the GPU maker's driver", "Replace the graphics card", "Flash the motherboard BIOS", "Move the card to another slot"], why: "The basic adapter is Windows' fallback driver, with limited refresh rates and no proper 3D acceleration. The card works, it just needs its own driver." }
+    ] },
+  { sym: "Power on. The BIOS logo appears, then: No bootable device found.", qs: [
+      { q: "A brand new build shows No bootable device found after the logo. Most likely cause?", a: ["Windows isn't installed yet", "The CPU is overheating", "A RAM stick is not seated", "The PSU is too weak for the GPU"], why: "The hardware passed POST and the firmware found nothing to start. A new SSD is empty until you install Windows." },
+      { q: "You plug in a Windows USB installer. How do you start from it without changing settings?", a: ["Press the boot menu key", "Turn on CSM legacy mode", "Disable Secure Boot first", "Clear the CMOS settings"], why: "Most boards offer a key such as F8, F11 or F12 at startup for a one-time boot menu. Windows 11 installs fine with UEFI and Secure Boot left on." }
+    ] }
 ];
 
 const partsQuiz = [
@@ -31,7 +46,23 @@ const partsQuiz = [
   { q: "An 80 Plus Gold label on a power supply tells you…", a: ["How efficient it is", "Its maximum wattage", "That it is modular", "How quiet it is"], why: "80 Plus is an efficiency rating: Gold wastes less energy as heat than Bronze." },
   { q: "You are about to touch bare components. What protects them?", a: ["A grounded anti-static wrist strap", "Rubber gloves", "Working on carpet", "Unplugging the monitor"], why: "Static discharge can kill chips without a visible spark. Ground yourself." },
   { q: "An NVMe SSD talks to the computer over…", a: ["PCIe lanes via the M.2 slot", "A SATA data cable", "USB", "The 24-pin power connector"], why: "NVMe uses PCIe, which is why it is several times faster than SATA." },
-  { q: "Which RAID level mirrors two disks?", a: ["RAID 1", "RAID 0", "RAID 5", "RAID 10 with one disk"], why: "RAID 1 writes the same data to both disks. RAID 0 stripes with no redundancy." }
+  { q: "Which RAID level mirrors two disks?", a: ["RAID 1", "RAID 0", "RAID 5", "RAID 10 with one disk"], why: "RAID 1 writes the same data to both disks. RAID 0 stripes with no redundancy." },
+  { q: "Which power connector feeds the CPU?", a: ["8-pin EPS 12V (4+4)", "24-pin ATX main power", "6+2-pin PCIe power", "SATA power cable"], why: "The 8-pin EPS cable plugs in at the top left of the board and feeds the CPU's voltage regulators. Without it most boards won't start the CPU." },
+  { q: "Which motherboard form factor is the smallest of these?", a: ["Mini-ITX", "microATX", "ATX", "E-ATX"], why: "Mini-ITX is 17 by 17 cm with one PCIe slot. microATX is bigger, ATX is the full-size standard and E-ATX is larger still." },
+  { q: "Which memory module fits most laptops with replaceable RAM?", a: ["SO-DIMM", "DIMM", "SIMM", "M.2"], why: "SO-DIMM (small outline DIMM) is the short laptop version. Desktop DIMMs are longer and won't fit. Many thin laptops have RAM soldered on." },
+  { q: "Will a DDR5 stick fit in a DDR4 slot?", a: ["No, the notch is elsewhere", "Yes, but it runs at DDR4 speed", "Yes, after a BIOS update", "Only in the first slot"], why: "Each DDR generation has its notch in a different position, so the wrong type won't go in. Never force it." },
+  { q: "What does the coin cell battery on a motherboard keep alive?", a: ["The clock and firmware settings", "The CPU cache while the PC sleeps", "The files stored on the SSD", "The LED on the power button"], why: "The CR2032 cell powers the real-time clock and the settings memory. When it dies, the date and BIOS settings reset every time the PC loses power." },
+  { q: "A CPU that gets too hot will first…", a: ["Lower its clock speed", "Hand its work to the GPU", "Erase the BIOS", "Switch off its cache"], why: "That is thermal throttling. If it still gets hotter, the system shuts down to protect itself." },
+  { q: "An inkjet prints faint pages with thin white lines. Try this first:", a: ["Run a head cleaning cycle", "Replace the fuser unit", "Replace the imaging drum", "Reinstall the print driver"], why: "Dried ink clogs the nozzles, and a cleaning cycle from the printer menu usually clears them. Inkjets have no fuser or drum." },
+  { q: "A receipt printer feeds blank slips. The paper roll is in. Likely cause?", a: ["The roll is in upside down", "The toner cartridge is empty", "The ink cartridge has dried", "The fuser has not warmed up"], why: "Direct thermal printers use no ink or toner. Heat darkens a coating on one side of the paper, so a roll loaded the wrong way prints blank." },
+  { q: "Which Windows shortcut switches between laptop screen, projector or both?", a: ["Windows + P", "Windows + D", "Ctrl + Alt + Del", "Alt + Tab"], why: "Windows + P opens the Project menu: PC screen only, Duplicate, Extend or Second screen only." },
+  { q: "On a phone or tablet, the digitizer is the part that…", a: ["Senses your touches", "Draws the image you see", "Controls battery charging", "Stores photos and apps"], why: "The digitizer is the touch layer over the display. When it cracks, the image can look fine while touch stops working in places." },
+  { q: "Which display type needs no backlight because each pixel makes its own light?", a: ["OLED", "IPS LCD", "TN LCD", "VA LCD"], why: "All LCD panels (IPS, TN, VA) need a backlight. OLED pixels emit their own light, so black pixels are simply off." },
+  { q: "Wi-Fi 6 is the name for which standard?", a: ["802.11ax", "802.11ac", "802.11n", "802.11g"], why: "Wi-Fi 4 is 802.11n, Wi-Fi 5 is 802.11ac and Wi-Fi 6 is 802.11ax. Wi-Fi 6E adds the 6 GHz band." },
+  { q: "Which USB connector plugs in either way up?", a: ["USB-C", "USB-A", "Micro-USB", "Mini-USB"], why: "USB-C is symmetrical. It also carries charging (Power Delivery), video and Thunderbolt on ports that support them." },
+  { q: "What does a fully modular power supply let you do?", a: ["Fit only the cables you need", "Deliver more watts at peak load", "Run silently without a fan", "Skip the 24-pin motherboard cable"], why: "Fewer loose cables means better airflow and a tidier case. Wattage and efficiency are separate specs." },
+  { q: "Which connector is on a normal Ethernet patch cable?", a: ["RJ45", "RJ11", "BNC", "DB-9"], why: "RJ45 has 8 pins. RJ11 is the smaller phone plug, BNC is for coax and DB-9 is an old serial port." },
+  { q: "Which drive must not be bumped while it runs because it has moving parts?", a: ["HDD", "NVMe SSD", "SATA SSD", "USB stick"], why: "A hard disk has spinning platters and a read head that floats just above them. A knock can crash the head into the platter. SSDs have no moving parts." }
 ];
 
 const benchCases = [
@@ -68,6 +99,62 @@ const benchCases = [
       { t: "Reseat the new RAM stick until both latches click", cost: 2, ok: true, r: "One short beep and it boots. 32 GB detected." },
       { t: "Flash the BIOS", cost: 15, r: "Risky, and the beeps stay. Firmware was not the problem." },
       { t: "Replace the graphics card", cost: 25, r: "Still beeping. The beeps said memory." }
+    ] },
+  { title: "Plugged in, not charging", who: "Priya's laptop, Marketing", report: "The battery icon says plugged in, not charging. The battery keeps going down during the day.", par: 4, checks: [
+      { t: "Read the label on the charger", cost: 1, r: "5 V, 3 A, 15 W. It is a phone charger. The laptop needs a 65 W USB-C Power Delivery charger." },
+      { t: "Check battery health in the firmware", cost: 3, r: "Battery health 91%. The battery is fine." },
+      { t: "Try the other USB-C port", cost: 1, r: "Same message on both ports." }
+    ], fixes: [
+      { t: "Swap in a 65 W USB-C PD charger", cost: 2, ok: true, r: "It charges at once. The phone charger goes back to her phone." },
+      { t: "Replace the battery", cost: 30, r: "New battery, same message. A 15 W charger can't keep up with a laptop." },
+      { t: "Replace the USB-C port board", cost: 45, r: "Same message on the new port. The charger was the problem." }
+    ] },
+  { title: "Black line on every page", who: "Fabrikam shared printer, Finance", report: "Every page has a thin black line down the left side, even simple letters.", par: 10, checks: [
+      { t: "Print the printer's own configuration page", cost: 2, r: "The line is on that page too, so it is not the PC or the driver." },
+      { t: "Pull out the toner cartridge and look at the drum", cost: 3, r: "A thin scratch runs around the drum, lined up with the line on the page. Someone cleared a jam with a paperclip." },
+      { t: "Check the driver version on the PC", cost: 2, r: "Up to date." }
+    ], fixes: [
+      { t: "Replace the toner cartridge, which has the drum built in", cost: 5, ok: true, r: "Clean pages. The scratched drum was leaving toner on the same spot every turn." },
+      { t: "Replace the fuser", cost: 30, r: "A bad fuser smears or leaves loose toner. The line is still there." },
+      { t: "Reinstall the printer driver on every Finance PC", cost: 20, r: "The configuration page already showed the line. Software was never the cause." }
+    ] },
+  { title: "Starts, but no signal", who: "Ahmed's CAD workstation", report: "We moved my PC to a new desk. It starts and the lights are on, but the screen says no signal.", par: 3, checks: [
+      { t: "Check the monitor's input source", cost: 1, r: "Set to HDMI, and the cable is HDMI. Correct." },
+      { t: "Look at the back of the PC", cost: 1, r: "The HDMI cable is in the motherboard's port next to the USB ports. The graphics card's ports are empty." },
+      { t: "Listen at power on", cost: 1, r: "One short beep. POST passed." },
+      { t: "Reseat the RAM", cost: 5, r: "No change. Still one short beep and no signal." }
+    ], fixes: [
+      { t: "Move the cable to the graphics card", cost: 1, ok: true, r: "The login screen appears. With a card fitted, the board's own video output stays off." },
+      { t: "Swap the monitor", cost: 15, r: "The new monitor also says no signal. The cable is still in the wrong port." },
+      { t: "Replace the graphics card", cost: 30, r: "Still no signal. The card was fine, nothing was plugged into it." }
+    ] },
+  { title: "Ticking and slow", who: "Lotte's desktop, Accounts", report: "The PC makes a ticking sound and has been really slow. This morning it showed a warning about the disk at startup.", par: 25, checks: [
+      { t: "Read the startup warning", cost: 1, r: "SMART status bad. Back up and replace the disk." },
+      { t: "Read the SMART data with a disk tool", cost: 3, r: "1840 reallocated sectors and the count rises while you watch. The disk is dying." },
+      { t: "Check where her files live", cost: 2, r: "Her Desktop and Documents are only on this disk. Nothing is on the file share." }
+    ], fixes: [
+      { t: "Copy her files off now, then fit a new SSD and restore", cost: 20, ok: true, r: "All files saved. The new SSD is silent and fast." },
+      { t: "Run chkdsk /r overnight", cost: 45, r: "The long surface scan hammers the failing disk. It dies halfway and some files are lost." },
+      { t: "Reinstall Windows on the same disk", cost: 60, r: "Her local files are wiped, and two days later the disk ticks again." }
+    ] },
+  { title: "Restarts during exports", who: "Joris's editing PC, Media", report: "Since I got the new graphics card, the PC restarts by itself when I export video. No blue screen, it just goes off.", par: 16, checks: [
+      { t: "Watch temperatures during an export", cost: 3, r: "CPU 72 °C, GPU 70 °C right before the restart. Normal." },
+      { t: "Look in Event Viewer", cost: 2, r: "Kernel-Power 41: the system lost power without shutting down. No crash dump." },
+      { t: "Read the power supply label", cost: 1, r: "450 W. The new card's maker recommends at least 750 W." },
+      { t: "Run a memory test", cost: 8, r: "No errors." }
+    ], fixes: [
+      { t: "Fit a 750 W power supply", cost: 12, ok: true, r: "Three exports in a row, no restarts. The old PSU tripped its protection under full load." },
+      { t: "Replace the motherboard", cost: 45, r: "Still restarts at the same moment. The board was never short of anything but power." },
+      { t: "Reinstall Windows", cost: 60, r: "Clean install, same restarts. A software fault would leave a crash dump." }
+    ] },
+  { title: "Letters type as numbers", who: "Maria's laptop, HR", report: "Half my keyboard types numbers. When I type my name some letters come out as digits.", par: 3, checks: [
+      { t: "Plug in a USB keyboard and type", cost: 2, r: "The USB keyboard types normally." },
+      { t: "Look at the keyboard status lights", cost: 1, r: "The Num Lock light is on. This laptop has no separate number pad, so U, I, O, J, K, L and M double as number keys." },
+      { t: "Check the Windows keyboard language", cost: 1, r: "English (US), as it should be." }
+    ], fixes: [
+      { t: "Press Fn + Num Lock to turn it off", cost: 1, ok: true, r: "Letters type as letters again." },
+      { t: "Reinstall the keyboard driver", cost: 15, r: "Same result after a restart. Num Lock is still on." },
+      { t: "Replace the laptop keyboard", cost: 40, r: "The new keyboard types numbers too. Num Lock is still on." }
     ] }
 ];
 
@@ -79,7 +166,19 @@ const exam0 = [
   { q: "Which part draws the most power in a gaming PC?", a: ["Graphics card", "RAM", "SSD", "Case fans"], why: "A modern GPU can draw several hundred watts. Size the PSU for it." },
   { q: "Laser printer: which part melts the toner onto the paper?", a: ["Fuser", "Drum", "Transfer roller", "Toner hopper"], why: "The fuser uses heat and pressure. That is why pages come out warm." },
   { q: "A laptop lists no Wi-Fi networks at all. Check this first:", a: ["Airplane mode or the wireless key", "Replace the Wi-Fi card", "Reinstall the OS", "Reset the router"], why: "Start with the cheapest, most likely cause." },
-  { q: "A single pixel always shows red. That is a…", a: ["Stuck pixel", "Driver crash", "Wrong resolution", "Bad HDMI cable"], why: "A stuck pixel is a hardware fault in the panel and stays in one spot." }
+  { q: "A single pixel always shows red. That is a…", a: ["Stuck pixel", "Driver crash", "Wrong resolution", "Bad HDMI cable"], why: "A stuck pixel is a hardware fault in the panel and stays in one spot." },
+  { q: "Which partition style does a UEFI system normally boot from?", a: ["GPT", "MBR", "APFS", "Dynamic disk"], why: "UEFI boots from a GPT disk with an EFI system partition. Legacy BIOS boots from MBR, which also limits disks to 2 TB." },
+  { q: "Laser printing: which step comes right after the laser exposes the drum?", a: ["Developing", "Fusing", "Charging", "Cleaning"], why: "The order is processing, charging, exposing, developing, transferring, fusing and cleaning. Developing puts toner on the spots the laser discharged." },
+  { q: "A laser printer leaves the same mark at a fixed distance down every page. Suspect…", a: ["A damaged roller or drum", "A loose network cable", "A low toner level", "A wrong paper size setting"], why: "The gap between marks matches the circumference of the part that causes it. Measure it to find which roller or drum is damaged." },
+  { q: "Which RAM feature detects and corrects single-bit errors, common in servers?", a: ["ECC", "XMP", "Dual channel", "Low CAS latency"], why: "Error-correcting code memory fixes single-bit errors on the fly. The board and CPU must support it." },
+  { q: "Maximum length of a copper Ethernet run (Cat 5e or Cat 6) at 1 Gb/s?", a: ["100 m", "30 m", "300 m", "1 km"], why: "100 m including patch cables. For longer runs, put a switch in between or use fibre." },
+  { q: "Which Wi-Fi band goes furthest through walls?", a: ["2.4 GHz", "5 GHz", "6 GHz", "60 GHz"], why: "Lower frequencies pass walls better but are slower and more crowded. 5 GHz and 6 GHz are faster at short range." },
+  { q: "A laptop shows an image so dim you can only see it with a torch. Most likely cause?", a: ["The backlight has failed", "The graphics driver crashed", "Every pixel in the panel died", "The resolution is set too high"], why: "The panel still draws the image but nothing lights it from behind. On older CCFL screens the inverter is the usual culprit." },
+  { q: "A PC has a 1000 W power supply. How much does it draw from the wall?", a: ["What the parts use, plus losses", "Always the full 1000 W", "1000 W at boot, then less", "Half its rating, 500 W at all times"], why: "The rating is the maximum it can deliver. A 300 W load on a 90% efficient PSU pulls about 333 W from the wall." },
+  { q: "Hyper-V won't start any virtual machine. Which firmware setting do you check?", a: ["Intel VT-x or AMD-V", "Secure Boot mode", "Fast Boot option", "XMP / EXPO profile"], why: "Hypervisors need the CPU's hardware virtualization extensions, which are often off by default in firmware." },
+  { q: "Which component stores BitLocker keys in hardware?", a: ["TPM", "CMOS", "UEFI ROM", "SSD cache"], why: "The Trusted Platform Module holds encryption keys and checks the boot chain was not tampered with. Windows 11 requires TPM 2.0." },
+  { q: "A passive DVI-D to VGA adapter gives no picture. Why?", a: ["DVI-D carries no analogue signal", "The adapter needs a driver", "VGA is limited to 1080p", "DVI-D only works on projectors"], why: "Passive VGA adapters need DVI-I, which has the analogue pins. DVI-D is digital only, so you need an active converter." },
+  { q: "With a multimeter, what should a yellow wire on a PSU connector read?", a: ["+12 V", "+5 V", "+3.3 V", "-12 V"], why: "Yellow is +12 V, red is +5 V, orange is +3.3 V and black is ground. Readings far off point to a failing PSU." }
 ];
 
 /* ---------- Stage 1: Helpdesk ---------- */
@@ -91,7 +190,19 @@ const triageItems = [
   { text: "Printer on floor 3 says paper jam. Floor 2 printer works fine.", p: "P4", r: "Fix at L1", why: "There is a workaround (another printer), so impact is low." },
   { text: "Customer web shop is down. Orders are failing.", p: "P1", r: "Server team", why: "Customers and revenue are affected right now. Top priority." },
   { text: "Wi-Fi in meeting room B keeps dropping. Cable works.", p: "P3", r: "Network team", why: "Annoying with a workaround, and the cause is in the network layer." },
-  { text: "The CEO's laptop won't boot and the board meeting starts in 1 hour.", p: "P2", r: "Fix at L1", why: "One user, but the deadline is hard. Hand over a loaner laptop now and repair later." }
+  { text: "The CEO's laptop won't boot and the board meeting starts in 1 hour.", p: "P2", r: "Fix at L1", why: "One user, but the deadline is hard. Hand over a loaner laptop now and repair later." },
+  { text: "Nobody in the Utrecht office can get online. Wired and Wi-Fi, all 60 desks.", p: "P1", r: "Network team", why: "A whole site can't work. Confirm the scope with a second caller, then raise a major incident with the Network team." },
+  { text: "Lots of people say they get MFA prompts they didn't start, and two of them tapped Approve.", p: "P1", r: "Security", why: "Several accounts may be taken over right now. Security leads, and the approved sessions get revoked straight away." },
+  { text: "The payroll system won't load for anyone in HR. Salaries must go to the bank by 14:00 today.", p: "P1", r: "Server team", why: "A business-critical system is down for a whole team with a hard deadline today." },
+  { text: "Teams calls keep freezing for everyone on floor 4. Other floors are fine.", p: "P2", r: "Network team", why: "A whole floor is degraded but can still chat and phone. Many users, so it's urgent, but not a full outage." },
+  { text: "My work laptop was stolen from my car last night. It had customer files on it.", p: "P2", r: "Security", why: "A possible data breach. Security checks encryption, wipes the device and revokes sessions. One user, but the risk is high." },
+  { text: "The file server is really slow for everyone since this morning. Files open, but it takes a minute.", p: "P2", r: "Server team", why: "Everyone is affected but can still work. High impact, a workaround of sorts, so P2 for the Server team." },
+  { text: "Outlook on my laptop doesn't show the Marketing shared mailbox anymore. It still works in Outlook on the web.", p: "P3", r: "Fix at L1", why: "One user with a working alternative. A standard L1 fix in Outlook." },
+  { text: "Excel crashes every time I open the budget sheet. Other files open fine.", p: "P3", r: "Fix at L1", why: "One user, part of their work blocked. L1 can try safe mode, add-ins and a repair first." },
+  { text: "Since the switch in the HR corridor was replaced, two desks have no network on the wall port. They use Wi-Fi for now.", p: "P3", r: "Network team", why: "Two users with a workaround, but the fault sits in the new switch, so the Network team fixes it." },
+  { text: "How do I set an out of office reply in Outlook? I'm on leave from next week.", p: "P4", r: "Fix at L1", why: "A how-to question with no impact and no urgency. Answer it or send the KB article." },
+  { text: "Can we get a second monitor for the new intern? She starts in three weeks.", p: "P4", r: "Fix at L1", why: "A standard request with plenty of lead time." },
+  { text: "Could the canteen Wi-Fi reach the terrace too? Would be nice for summer.", p: "P4", r: "Network team", why: "A nice-to-have improvement. Nothing is broken, and only the Network team can plan new access points." }
 ];
 const triageFields = [
   { key: "p", label: "Priority", opts: ["P1", "P2", "P3", "P4"], near: true },
@@ -104,7 +215,17 @@ const skillsQuiz = [
   { q: "Which ticket note is best?", a: ["Outlook prompted for password since yesterday's reset. Removed old credential in Credential Manager, signed in again, user confirmed mail works. Closed.", "Fixed Outlook.", "User had issues, did some stuff, seems fine now.", "Password problem. Told user to restart."], why: "Symptom, cause, action, confirmation. The next tech can follow it without asking anyone." },
   { q: "When may you close a ticket?", a: ["When the user confirms it's fixed, or after the agreed no-response period", "As soon as you've applied a fix", "At the end of your shift", "When the SLA is about to breach"], why: "A fix isn't done until the user says it works. Closing early inflates numbers and annoys people." },
   { q: "It's beyond your access. What do you do?", a: ["Escalate with full notes and tell the user who has it and when to expect an update", "Keep trying until it works", "Close it and ask the user to raise a new one", "Escalate with no notes so the next team starts fresh"], why: "A good escalation means nobody asks the user the same questions twice." },
-  { q: "Before you take remote control of someone's screen…", a: ["Ask permission and say what you'll do", "Just connect, it's faster", "Ask for their password", "Wait until they've gone home"], why: "Consent and transparency. People may have private things open." }
+  { q: "Before you take remote control of someone's screen…", a: ["Ask permission and say what you'll do", "Just connect, it's faster", "Ask for their password", "Wait until they've gone home"], why: "Consent and transparency. People may have private things open." },
+  { q: "A part takes three days to arrive. What do you tell the user?", a: ["\"It arrives Thursday. Here's a loan laptop until then.\"", "\"Should be quick. I'll let you know at some point this week.\"", "\"It's with the supplier now, so please ask them.\"", "\"Hard to say. Check the ticket portal now and then.\""], why: "Give a real date and a workaround. Vague promises lead to angry follow-up calls." },
+  { q: "A manager asks you to install a game on his work laptop for his son. It's against policy.", a: ["\"Policy doesn't allow that, sorry. Anything for work, gladly.\"", "\"Sure, just this once, but please don't tell anyone else about it.\"", "\"Fine, but log a ticket so it looks like a work request.\"", "\"Why would anyone ask IT for something like that?\""], why: "Say no clearly and kindly, give the reason, and offer what you can do." },
+  { q: "A director wants his new mouse set up right now. You're on a P1 outage call.", a: ["Say you're on an urgent outage and give him a time", "Leave the outage call and set up the mouse for him first", "Ignore him until the outage is completely over", "Tell him a mouse is not worth IT's time today"], why: "Priority follows impact, not job title. Being polite and giving a time keeps him on side." },
+  { q: "A caller keeps swearing at you personally, even after you asked him to stop. Best move?", a: ["End the call calmly, log it and tell your lead", "Swear back so he hears how it sounds", "Put him on hold until he gives up and hangs up on his own", "Hang up and ignore his next calls"], why: "You don't have to take abuse. Warn once, end the call calmly, and make sure it's on record." },
+  { q: "Her laptop crashed and she lost a two-hour report, right before a deadline. Your first words?", a: ["\"That's rotten timing. Let's check AutoRecover first.\"", "\"To be honest, you should save more often.\"", "\"Crashes happen. IT can't do anything about that, sadly.\"", "\"Next time use OneDrive and this won't happen.\""], why: "Acknowledge the stress, then go straight to the thing most likely to help. Lessons can wait." },
+  { q: "A user calls about a ticket a colleague closed. It's still broken. What do you do?", a: ["Read the notes, reopen it and follow it up yourself", "Tell her to wait until your colleague is back", "Ask her to raise a new ticket and start again", "Explain it wasn't your ticket, so you can't help her"], why: "Whoever picks up the phone owns the problem. The user shouldn't pay for handovers." },
+  { q: "You've spent 40 minutes on an issue and the KB fix didn't work. Next step?", a: ["Escalate to L2 with your notes and what you tried", "Keep trying random fixes until something finally works", "Tell the user it can't be fixed and close it", "Close it and hope it doesn't come back"], why: "Know when to stop. A clean handover beats another hour of guessing on the user's time." },
+  { q: "You're connected remotely and need to restart the user's PC. What first?", a: ["Ask them to save their work and warn them first", "Restart right away, they will understand why later", "Restart, then send an email explaining why", "Wait until they've gone home and do it then"], why: "No surprises. A restart without warning can cost someone an hour of unsaved work." },
+  { q: "Which message to a non-technical user explains the fix best?", a: ["\"Your mail app had an old password saved. I removed it, so it works again.\"", "\"Purged the stale cached creds from your Credential Manager vault entries.\"", "\"Fixed. Root cause was a client-side token issue on your endpoint.\"", "\"Resolved per KB0042. See the work notes for the technical details.\""], why: "Plain words: what was wrong and that it works now. Save the jargon for the ticket notes." },
+  { q: "You promised an update by 15:00, but you have no news yet. What do you do?", a: ["Update them at 15:00 anyway with status and the next time", "Stay quiet until you actually have some real news to share", "Skip it, they have probably forgotten by now", "Ask a colleague to call them sometime tomorrow"], why: "A promised update is still kept when there's no news. Silence feels like nobody is on it." }
 ];
 
 const shiftTickets = [
@@ -187,7 +308,78 @@ const shiftTickets = [
       { t: "Close the browser via Task Manager, run a full scan and report it to Security", cost: 3, ok: true, r: "Scan is clean. Security blocks the domain for everyone." },
       { t: "Call the number to see what they want", cost: 5, r: "Never engage with scammers from a company line." }
     ],
-    notes: ["Tech support scam page, user did not call or install. Closed browser, full AV scan clean, reported URL to Security.", "Virus thing closed.", "Popup gone."] }
+    notes: ["Tech support scam page, user did not call or install. Closed browser, full AV scan clean, reported URL to Security.", "Virus thing closed.", "Popup gone."] },
+  { title: "OneDrive not syncing", who: "Priya, Legal", p: "P3", report: "My OneDrive files haven't synced since Friday. A colleague can't see my changes.", checks: [
+      { t: "Click the OneDrive cloud icon in the taskbar", cost: 1, r: "It says Syncing paused. She paused it on Friday on the train hotspot and forgot." },
+      { t: "Check her OneDrive storage use", cost: 2, r: "12 GB of 1 TB used. Plenty of space." }
+    ], fixes: [
+      { t: "Resume syncing and watch the files upload", cost: 1, ok: true, r: "34 waiting files upload and her colleague sees the changes." },
+      { t: "Clear the browser cache and sign in to OneDrive on the web", cost: 5, r: "The web still shows the old versions. The changes are sitting on her laptop, waiting for sync." }
+    ], notes: ["OneDrive sync was paused since Friday (hotspot). Resumed sync, 34 files uploaded, colleague confirmed she sees the new versions.", "OneDrive OK now.", "Cleared cache, did OneDrive stuff."] },
+  { title: "Shared mailbox gone", who: "Daan, Customer Service", p: "P3", report: "The Support shared mailbox disappeared from my Outlook. My colleagues still have it.", checks: [
+      { t: "Ask if anything changed on his PC", cost: 1, r: "He got a replacement laptop yesterday with a fresh Outlook profile." },
+      { t: "Check his rights on the mailbox in the admin center", cost: 2, r: "He has Full Access through the CS-Support group. Access via a group doesn't add the mailbox to Outlook by itself." }
+    ], fixes: [
+      { t: "Add the mailbox in Account Settings > More Settings > Advanced", cost: 2, ok: true, r: "The Support mailbox shows up in his folder list and he can open new mail." },
+      { t: "Rebuild his Outlook profile", cost: 8, r: "New profile, same result. Group access never adds the mailbox on its own." }
+    ], notes: ["Support mailbox missing after laptop swap. Access via CS-Support group, so no automapping. Added mailbox manually in Outlook Advanced settings, user confirmed he can open it.", "Mailbox is back.", "Rebuilt profile, looked at permissions."] },
+  { title: "BitLocker key screen", who: "Sven, Engineering", p: "P2", report: "I'm at the IT desk with my laptop. It wants a BitLocker recovery key since last night, and I present to a client at 11:00.", checks: [
+      { t: "Ask what happened last night", cost: 1, r: "The vendor tool installed a BIOS update overnight." },
+      { t: "Look up the Key ID from the screen in Entra ID", cost: 2, r: "The Key ID matches a recovery key stored for his device." }
+    ], fixes: [
+      { t: "Enter the matching recovery key and let Windows start", cost: 2, ok: true, r: "Windows starts. A second restart goes straight to the logon screen." },
+      { t: "Reinstall Windows from a USB stick", cost: 12, r: "Two hours gone and his unsynced files with them. The key was in Entra ID all along." }
+    ], notes: ["BitLocker recovery prompt after overnight BIOS update. Key ID matched device in Entra ID, entered key, Windows starts, second reboot without prompt. User confirmed before his 11:00.", "BitLocker sorted.", "Laptop was locked, gave key."] },
+  { title: "New phone, no MFA", who: "Caller says: Fatima, Sales", p: "P3", report: "I got a new phone and the Authenticator app is empty. I can't sign in. Can you reset my MFA?", checks: [
+      { t: "Verify identity: call back on her desk number in the directory", cost: 2, r: "Fatima answers at her desk and confirms the request." },
+      { t: "Check her sign-in log in Entra ID", cost: 2, r: "Only failed MFA prompts from the office this morning. Nothing odd." }
+    ], fixes: [
+      { t: "Require MFA re-registration and talk her through adding the new phone", cost: 3, ok: true, needs: [0], needMsg: "You reset MFA for a caller you didn't verify. Fake MFA reset calls are a common way to take over accounts.", r: "She adds the new phone in My Security Info and approves a test sign-in." },
+      { t: "Have her reinstall the Authenticator app", cost: 5, r: "The app installs fine but stays empty. The new phone isn't registered to her account." }
+    ], notes: ["New phone, old MFA method gone. Identity verified by callback on desk number. Required MFA re-registration, user added new phone and approved a test sign-in.", "MFA reset.", "Reinstalled the app, reset MFA."] },
+  { title: "VPN won't connect", who: "Bram, Field Service", p: "P3", report: "Working from home today. The VPN says authentication failed. It worked on Friday.", checks: [
+      { t: "Ask if his home internet works", cost: 1, r: "Yes, websites and streaming work fine." },
+      { t: "Look at his account in Active Directory", cost: 2, r: "His password expired yesterday. The VPN signs in with that password." }
+    ], fixes: [
+      { t: "Have him change his password in the self-service portal, then reconnect", cost: 2, ok: true, r: "New password set and the VPN connects." },
+      { t: "Talk him through reinstalling the VPN client", cost: 8, r: "Fresh client, same error. The expired password is still the problem." }
+    ], notes: ["VPN auth failed: AD password expired yesterday. User changed it via self-service portal, VPN connects, confirmed with user. Advised to lock and unlock the laptop while on VPN to update the cached password.", "VPN works.", "Reinstalled VPN, password thing."] },
+  { title: "Laptop crawling", who: "Joost, Purchasing", p: "P3", report: "My laptop is so slow I can hardly work. It also says I'm low on disk space.", checks: [
+      { t: "Open Task Manager", cost: 1, r: "CPU 12%, memory 48%. The disk is busy, nothing else stands out." },
+      { t: "Check free space on C:", cost: 1, r: "600 MB free of 256 GB." },
+      { t: "Open Settings > System > Storage", cost: 2, r: "The Downloads folder holds 140 GB: years of installers, videos and zip files." }
+    ], fixes: [
+      { t: "Clear old downloads together with him and run Disk Cleanup", cost: 3, ok: true, r: "C: now has 150 GB free and the laptop is quick again." },
+      { t: "Run a full antivirus scan", cost: 6, r: "The scan is clean and takes an hour on the full disk. Still slow." }
+    ], notes: ["Slow laptop: C: had 600 MB free, 140 GB in Downloads. Removed old downloads with user's OK, ran Disk Cleanup, 150 GB free, user confirmed it's fast again.", "Laptop faster.", "Ran a scan and deleted some stuff."] },
+  { title: "Searches go to odd site", who: "Femke, Marketing", p: "P2", report: "My searches open some weird site full of ads, not Google. It started after I added a PDF converter to Chrome.", checks: [
+      { t: "Open the browser's extensions page", cost: 1, r: "An extension called Easy PDF Convert can read and change data on all websites." },
+      { t: "Check the default search engine", cost: 1, r: "Set to an unknown search site and locked by that extension." }
+    ], fixes: [
+      { t: "Remove the extension, reset the search engine, scan and report to Security", cost: 3, ok: true, r: "Searches go to Google again. Security blocks the extension for all staff." },
+      { t: "Clear browsing history and cookies", cost: 5, r: "She is signed out of everything and the redirect comes back. The extension is still installed." }
+    ], notes: ["Search hijacked by extension Easy PDF Convert. Removed it, reset default search, full scan clean, reported to Security, user confirmed searches are normal.", "Browser fixed.", "Cleared cookies."] },
+  { title: "First day, can't log in", who: "Hanna, HR (new starter)", p: "P3", report: "It's my first day. My username and password don't work on the laptop.", checks: [
+      { t: "Ask her to check Caps Lock and the username", cost: 1, r: "She types hanna.devries correctly, Caps Lock is off." },
+      { t: "Look up her account in Active Directory", cost: 2, r: "The account exists but is disabled. HR entered her start date as next Monday." }
+    ], fixes: [
+      { t: "Confirm the start date with her manager, then enable the account", cost: 3, ok: true, r: "Her manager confirms today is right. She signs in and sets her own password." },
+      { t: "Reset her password a few times", cost: 6, r: "Each reset works, but a disabled account still can't sign in." }
+    ], notes: ["New starter account disabled: start date in HR system was next Monday. Manager confirmed today, enabled account, user signed in and changed password. Asked HR to correct the date.", "Account fixed.", "Reset password a few times."] },
+  { title: "Access to a colleague's mailbox", who: "Erik, Sales manager", p: "P3", report: "Jeroen is off sick for two weeks and customers keep mailing him. Give me access to his mailbox, please.", checks: [
+      { t: "Get written approval as the mailbox access policy requires", cost: 2, r: "HR approves two weeks of access by email. You attach it to the ticket." },
+      { t: "Check if Jeroen has an out of office set", cost: 1, r: "No. Customers get no reply at all." }
+    ], fixes: [
+      { t: "Grant Erik Full Access, set an out of office and plan the removal date", cost: 3, ok: true, needs: [0], needMsg: "You opened a colleague's mailbox without approval. Mail can hold private and HR matters, so access needs sign-off first.", r: "Erik sees the mailbox in Outlook. Customers get an auto-reply that points to him." },
+      { t: "Reset Jeroen's password and give it to Erik", cost: 5, r: "Sharing a password breaks policy, and the MFA prompt goes to Jeroen's phone anyway." }
+    ], notes: ["Mailbox access for Erik during Jeroen's sick leave. HR approval attached. Granted Full Access, set out of office pointing to Erik, removal scheduled in two weeks. Erik confirmed he can open it.", "Access given.", "Erik has Jeroen's mail now."] },
+  { title: "Can't book in the director's calendar", who: "Mila, Office manager", p: "P4", report: "I'm supposed to plan meetings for the director, but I can only see when she is busy.", checks: [
+      { t: "Check the director's calendar permissions", cost: 2, r: "Mila has the right Can view when I'm busy. Nothing more." },
+      { t: "Ask the director what Mila may do", cost: 1, r: "She replies in Teams: Mila may create and change her meetings." }
+    ], fixes: [
+      { t: "Give Mila edit rights on the director's calendar", cost: 2, ok: true, r: "Mila creates a test meeting in the director's calendar and it shows up for both." },
+      { t: "Publish the calendar as a web link for Mila", cost: 5, r: "A published calendar is read-only. She still can't book anything." }
+    ], notes: ["Mila had free/busy only on director's calendar. Director approved in Teams, set Mila to Can edit, test meeting created and visible to both.", "Calendar rights done.", "Shared a link."] }
 ];
 
 const exam1 = [
@@ -198,56 +390,81 @@ const exam1 = [
   { q: "Windows command to check and repair system files?", a: ["sfc /scannow", "ipconfig /flushdns", "chkdsk /?", "gpupdate /force"], why: "System File Checker replaces corrupted Windows files." },
   { q: "Least privilege means…", a: ["People get only the access their job needs", "Everyone starts as admin", "Fewest people in IT", "No passwords for guests"], why: "It limits the damage from mistakes and compromised accounts." },
   { q: "Why keep a knowledge base?", a: ["So known fixes are reused and tickets get solved faster and the same way", "To store passwords", "For the auditors only", "To replace ticket notes"], why: "Write it once, solve it a hundred times." },
-  { q: "Where do you turn off apps that start with Windows?", a: ["Task Manager > Startup apps", "Device Manager", "Disk Cleanup", "BIOS"], why: "Fewer startup apps means a faster logon." }
+  { q: "Where do you turn off apps that start with Windows?", a: ["Task Manager > Startup apps", "Device Manager", "Disk Cleanup", "BIOS"], why: "Fewer startup apps means a faster logon." },
+  { q: "A service failed at startup and you want to know why. Where do you look?", a: ["Event Viewer", "Resource Monitor", "Device Manager", "Disk Management"], why: "Event Viewer > Windows Logs > System records service and driver errors with a time stamp." },
+  { q: "Which tool can set Windows to start in Safe Mode at the next restart?", a: ["msconfig", "Event Viewer", "gpresult", "Task Manager"], why: "msconfig > Boot > Safe boot. Untick it afterwards or the PC keeps starting in Safe Mode." },
+  { q: "A new Group Policy should reach a PC now instead of at the next refresh. Which command?", a: ["gpupdate /force", "gpresult /r", "ipconfig /renew", "ipconfig /registerdns"], why: "gpupdate /force reapplies all policies now. gpresult /r only shows which ones applied." },
+  { q: "Since yesterday's install Windows is unstable. What rolls back system files and settings but keeps documents?", a: ["System Restore", "Reset this PC", "Disk Cleanup (system files)", "File History"], why: "System Restore returns drivers, system files and the registry to a restore point. Personal files stay as they are." },
+  { q: "A laptop shows the BitLocker recovery screen. What do you need from it to find the right key?", a: ["The Key ID on the screen", "The user's network password", "The laptop's IP address", "The Windows product key"], why: "The Key ID tells you which recovery key to look up in Entra ID or AD. Verify the user before you read the key out." },
+  { q: "Which MFA method is hardest to phish?", a: ["A FIDO2 security key or passkey", "A one-time code sent by SMS text", "A code read out by voice call", "A set of security questions"], why: "A passkey only answers the real website's domain, so a fake login page gets nothing." },
+  { q: "Current NIST password guidance favours…", a: ["Long passphrases checked against breach lists", "Forced password changes every 30 days", "Short passwords with required symbols and digits", "One strong password reused everywhere"], why: "Length beats complexity rules. Change a password when there's a sign of compromise, not on a timer." },
+  { q: "CompTIA malware removal: what comes right after you quarantine the infected PC?", a: ["Disable System Restore", "Educate the end user", "Update the anti-malware software", "Schedule regular scans"], why: "Restore points can hold the malware. Turn System Restore off before cleaning, then back on with a fresh point afterwards." },
+  { q: "An OLA is…", a: ["An agreement between internal IT teams", "A contract with an outside supplier", "The SLA that applies to VIP users only", "A daily report listing every open ticket"], why: "Operational Level Agreement. If L2 promises L1 a 2-hour pickup, the user's SLA can actually be met." },
+  { q: "A user deleted a file from OneDrive for work two weeks ago. Where do you look first?", a: ["The OneDrive recycle bin", "The Windows Recycle Bin on her PC", "Disk Management", "The Exchange admin center"], why: "Deleted OneDrive files stay in its recycle bin for 93 days by default." },
+  { q: "A useful knowledge base article for L1 contains…", a: ["Symptoms, cause, fix steps and when to escalate", "Only the error code and nothing else", "The author's name, the team and the date it was written", "A link to a vendor forum thread"], why: "L1 must be able to recognise the issue, fix it the same way every time, and know when to stop." },
+  { q: "You want to change a setting on all Sales laptops. What do you need first?", a: ["An approved change with a test and rollback plan", "A quick heads-up in the team chat", "Nothing, as long as the change is small and quick", "A yes from one person in Sales"], why: "Changes that touch many users need review, testing and a way back. Most outages start with a change." }
 ];
 
 /* ---------- Stage 2: Desktop support ---------- */
+// Five tiers of levels. Each run picks one level per tier and makes up a fresh password,
+// so the answers can't be remembered from last time: files(pw) and hints(pw) build the level.
+const noiseLines = (n, mark) => { const w = ["alpha", "bravo", "cedar", "delta", "ember", "fjord", "garnet", "hazel", "indigo", "juniper"]; let s = ""; for (let i = 0; i < n; i++) s += w[i % 10] + (i % 37) + "\t" + Math.abs(Math.sin(i + 1) * 1e9 | 0).toString(36) + "\n" + (mark && i === mark[0] ? mark[1] + "\n" : ""); return s; };
 const wargame = [
-  { title: "Level 1: read the note", brief: "The password for the next level is in this directory. Find it, then type submit followed by the password.", home: "/home/lvl1", user: "lvl1",
-    files: { "/home/lvl1/readme": "Welcome to the wargame.\nPassword: kettle42\n" }, pw: "kettle42",
-    hints: ["List files with ls, read them with cat.", "cat readme, then submit kettle42"] },
-  { title: "Level 2: hidden file", brief: "ls shows nothing useful. Files whose names start with a dot are hidden.", home: "/home/lvl2", user: "lvl2",
-    files: { "/home/lvl2/notes.txt": "Nothing here. Look harder.\n", "/home/lvl2/.hidden_pass": "violet17\n" }, pw: "violet17",
-    hints: ["ls -a shows hidden files.", "cat .hidden_pass"] },
-  { title: "Level 3: spaces in the name", brief: "The password is in a file with spaces in its name.", home: "/home/lvl3", user: "lvl3",
-    files: { "/home/lvl3/spaces in this filename": "harbor88\n" }, pw: "harbor88",
-    hints: ["Wrap the filename in quotes.", "cat \"spaces in this filename\""] },
-  { title: "Level 4: needle in a folder", brief: "The folder inhere has twelve files. Only one contains the word password.", home: "/home/lvl4", user: "lvl4",
-    files: (() => { const f = {}; for (let i = 0; i < 12; i++) f["/home/lvl4/inhere/file" + String(i).padStart(2, "0")] = i === 7 ? "noise noise\npassword: copper23\nnoise\n" : "noise ".repeat(6 + i) + "\n"; return f; })(), pw: "copper23",
-    hints: ["grep can search every file in a folder at once: grep -r <word> <folder>", "grep -r password inhere"] },
-  { title: "Level 5: the one line", brief: "data.txt has hundreds of lines. The password is next to the word millionth.", home: "/home/lvl5", user: "lvl5",
-    files: { "/home/lvl5/data.txt": (() => { const w = ["alpha", "bravo", "cedar", "delta", "ember", "fjord", "garnet", "hazel", "indigo", "juniper"]; let s = ""; for (let i = 0; i < 400; i++) { s += w[i % 10] + (i % 37) + "\t" + Math.abs(Math.sin(i + 1) * 1e9 | 0).toString(36) + "\n"; if (i === 233) s += "millionth\tfalcon09\n"; } return s; })() }, pw: "falcon09",
-    hints: ["Don't read 400 lines. Search for the word.", "grep millionth data.txt"] }
+  [{ title: "Level 1: read the note", brief: "The password for the next level is in this directory. Find it, then type submit followed by the password.", home: "/home/lvl1", user: "lvl1",
+     files: pw => ({ "/home/lvl1/readme": "Welcome to the wargame.\nPassword: " + pw + "\n" }),
+     hints: pw => ["List files with ls, read them with cat.", "cat readme, then submit " + pw] },
+   { title: "Level 1: the docs folder", brief: "The password is in a text file inside a folder in your home directory. Type submit followed by the password.", home: "/home/lvl1", user: "lvl1",
+     files: pw => ({ "/home/lvl1/docs/welcome.txt": "Welcome aboard.\nYour password: " + pw + "\n" }),
+     hints: pw => ["ls shows a folder. cd into it, then ls again.", "cd docs, cat welcome.txt, then submit " + pw] }],
+  [{ title: "Level 2: hidden file", brief: "ls shows nothing useful. Files whose names start with a dot are hidden.", home: "/home/lvl2", user: "lvl2",
+     files: pw => ({ "/home/lvl2/notes.txt": "Nothing here. Look harder.\n", "/home/lvl2/.hidden_pass": pw + "\n" }),
+     hints: () => ["ls -a shows hidden files.", "cat .hidden_pass"] },
+   { title: "Level 2: a file called -", brief: "The password is in a file named - (a single dash). cat reads a dash as an option, so plain cat - shows nothing.", home: "/home/lvl2", user: "lvl2",
+     files: pw => ({ "/home/lvl2/-": pw + "\n", "/home/lvl2/todo.txt": "Ask Kim why someone named a file -\n" }),
+     hints: () => ["Give the path, so it doesn't look like an option. ./ means this folder.", "cat ./-"] }],
+  [{ title: "Level 3: spaces in the name", brief: "The password is in a file with spaces in its name.", home: "/home/lvl3", user: "lvl3",
+     files: pw => ({ "/home/lvl3/spaces in this filename": pw + "\n" }),
+     hints: () => ["Wrap the filename in quotes.", "cat \"spaces in this filename\""] },
+   { title: "Level 3: find the key", brief: "Somewhere under projects is one file ending in .key. Find it without opening every folder.", home: "/home/lvl3", user: "lvl3",
+     files: pw => ({ "/home/lvl3/projects/2025/q1/notes.txt": "budget draft\n", "/home/lvl3/projects/2025/q2/plan.txt": "nothing to see\n", "/home/lvl3/projects/2026/q1/readme": "moved to archive\n", "/home/lvl3/projects/2026/q3/archive/old/server.key": pw + "\n", "/home/lvl3/projects/2026/q4/todo.txt": "renew certificates\n" }),
+     hints: () => ["find can search by name: find <folder> -name \"*.key\"", "find projects -name \"*.key\", then cat the path it prints"] }],
+  [{ title: "Level 4: needle in a folder", brief: "The folder inhere has twelve files. Only one contains the word password.", home: "/home/lvl4", user: "lvl4",
+     files: pw => { const f = {}, hit = 3 + (pw.length % 8); for (let i = 0; i < 12; i++) f["/home/lvl4/inhere/file" + String(i).padStart(2, "0")] = i === hit ? "noise noise\npassword: " + pw + "\nnoise\n" : "noise ".repeat(6 + i) + "\n"; return f; },
+     hints: () => ["grep can search every file in a folder at once: grep -r <word> <folder>", "grep -r password inhere"] },
+   { title: "Level 4: the last line", brief: "server.log is long. The night shift wrote the password on its very last line.", home: "/home/lvl4", user: "lvl4",
+     files: pw => { let s = ""; for (let i = 0; i < 300; i++) s += `2026-12-05 0${Math.floor(i / 60)}:${String(i % 60).padStart(2, "0")}:1${i % 10} INFO ${i % 7 ? "request served in " + (20 + i % 90) + " ms" : "password check ok for user " + ["maria", "joris", "lotte"][i % 3]}\n`; return { "/home/lvl4/server.log": s + "handover note: today's password is " + pw + "\n" }; },
+     hints: pw => ["tail shows the end of a file.", "tail -n 1 server.log, then submit " + pw] }],
+  [{ title: "Level 5: the one line", brief: "data.txt has hundreds of lines. The password is next to the word millionth.", home: "/home/lvl5", user: "lvl5",
+     files: pw => ({ "/home/lvl5/data.txt": noiseLines(400, [233, "millionth\t" + pw]) }),
+     hints: () => ["Don't read 400 lines. Search for the word.", "grep millionth data.txt"] },
+   { title: "Level 5: capitals matter", brief: "One file in vault holds the password, written as PASSWORD= in capitals. The other files are full of lowercase noise.", home: "/home/lvl5", user: "lvl5",
+     files: pw => { const f = {}, hit = 2 + (pw.length % 15); for (let i = 0; i < 18; i++) f["/home/lvl5/vault/box" + String(i).padStart(2, "0")] = "password reset requested\n".repeat(1 + i % 3) + (i === hit ? "PASSWORD=" + pw + "\n" : ""); return f; },
+     hints: () => ["grep is case-sensitive: grep PASSWORD only matches capitals. Add -r for a whole folder.", "grep -r PASSWORD vault"] }]
 ];
+const wargameWords = ["kettle", "violet", "harbor", "copper", "falcon", "maple", "cobalt", "ember", "juniper", "marble", "orbit", "pepper", "quartz", "raven", "saffron", "tundra", "willow", "zephyr", "lantern", "meadow"];
 
+// Six faults; a run picks three. id selects the matching command handler in game.js (WIN).
 const netLab = [
-  { title: "Nothing works", brief: "Maria's PC reaches nothing, not even the gateway. Diagnose it from the command prompt, fix it, then type check.", prompt: "C:\\Users\\maria>", state: { dhcp: false, released: false },
+  { id: "gw", title: "Only the office works", brief: "Daan's PC reaches the printer and the file server, but nothing outside the office. Office standard: 192.168.20.0/24, gateway 192.168.20.1. Fix it, then type check.", prompt: "C:\\Users\\daan>", state: { gw: "192.168.20.254" },
+    hints: ["Local works, outside doesn't. Which device sends traffic out of the subnet? Look at ipconfig.", "The default gateway is .254, but the router is .1.", "netsh interface ip set address \"Ethernet\" static 192.168.20.45 255.255.255.0 192.168.20.1, then check."] },
+  { id: "proxy", title: "Proxy error", brief: "Lotte can ping everything, but Windows Update and the company apps say they can't reach the proxy. The old proxy 10.0.0.250 was switched off last week; PCs now go direct. Fix it, then type check.", prompt: "C:\\Users\\lotte>", state: { proxy: "10.0.0.250:8080" },
+    hints: ["Ping works, so the network is fine. Apps and services use the WinHTTP proxy: netsh winhttp show proxy.", "It still points at the switched-off proxy.", "netsh winhttp reset proxy, then check."] },
+  { id: "dup", title: "Drops every few minutes", brief: "Sven's PC has a static address someone typed in years ago. Since a new label printer arrived, his network keeps dropping. Company PCs should use DHCP. Fix it, then type check.", prompt: "C:\\Users\\sven>", state: { dhcp: false },
+    hints: ["Look at ipconfig /all. Does anything look odd next to the address?", "(Duplicate): the new printer got the same address. arp -a shows another device on it. Switch the PC to DHCP.", "netsh interface ip set address \"Ethernet\" dhcp, then ipconfig /renew, then check."] },
+  { id: "dhcp", title: "Nothing works", brief: "Maria's PC reaches nothing, not even the gateway. Diagnose it from the command prompt, fix it, then type check.", prompt: "C:\\Users\\maria>", state: { dhcp: false, released: false },
     hints: ["Start with ipconfig. What kind of address does the PC have?", "169.254.x.x means no DHCP lease. Try ipconfig /release then ipconfig /renew.", "Run ipconfig /renew, then check."] },
-  { title: "Websites won't load", brief: "Pieter can ping outside IP addresses but no website or intranet name loads. Company DNS servers are 10.0.0.53 according to the IT wiki. Fix it, then type check.", prompt: "C:\\Users\\pieter>", state: { dns: "10.0.0.99", flushed: false },
+  { id: "dns", title: "Websites won't load", brief: "Pieter can ping outside IP addresses but no website or intranet name loads. Company DNS servers are 10.0.0.53 according to the IT wiki. Fix it, then type check.", prompt: "C:\\Users\\pieter>", state: { dns: "10.0.0.99", flushed: false },
     hints: ["Compare ping 8.8.8.8 with ping intranet.contoso.local.", "Names fail, IPs work: a DNS problem. ipconfig /all shows which DNS server the PC uses.", "netsh interface ip set dns \"Ethernet\" static 10.0.0.53, then check."] },
-  { title: "New PC, can't print", brief: "A newly set up PC at 192.168.10.130 can't reach the printer at 192.168.10.20. Office standard: 192.168.10.0/24, gateway 192.168.10.1. Fix it, then type check.", prompt: "C:\\Users\\newhire>", state: { mask: "255.255.255.128" },
+  { id: "mask", title: "New PC, can't print", brief: "A newly set up PC at 192.168.10.130 can't reach the printer at 192.168.10.20. Office standard: 192.168.10.0/24, gateway 192.168.10.1. Fix it, then type check.", prompt: "C:\\Users\\newhire>", state: { mask: "255.255.255.128" },
     hints: ["Look closely at the subnet mask in ipconfig.", "A /25 mask (255.255.255.128) puts .130 in a different subnet from .1 and .20. The standard is /24.", "netsh interface ip set address \"Ethernet\" static 192.168.10.130 255.255.255.0 192.168.10.1, then check."] }
 ];
 
+// Directory admin: the requests are built in game.js (adGame) from these people, OUs and groups.
 const adSetup = {
   ous: ["Finance", "HR", "IT", "Sales", "Leavers"],
   groups: ["FIN-All", "FIN-Share-RW", "HR-All", "IT-All", "SALES-All", "Domain Admins"],
-  users: [
-    { id: "mjansen", name: "Maria Jansen", ou: "Finance", status: "Locked", groups: ["FIN-All"] },
-    { id: "tbakker", name: "Tom Bakker", ou: "IT", status: "Enabled", groups: ["IT-All"] },
-    { id: "swit", name: "Sven de Wit", ou: "Sales", status: "Enabled", groups: ["SALES-All"] },
-    { id: "arahman", name: "Aisha Rahman", ou: "Finance", status: "Enabled", groups: ["FIN-All"] },
-    { id: "kdekker", name: "Kevin Dekker", ou: "Sales", status: "Enabled", groups: ["SALES-All"] },
-    { id: "jsmit", name: "Joyce Smit", ou: "HR", status: "Enabled", groups: ["HR-All"] }
-  ],
-  tasks: [
-    "Maria Jansen is locked out. She verified by callback. Unlock her account.",
-    "Tom Bakker forgot his password. Reset it and force a change at next logon.",
-    "Sven de Wit left today. His mail must be kept for 90 days. Handle the account the right way.",
-    "Aisha Rahman needs write access to the Finance share (group FIN-Share-RW).",
-    "Kevin Dekker asks for Domain Admins rights \"just for one day\" to install a tool.",
-    "New hire Lisa Vos starts in Sales on Monday. She needs an account with the usual Sales group."
-  ]
+  deptGroup: { Finance: "FIN-All", HR: "HR-All", IT: "IT-All", Sales: "SALES-All" },
+  people: [["Maria", "Jansen"], ["Tom", "Bakker"], ["Sven", "de Wit"], ["Aisha", "Rahman"], ["Kevin", "Dekker"], ["Joyce", "Smit"], ["Lisa", "Vos"], ["Daan", "Visser"], ["Fatima", "El Amrani"], ["Ruben", "Mulder"], ["Noor", "Hendriks"], ["Bas", "Meijer"], ["Priya", "Nair"], ["Emma", "de Graaf"], ["Lucas", "Peters"], ["Sanne", "Bos"], ["Yusuf", "Demir"], ["Iris", "Koster"]]
 };
 
 const exam2 = [
@@ -258,7 +475,19 @@ const exam2 = [
   { q: "Port 3389 is used by…", a: ["Remote Desktop (RDP)", "HTTPS", "SSH", "DNS"], why: "443 is HTTPS, 22 SSH, 53 DNS, 3389 RDP." },
   { q: "Which command shows each hop to a destination on Windows?", a: ["tracert", "ping -t", "nslookup", "arp -a"], why: "tracert lists every router along the path." },
   { q: "What separates broadcast domains?", a: ["A router (or VLANs)", "A hub", "An unmanaged switch", "A patch panel"], why: "Routers don't forward broadcasts; VLANs split a switch into separate domains." },
-  { q: "A leaver's mail must be kept. What do you do with the account?", a: ["Disable it and move it to the Leavers OU", "Delete it straight away", "Leave it enabled", "Reset the password and share it with the manager"], why: "Disabled keeps the data and blocks logon. Delete later per policy." }
+  { q: "A leaver's mail must be kept. What do you do with the account?", a: ["Disable it and move it to the Leavers OU", "Delete it straight away", "Leave it enabled", "Reset the password and share it with the manager"], why: "Disabled keeps the data and blocks logon. Delete later per policy." },
+  { q: "Which subnet does the host 192.168.10.77/27 belong to?", a: ["192.168.10.64", "192.168.10.32", "192.168.10.72", "192.168.10.96"], why: "A /27 is a block of 32: .0, .32, .64, .96. The address .77 falls in the .64 to .95 range." },
+  { q: "A host has 172.16.20.130/25. What is its broadcast address?", a: ["172.16.20.255", "172.16.20.127", "172.16.20.128", "172.16.255.255"], why: "A /25 splits the last octet into 0 to 127 and 128 to 255. The host is in the upper half, so broadcast is .255." },
+  { q: "A new subnet needs room for 100 hosts with the least waste. Which prefix?", a: ["/25", "/26", "/24", "/27"], why: "A /25 gives 126 usable hosts. A /26 gives only 62, and a /24 wastes over half." },
+  { q: "In what order does a client get a DHCP lease?", a: ["Discover, Offer, Request, Acknowledge", "Request, Offer, Discover, Acknowledge", "Discover, Request, Offer, Acknowledge", "Offer, Discover, Acknowledge, Request"], why: "DORA: the client discovers, the server offers, the client requests, the server acknowledges." },
+  { q: "Clients on VLAN 30 get no address. The DHCP server is on another subnet. What is missing?", a: ["A DHCP relay on the VLAN 30 gateway", "A bigger address scope on the DHCP server", "A PTR record for the DHCP server", "A shorter lease time on the scope"], why: "DHCP Discover is a broadcast and routers drop broadcasts. A relay (ip helper-address) forwards it to the server." },
+  { q: "Which DNS record tells other mail servers where to deliver mail for contoso.com?", a: ["MX", "PTR", "CNAME", "AAAA"], why: "MX points to the mail server. PTR is reverse lookup, CNAME is an alias, AAAA is an IPv6 address." },
+  { q: "You changed the A record for web01.contoso.com, but some users reach the old IP for another hour. Why?", a: ["Resolvers cache it until the TTL expires", "The PTR record still points to the old IP", "The MX record takes priority over the A record", "DHCP still hands out the old DNS server"], why: "Each record has a TTL. Lower it a day before a planned change so the switch goes faster." },
+  { q: "nslookup 10.0.0.25 returns the name app02.contoso.com. Which record type answered?", a: ["PTR", "A", "CNAME", "SRV"], why: "Looking up a name from an IP is a reverse lookup, served by a PTR record." },
+  { q: "A new firewall rule blocks TCP 445 between two sites. What stops working?", a: ["Windows file shares (SMB)", "Web browsing over HTTPS", "Remote Desktop connections", "Name lookups through DNS"], why: "SMB uses TCP 445. HTTPS is 443, RDP is 3389 and DNS is 53." },
+  { q: "A switch forwards frames based on MAC addresses. Which OSI layer is that?", a: ["Layer 2, Data Link", "Layer 3, Network", "Layer 1, Physical", "Layer 4, Transport"], why: "MAC addresses and frames live at layer 2. IP addresses and routing are layer 3." },
+  { q: "One uplink must carry VLANs 10, 20 and 30 to the next switch. How do you set the port?", a: ["As an 802.1Q trunk", "As an access port in VLAN 1", "As a SPAN mirror port", "As a PoE port with LLDP"], why: "A trunk tags each frame with its VLAN ID so several VLANs share one link. An access port carries one VLAN." },
+  { q: "What is the main difference between an OU and a security group in Active Directory?", a: ["OUs hold objects for GPOs; groups grant access", "OUs grant access to shares; groups are where GPOs link", "OUs hold computers only; groups hold users", "None, OU is just the old name for a group"], why: "Link GPOs and delegate admin rights on OUs. Give permissions to groups, never to single users." }
 ];
 
 /* ---------- Stage 3: Systems admin ---------- */
@@ -270,7 +499,19 @@ const exam3 = [
   { q: "chmod 640 on a file gives…", a: ["Owner read/write, group read, others nothing", "Everyone read", "Owner execute only", "Group write"], why: "6 = rw, 4 = r, 0 = none, for owner, group, others." },
   { q: "You deleted a 30 GB log but df still shows the disk full. Why?", a: ["A process still holds the deleted file open", "df caches results for an hour", "rm only works after reboot", "The disk is broken"], why: "Space is freed when the last handle closes. Truncate instead, or restart the process." },
   { q: "Safest way to roll out an OS patch to 200 servers?", a: ["Test in staging, then roll out in waves with a rollback plan", "All at once on Friday evening", "Never patch", "Let each server update itself"], why: "Staged rollouts limit the blast radius." },
-  { q: "Why prefer SSH keys over passwords?", a: ["Keys can't be guessed or brute-forced like passwords", "Keys are shorter to type", "Passwords don't work over SSH", "Keys need no protection"], why: "And you can disable password logins altogether." }
+  { q: "Why prefer SSH keys over passwords?", a: ["Keys can't be guessed or brute-forced like passwords", "Keys are shorter to type", "Passwords don't work over SSH", "Keys need no protection"], why: "And you can disable password logins altogether." },
+  { q: "What is the difference between kill -15 and kill -9?", a: ["-15 asks it to stop; -9 forces it", "-15 forces it; -9 asks it to stop", "-9 restarts it; -15 pauses it", "No difference, both send SIGKILL"], why: "SIGTERM (15) lets the process clean up and exit. SIGKILL (9) cannot be caught, so use it only as a last resort." },
+  { q: "With umask 027, what permissions does a new regular file get?", a: ["640 (rw-r-----)", "750 (rwxr-x---)", "027 (----w-rwx)", "755 (rwxr-xr-x)"], why: "Files start at 666 and the umask removes bits: 666 minus 027 gives 640. Directories start at 777 and would get 750." },
+  { q: "df -h shows 40% used, yet creating files fails with \"No space left on device\". What do you check?", a: ["Inode usage with df -i", "Free RAM with free -m", "Swap usage with swapon", "File modes with ls -l"], why: "Millions of tiny files can use up all inodes while blocks are still free." },
+  { q: "A new data disk must mount at /data after every reboot. Where do you add it?", a: ["/etc/fstab", "/etc/mtab", "/etc/hosts", "/etc/profile"], why: "Add it to fstab by UUID, then run mount -a to test before you reboot. mtab only shows what is mounted now." },
+  { q: "/var is on LVM and nearly full. The volume group has free space. How do you grow it online?", a: ["lvextend -r on the logical volume", "fdisk to enlarge the disk partition", "mkfs.ext4 on the volume again", "vgremove and recreate the group"], why: "lvextend -r grows the logical volume and resizes the filesystem in one step, without unmounting." },
+  { q: "Which crontab line runs /opt/backup.sh at 02:30 every day?", a: ["30 2 * * * /opt/backup.sh", "2 30 * * * /opt/backup.sh", "30 2 * * 0 /opt/backup.sh", "* 2 30 * * /opt/backup.sh"], why: "The fields are minute, hour, day of month, month, day of week. A 0 in the last field means Sundays only." },
+  { q: "Which command shows which process is listening on TCP port 443?", a: ["ss -tlnp", "ip route", "netstat -r", "ip a"], why: "ss -tlnp lists TCP listening sockets with numeric ports and the owning process. ip and netstat -r show addresses and routes." },
+  { q: "Key login works for every admin on app02. How do you turn off password logins?", a: ["Set PasswordAuthentication no in sshd_config", "Delete authorized_keys in every user home folder", "Set PermitRootLogin yes in sshd_config", "Move SSH from port 22 to port 2222"], why: "Then reload sshd and test from a second session before you close the one you have open." },
+  { q: "logrotate rotates app.log, but the app keeps writing to the old rotated file. What fixes it?", a: ["A postrotate step that reloads the app", "Adding compress so old files are smaller", "Running logrotate hourly instead of daily", "Giving the log file chmod 777 permissions"], why: "The app holds the old file open. Reload it in postrotate so it reopens app.log, or use copytruncate." },
+  { q: "The business accepts losing at most 4 hours of data in a disaster. Which target is that?", a: ["An RPO of 4 hours", "An RTO of 4 hours", "An SLA of 4 hours", "An MTTR of 4 hours"], why: "RPO is how much data you may lose. RTO is how long you may be down before service is back." },
+  { q: "Browsers trust https://shop.contoso.com, but some API clients fail with \"unable to get local issuer certificate\". Likely cause?", a: ["The intermediate cert is not sent", "The certificate has expired", "The server clock is a day behind", "The site uses a wildcard certificate"], why: "Browsers often fill in a missing intermediate themselves, other clients do not. Serve the full chain." },
+  { q: "Why run the two web01 VMs in different availability zones?", a: ["A datacenter outage takes down only one", "It halves the monthly compute bill", "Snapshots then run twice as fast", "Backups of both VMs are then no longer needed"], why: "Each zone has its own power, cooling and network. Zones protect uptime, but you still need backups." }
 ];
 
 /* ---------- Stage 4: Support lead ---------- */
@@ -290,7 +531,19 @@ const dispatch = {
     { p: "P1", s: "lin", t: "Customer portal returns 502 errors" },
     { p: "P3", s: "net", t: "Rotate the guest Wi-Fi password", train: true },
     { p: "P2", s: "hw", t: "Five Sales laptops won't charge after a dock firmware update" },
-    { p: "P3", s: "acc", t: "Set up shared mailbox permissions for Legal" }
+    { p: "P3", s: "acc", t: "Set up shared mailbox permissions for Legal" },
+    { p: "P1", s: "lin", t: "Payroll database server ran out of disk space on payday" },
+    { p: "P1", s: "net", t: "Firewall failover left the warehouse site without network" },
+    { p: "P1", s: "acc", t: "All sign-ins fail MFA after a conditional access change" },
+    { p: "P2", s: "hw", t: "Three warehouse label printers stopped printing shipping labels" },
+    { p: "P2", s: "acc", t: "Finance director locked out an hour before the audit meeting" },
+    { p: "P2", s: "net", t: "Site-to-site VPN to the Antwerp office keeps dropping" },
+    { p: "P3", s: "lin", t: "TLS certificate on the intranet server expires in ten days" },
+    { p: "P3", s: "hw", t: "Docking station gives no video on a new starter's laptop" },
+    { p: "P3", s: "net", t: "Patch two new desks in meeting room C to the office VLAN", train: true },
+    { p: "P4", s: "hw", t: "Set up a second monitor for an employee back from leave", train: true },
+    { p: "P4", s: "acc", t: "Update job titles in the directory for three people after a reorg", train: true },
+    { p: "P4", s: "lin", t: "Clear out old log files on the test web server" }
   ]
 };
 
@@ -316,13 +569,79 @@ const incident = [
         { t: "Skip it, it's fixed", p: 3, f: "Then the same firmware rollout breaks it again next quarter." }] }
 ];
 
+const incidentRansom = [
+  { s: "07:52. Finance reports files on their share renamed to .lockd, with a ransom note in every folder. Endpoint alerts point to file server FS02.", c: [
+      { t: "Declare a major incident, have FS02 cut off from the network and call Security in", p: 20, f: "Contain first. Isolating the host stops the spread and keeps it running for the forensics." },
+      { t: "Power off FS02 straight away", p: 8, f: "It stops the encryption, but you lose the memory evidence Security wanted. Network isolation was better." },
+      { t: "Restore the share from last night's backup right now", p: 2, f: "The attacker may still be inside. Restore now and it gets encrypted again." }
+    ] },
+  { s: "08:15. Security confirms ransomware. Management wants to know what staff will hear, and the phones are ringing nonstop.", c: [
+      { t: "Post a short update: Finance share down, a security incident is being handled, report odd mails, next update 09:00", p: 20, f: "Honest, short and with a next-update time. Staff know what to do and when to look again." },
+      { t: "Send all staff the ransom note and the full technical details", p: 5, f: "Too much detail helps nobody, and the note itself may contain attacker links." },
+      { t: "Keep quiet until you know more", p: 0, f: "Rumours fill the silence, and staff keep opening the share." }
+    ] },
+  { s: "09:10. The note demands 40 bitcoin within 72 hours. A manager asks if paying would be quicker.", c: [
+      { t: "Advise management not to pay and plan the restore from the offline backup with Security", p: 20, f: "Paying funds crime and gives no guarantee. A clean offline backup is the way out." },
+      { t: "Pay quietly to get the key fast", p: 0, f: "The key may not work, the data may leak anyway, and you are now known as a payer." },
+      { t: "Email the attacker yourself to ask for a test decryption", p: 3, f: "Contact with criminals is for management, legal and specialists, not the desk." }
+    ] },
+  { s: "13:30. Entry point found: a VPN account without MFA whose password was stolen. Sunday's offline backup is clean.", c: [
+      { t: "Disable the account, enforce MFA on the VPN, rebuild FS02 from a clean image, restore, scan, then reopen", p: 20, f: "Close the door, rebuild clean, restore and check before users go back in." },
+      { t: "Restore the backup onto the same FS02 to save time", p: 5, f: "The attacker's tools may still be on that server. Rebuild it clean first." },
+      { t: "Reset that user's password and reopen the share", p: 2, f: "Without MFA the same trick works again, and FS02 is still infected." }
+    ] },
+  { s: "Next day. Files are back and Finance is working. What now?", c: [
+      { t: "Bring in the privacy officer on reporting a possible data leak within 72 hours, then hold a blameless review", p: 20, f: "Data may have left the building, so the GDPR clock runs. The review gives actions like MFA everywhere and tested offline backups." },
+      { t: "Hold the review but skip reporting, the files are restored", p: 8, f: "Restored files don't undo a possible leak. Reporting may still be required." },
+      { t: "Close it quietly, nobody outside needs to know", p: 0, f: "Hiding a breach can break the law and repeats the same mistakes." }
+    ] }
+];
+
+const incidentMail = [
+  { s: "08:40. Mail from outside stopped arriving 20 minutes ago. Internal mail still works. Twelve calls and counting.", c: [
+      { t: "Declare a major incident, open a bridge with Messaging and Network, and check the Microsoft 365 service health page", p: 20, f: "One person coordinates, and the vendor page quickly tells you whether it is their side or yours." },
+      { t: "Open a case with Microsoft and wait for them", p: 8, f: "Their queue can take hours, and nobody is coordinating on your side." },
+      { t: "Walk callers through restarting Outlook", p: 2, f: "Outlook is fine. The mail never reaches the mailbox." }
+    ] },
+  { s: "08:55. Service health shows Exchange Online is healthy. Staff ask on Teams whether customers can still reach them.", c: [
+      { t: "Post on the status page: external mail delayed, internal mail and Teams work, call urgent customers, next update 09:30", p: 20, f: "A workaround and a time. People stop guessing and calls drop." },
+      { t: "Answer each question in Teams one by one", p: 5, f: "You spend the incident typing instead of coordinating." },
+      { t: "Say nothing until the cause is known", p: 0, f: "Staff assume nobody is on it and keep calling." }
+    ] },
+  { s: "09:10. The change log shows last night's work on the mail gateway: a renewed certificate. Since then Microsoft 365 rejects the TLS connection because the new certificate has the wrong host name.", c: [
+      { t: "Roll back as the change record describes and put the old certificate back, it is valid until Friday", p: 20, f: "The rollback plan restores mail now. The correct certificate goes in through a new planned change." },
+      { t: "Request a corrected certificate and wait for it", p: 8, f: "That can take hours, while the old certificate still works for days." },
+      { t: "Turn off TLS on the connector so mail flows again", p: 2, f: "You swap an outage for a security hole, and the connector may still refuse." }
+    ] },
+  { s: "09:40. Rollback done. The gateway queue is starting to drain.", c: [
+      { t: "Send test mails from outside, watch the queue empty, then post a resolved update and keep watching for an hour", p: 20, f: "Verified before you call it fixed." },
+      { t: "Post resolved as soon as the first mail arrives", p: 8, f: "Hundreds of mails are still queued. Check they all deliver first." },
+      { t: "Ask users to report any mail that is still missing", p: 3, f: "Users should not be your monitoring." }
+    ] },
+  { s: "Two days later. Time to review the outage.", c: [
+      { t: "Blameless review: timeline, why the change test missed it, then add a mail flow test after gateway changes and certificate expiry alerts", p: 20, f: "The fix is in the process, so the next renewal goes smoothly." },
+      { t: "Freeze all changes to the gateway", p: 3, f: "Then the old certificate expires on Friday and mail stops again." },
+      { t: "Have the engineer send an apology to all staff", p: 0, f: "Blame teaches people to hide mistakes next time." }
+    ] }
+];
+
 const phishing = [
   { from: "IT Helpdesk <it-support@contoso-helpdesk.com>", subj: "Your mailbox is full: verify within 24 hours", body: "Your mailbox has reached its limit. Verify your account now or lose incoming mail.", link: "http://contoso-helpdesk.com.verify-login.ru/owa", v: "Phishing", why: "Look-alike domain, urgency, and the link really goes to verify-login.ru." },
   { from: "Payroll <payroll@contoso.com>", subj: "November payslips are available", body: "Your payslip is ready in the HR portal. Sign in as usual.", link: "https://hr.contoso.com/payslips", v: "Legit", why: "Internal sender, expected message, link to the known HR portal, no pressure." },
   { from: "Dirk van Leeuwen CEO <ceo.contoso@gmail.com>", subj: "Are you at your desk?", body: "I need you to buy gift cards for a client today. Keep it quiet, I'll explain later.", link: "", v: "Phishing", why: "CEO fraud: free webmail address, secrecy, gift cards." },
   { from: "Microsoft 365 Message center <no-reply@microsoft.com>", subj: "Planned maintenance: Exchange Online", body: "Planned maintenance for your tenant on Saturday 02:00 to 04:00 UTC. No action needed.", link: "https://admin.microsoft.com", v: "Legit", why: "Real domain, no action asked, links to the real admin portal." },
   { from: "Accounts <invoices@northwind-supplies.com>", subj: "Updated bank details for our invoices", body: "Please use our new bank account for all payments from today. The old account is closed.", link: "", v: "Phishing", why: "Changed bank details by email is the classic invoice fraud, even from a known supplier whose mailbox may be hacked. Verify by phone on a known number." },
-  { from: "Parcel service <track@parcel-track-delivery.info>", subj: "Your parcel is on hold", body: "Pay a €1.99 customs fee to release your parcel.", link: "http://parcel-track-delivery.info/pay", v: "Phishing", why: "Tiny fee to harvest card details, from an odd domain." }
+  { from: "Parcel service <track@parcel-track-delivery.info>", subj: "Your parcel is on hold", body: "Pay a €1.99 customs fee to release your parcel.", link: "http://parcel-track-delivery.info/pay", v: "Phishing", why: "Tiny fee to harvest card details, from an odd domain." },
+  { from: "IT Service Desk <servicedesk@contoso-it.com>", subj: "Your password expires today", body: "Your Contoso password expires in 2 hours. To keep your current password, confirm it on the page below.", link: "https://contoso.com.login-verify.net/keep-password", v: "Phishing", why: "The sender is contoso-it.com, not contoso.com, and the link really goes to login-verify.net. IT never asks you to confirm a password." },
+  { from: "Billing <billing@fabrikam-invoicing.example>", subj: "Overdue invoice INV-20931: scan to pay", body: "Your invoice is 14 days overdue. Scan the QR code in the attached PDF with your phone to pay and avoid a late fee.", link: "", v: "Phishing", why: "A QR code hides the link and moves you to a phone without company protection. Unknown supplier and pressure about fees." },
+  { from: "Microsoft account team <account-security@micros0ft-support.com>", subj: "Action required: approve your sign-in requests", body: "We are upgrading your MFA. You will get several sign-in prompts on your phone in the next few minutes. Approve them all to keep access.", link: "", v: "Phishing", why: "MFA fatigue: the attacker already has your password and hopes you approve a prompt. Never approve a sign-in you did not start. Note the zero in micros0ft." },
+  { from: "Anouk Visser via OneDrive <no-reply@onedrive-sharefile.com>", subj: "Anouk shared \"Q4 bonus overview.xlsx\" with you", body: "Open the document below. You may need to sign in with your Microsoft 365 account first.", link: "https://onedrive-sharefile.com/s/q4-bonus/login", v: "Phishing", why: "Real sharing mails come from Microsoft and open on contoso.sharepoint.com. A bait topic plus a login page on a look-alike domain." },
+  { from: "Lars de Groot <lars.degroot@contoso.com> (reply-to: lars.degroot@contoso-mail.example)", subj: "New bank account for my salary", body: "Hi, I switched banks. Can you change my salary account before Friday's payroll run? The new details are in the attached form. I am in meetings all day, so email only please.", link: "", v: "Phishing", why: "The reply-to goes outside Contoso, bank changes come in by email, and \"email only\" blocks the callback you should make." },
+  { from: "Teams Voice <voicemail@contoso-voip.com>", subj: "New voicemail (0:42) from an external caller", body: "You have a new voicemail. Open the attachment Play_Voicemail.htm to listen.", link: "", v: "Phishing", why: "Voicemail does not arrive as an .htm file. That file opens a fake login page, and the domain is not ours." },
+  { from: "Contoso HR <hr@contoso.com>", subj: "Reminder: plan your holiday leave", body: "Please enter any leave between 24 December and 2 January in the HR portal by 1 December, so teams can plan cover.", link: "https://hr.contoso.com/leave", v: "Legit", why: "Internal sender, an expected yearly reminder, and a link to the known HR portal. No pressure, no password request." },
+  { from: "IT Service Desk <servicedesk@contoso.com>", subj: "Planned maintenance: file servers Saturday 22:00", body: "The file servers will be offline on Saturday from 22:00 to 02:00 for updates. Close any files on the shares before you leave on Friday. No other action needed.", link: "", v: "Legit", why: "Our own domain, a normal maintenance notice, no link and no login asked." },
+  { from: "Fabrikam Support <support@fabrikam.example>", subj: "Case FAB-4471 resolved: storage array power supply", body: "Our engineer replaced the faulty power supply in your storage array under warranty. Reply to this email if the fault returns.", link: "", v: "Legit", why: "A known supplier on its correct domain, matching a case you opened, asking nothing." },
+  { from: "Contoso Security <security@contoso.com>", subj: "Thanks for reporting a suspicious email", body: "The message you reported was phishing. We removed it from all mailboxes. Thank you for using the Report button. No further action needed.", link: "", v: "Legit", why: "Our own Security team, replying to something you did, with no link and no request." }
 ];
 
 const exam4 = [
@@ -333,7 +652,19 @@ const exam4 = [
   { q: "A known error is…", a: ["A problem with a documented root cause and workaround", "Any user mistake", "An error code from Windows", "A closed ticket"], why: "Documented so L1 can apply the workaround straight away." },
   { q: "A blameless post-incident review exists to…", a: ["Learn and improve the system without punishing people", "Avoid writing anything down", "Protect senior staff", "Replace the change process"], why: "People only report honestly when they feel safe." },
   { q: "Mean time to resolve (MTTR) measures…", a: ["Average time from report to fix", "Average call length", "Time to first response", "Time between outages"], why: "Track it alongside first-response time and CSAT." },
-  { q: "Your team keeps breaching P3 SLAs on Mondays. Best first move?", a: ["Look at the data: volume, ticket types and staffing on Mondays", "Shorten the SLA", "Tell the team to work faster", "Stop logging tickets on Mondays"], why: "Measure first, then fix the cause: staffing, a recurring fault, or a missing knowledge article." }
+  { q: "Your team keeps breaching P3 SLAs on Mondays. Best first move?", a: ["Look at the data: volume, ticket types and staffing on Mondays", "Shorten the SLA", "Tell the team to work faster", "Stop logging tickets on Mondays"], why: "Measure first, then fix the cause: staffing, a recurring fault, or a missing knowledge article." },
+  { q: "In ITIL 4, the service value chain is…", a: ["Activities that turn demand into value", "A price list of every IT service on offer", "The order in which the desk handles tickets", "A map of which servers depend on others"], why: "Plan, improve, engage, design and transition, obtain or build, and deliver and support." },
+  { q: "The guiding principle \"Start where you are\" means…", a: ["Reuse what already works before building new", "Throw out old processes and start from zero", "Begin with the oldest ticket in the queue", "Each analyst starts at their own skill level"], why: "Look at what exists first. Starting over wastes what already works." },
+  { q: "An OLA is an agreement between…", a: ["Two internal teams of the same company", "IT and an outside supplier it pays for", "IT and the customers who use a service", "A customer and its own end users"], why: "SLA with the customer, OLA between internal teams, underpinning contract (UC) with a supplier." },
+  { q: "Which change type is low risk, pre-authorised and follows a fixed procedure?", a: ["Standard change", "Normal change", "Emergency change", "Major change"], why: "It is still logged but skips review each time. Normal changes are assessed and authorised one by one." },
+  { q: "A firewall must be patched tonight against a flaw that is being exploited right now. Which change type?", a: ["Emergency change", "Standard change", "Normal change for next week's CAB", "No change record, just do it"], why: "Emergency changes are still authorised and recorded, just faster, often by an emergency CAB." },
+  { q: "A user orders a second monitor through the self-service catalogue. In ITIL terms that is…", a: ["A service request", "A low-priority incident", "A problem", "A normal change"], why: "Nothing is broken. It is a request for something standard. An incident is an unplanned interruption." },
+  { q: "First contact resolution drops from 70% to 55%. Most useful first check?", a: ["Which ticket types are now escalated, and why", "Whether the phone system had outages this month", "Which technicians took the longest breaks", "Whether the SLA targets were set too high"], why: "Often a new fault or a missing knowledge article. Find it, write it up, and L1 can solve it again." },
+  { q: "The ITIL continual improvement model starts with which question?", a: ["What is the vision?", "Did we get there?", "Where are we now?", "How do we keep the momentum going?"], why: "Then: where are we now, where do we want to be, how do we get there, take action, did we get there, keep the momentum." },
+  { q: "Someone moves from Finance to Sales. What happens to their access?", a: ["Remove Finance access and add Sales access", "Keep Finance access and add Sales access", "Keep all access in case they need it later", "Disable the account and create a new one"], why: "Movers who keep old rights collect access they no longer need. Joiners, movers and leavers each need an access check." },
+  { q: "A user typed their password on a phishing page. What do you do first?", a: ["Reset the password and revoke their sessions", "Delete the email and close the ticket quickly", "Tell them to be more careful from now on", "Run a virus scan and wait for the result"], why: "Then check the sign-in logs and look for new forwarding or inbox rules the attacker may have set." },
+  { q: "New tickets per week stay flat, but the backlog grows every week. This means…", a: ["Fewer tickets get resolved than come in", "More users are reporting problems than before", "The SLA targets are set far too strict", "The ticket tool counts closed tickets twice"], why: "Backlog grows when output is below intake. Look at capacity, blockers and tickets waiting on others." },
+  { q: "Every SLA target is green, but CSAT keeps falling. What does that suggest?", a: ["The targets miss what users care about", "Users here are simply hard to please", "The SLA targets should be dropped altogether", "CSAT surveys never give reliable data"], why: "A watermelon SLA: green outside, red inside. Ask users what matters and measure that." }
 ];
 
 /* ---------- Stages ---------- */
@@ -343,42 +674,42 @@ const stages = [
     real: [{ t: "PC Building Simulator 2", d: "relaxed hardware practice" }, { t: "Professor Messer A+ videos", d: "free course", u: "https://www.professormesser.com" }, { t: "Take apart an old PC", d: "nothing beats real screws" }],
     jobs: [
       { id: "build", kind: "build", title: "Build a workstation", intro: "A customer ordered a new office PC. Fit every part in a working order, then get it to boot." },
-      { id: "parts", kind: "quiz", title: "Know your parts", intro: "Eight quick questions every bench tech should answer without thinking.", items: partsQuiz },
-      { id: "bench", kind: "trouble", title: "Bench repairs", intro: "Three broken machines on your bench. Investigate before you replace anything. Every minute and every wrong part counts.", cases: benchCases }
+      { id: "parts", kind: "quiz", title: "Know your parts", intro: "Eight quick questions every bench tech should answer without thinking. A new set every time you play.", items: partsQuiz, ask: 8 },
+      { id: "bench", kind: "trouble", title: "Bench repairs", intro: "Three broken machines on your bench. Investigate before you replace anything. Every minute and every wrong part counts.", cases: benchCases, ask: 3 }
     ], exam: exam0 },
   { name: "Helpdesk", role: "L1 analyst", blurb: "Tickets, priorities and people. Triage fast, fix what L1 can fix, escalate what it can't.",
     cert: "Service Desk Cert", realCert: "CompTIA A+ (Core 2)",
     real: [{ t: "IT Specialist Simulator", d: "tickets, SLAs, career path", u: "https://store.steampowered.com/app/3266090/" }, { t: "Service Desk Sim", d: "ticket triage under pressure", u: "https://store.steampowered.com/app/4851960" }, { t: "HelpDesk Hero", d: "quick helpdesk rounds", u: "https://treedoggames.itch.io/helpdesk-hero" }],
     jobs: [
-      { id: "triage", kind: "classify", title: "Triage drill", intro: "Eight tickets just came in. Give each a priority and send it to the right place.", items: triageItems, fields: triageFields, render: "ticket" },
-      { id: "skills", kind: "quiz", title: "Customer skills", intro: "Half of support is how you talk to people. Pick the best response.", items: skillsQuiz },
+      { id: "triage", kind: "classify", title: "Triage drill", intro: "Eight tickets just came in. Give each a priority and send it to the right place.", items: triageItems, ask: 8, fields: triageFields, render: "ticket" },
+      { id: "skills", kind: "quiz", title: "Customer skills", intro: "Half of support is how you talk to people. Pick the best response.", items: skillsQuiz, ask: 6 },
       { id: "shift", kind: "shift", title: "Live shift", intro: "Your first real shift. Tickets arrive while you work and each SLA clock is ticking. Set the priority, investigate, fix or escalate, then write the note." }
     ], exam: exam1 },
   { name: "Desktop support", role: "L2 technician", blurb: "The command line, networks and the directory. The work L1 can't finish lands with you.",
     cert: "Network Cert", realCert: "CompTIA Network+",
     real: [{ t: "OverTheWire Bandit", d: "free Linux command-line wargame", u: "https://overthewire.org/wargames/bandit/" }, { t: "Cisco Packet Tracer", d: "network simulator", u: "https://www.netacad.com/cisco-packet-tracer" }, { t: "Hyper-V home lab", d: "Windows Server trial with Active Directory, on your own PC" }],
     jobs: [
-      { id: "wargame", kind: "shell", mode: "linux", title: "Terminal wargame", intro: "Five levels. Each hides a password somewhere in a Linux home folder. Find it and submit it.", scen: wargame },
-      { id: "netlab", kind: "shell", mode: "win", title: "Network lab", intro: "Three users, three network faults. Diagnose them from the Windows command prompt.", scen: netLab },
+      { id: "wargame", kind: "shell", mode: "linux", title: "Terminal wargame", intro: "Five levels. Each hides a password somewhere in a Linux home folder. Find it and submit it. Levels and passwords change every run.", scen: wargame },
+      { id: "netlab", kind: "shell", mode: "win", title: "Network lab", intro: "Three users, three network faults, picked from six. Diagnose them from the Windows command prompt.", scen: netLab, ask: 3 },
       { id: "ad", kind: "ad", title: "Directory admin", intro: "Six requests in the queue for the user directory. Do each one properly. Not every request should be granted." }
     ], exam: exam2 },
   { name: "Systems admin", role: "L3 engineer", blurb: "Broken servers, no playbook. Read the logs, find the cause, fix it under time pressure.",
     cert: "Systems Cert", realCert: "CCNA or Microsoft Azure Administrator",
     real: [{ t: "SadServers", d: "fix real broken Linux servers", u: "https://sadservers.com" }, { t: "SysAdmin Odyssey", d: "sysadmin sandbox (upcoming)", u: "https://store.steampowered.com/app/1794240" }, { t: "Grow the home lab", d: "backups, monitoring and scripts" }],
     jobs: [
-      { id: "srv-disk", kind: "shell", mode: "srv", srv: "disk", title: "Shop is down", intro: "web01 serves the web shop and it stopped responding. Par time 6 minutes." },
-      { id: "srv-port", kind: "shell", mode: "srv", srv: "port", title: "nginx won't start", intro: "After a reboot, nginx on web02 refuses to start. Par time 5 minutes." },
-      { id: "srv-perm", kind: "shell", mode: "srv", srv: "perm", title: "Billing crashed", intro: "The billing service on app01 crashes right after start. Par time 6 minutes." }
+      { id: "srv-disk", kind: "shell", mode: "srv", pool: ["disk", "oom"], title: "Out of resources", intro: "A server ran out of something and a service died with it. Bring it back and remove the cause. Par time 5 to 6 minutes." },
+      { id: "srv-port", kind: "shell", mode: "srv", pool: ["port", "cert"], title: "Site unreachable", intro: "A website is down or scares visitors away with a warning. Find out why and fix it properly. Par time 5 minutes." },
+      { id: "srv-perm", kind: "shell", mode: "srv", pool: ["perm", "conf"], title: "Service won't start", intro: "A service fails right after it starts. Read the logs, fix the cause safely. Par time 5 to 6 minutes." }
     ], exam: exam3 },
   { name: "Support lead", role: "Team lead", blurb: "Now you run the desk: who works on what, what happens when everything breaks, and keeping the company safe.",
     cert: "Service Management Cert", realCert: "ITIL 4 Foundation",
     real: [{ t: "TryHackMe", d: "security basics, hands-on", u: "https://tryhackme.com" }, { t: "ITIL 4 Foundation", d: "service management framework" }, { t: "Coach someone", d: "teaching locks in what you know" }],
     jobs: [
-      { id: "dispatch", kind: "dispatch", title: "Dispatch board", intro: "Eight tickets, four technicians. Match skills to priorities, spread the load and give juniors room to grow." },
-      { id: "incident", kind: "story", title: "Major incident", intro: "The VPN is down for 400 people and you are in charge.", nodes: incident },
-      { id: "phish", kind: "classify", title: "Phishing triage", intro: "Users reported six emails. Decide which are real and which are attacks.", items: phishing, fields: [{ key: "v", label: "Verdict", opts: ["Legit", "Phishing"] }], render: "mail" }
+      { id: "dispatch", kind: "dispatch", title: "Dispatch board", intro: "Eight tickets, four technicians. Match skills to priorities, spread the load and give juniors room to grow.", ask: 8 },
+      { id: "incident", kind: "story", title: "Major incident", intro: "Something big just broke and you are in charge. Five decisions, from the first alarm to the review.", stories: [incident, incidentRansom, incidentMail] },
+      { id: "phish", kind: "classify", title: "Phishing triage", intro: "Users reported six emails. Decide which are real and which are attacks.", items: phishing, ask: 6, fields: [{ key: "v", label: "Verdict", opts: ["Legit", "Phishing"] }], render: "mail" }
     ], exam: exam4 }
 ];
 
-return { ranks, stages, buildParts, buildAfter, shiftTickets, adSetup, dispatch };
+return { ranks, stages, buildParts, buildAfter, shiftTickets, adSetup, dispatch, wargameWords };
 })();
