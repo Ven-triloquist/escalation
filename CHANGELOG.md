@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- **Updates inside the Android app**: when a new version is out, the app tells you when you open it (at most twice a day), shows what's new, and installs it with one tap after Android asks you to confirm. Your progress stays. The download is deleted afterwards, so nothing is left in Downloads.
+- **Check for updates** at the bottom of the game now checks inside the app on Android, and says so when you already have the latest version.
+- The GitHub page is now public, so the update link also works without a GitHub account.
+
 ## 0.4.0
 
 - **A new set every time you play**: quizzes, exams, bench repairs, triage, phishing, dispatch and the live shift now draw from bigger pools, so replaying a job gives you different questions and tickets. About 150 quiz and exam questions in total, up from about 60.

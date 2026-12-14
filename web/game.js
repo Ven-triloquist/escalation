@@ -8,7 +8,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.4.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.5.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Sysadmin", "Lead"];
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, finished: false, cur: null });

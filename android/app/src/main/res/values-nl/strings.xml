@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Escalation</string>
+
+    <!-- Updates in de app -->
+    <string name="upd_checking">Zoeken naar een nieuwe versie…</string>
+    <string name="upd_available_title">Escalation %1$s staat klaar</string>
+    <string name="upd_available_msg">Je hebt %1$s. Wat is er nieuw (in het Engels):\n\n%2$s</string>
+    <string name="upd_install">Nu bijwerken</string>
+    <string name="upd_later">Later</string>
+    <string name="upd_downloading_title">%1$s downloaden</string>
+    <string name="upd_downloading_msg">%1$d%% van %2$s MB. Daarna vraagt Android je de installatie te bevestigen.</string>
+    <string name="upd_installing">Bezig met installeren. Vraagt Android erom, bevestig dan de update. Je voortgang blijft bewaard.</string>
+    <string name="upd_uptodate">Je hebt de nieuwste versie, %1$s.</string>
+    <string name="upd_failed_title">Bijwerken is niet gelukt</string>
+    <string name="upd_failed_msg">%1$s\n\nJe spel en voortgang zijn niet veranderd. Probeer het opnieuw, of download de APK van GitHub.</string>
+    <string name="upd_retry">Opnieuw</string>
+    <string name="upd_github">GitHub</string>
+    <string name="upd_close">Sluiten</string>
+    <string name="upd_ok">OK</string>
 </resources>

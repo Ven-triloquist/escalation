@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Escalation</string>
+
+    <!-- In-app updates -->
+    <string name="upd_checking">Checking for a new version…</string>
+    <string name="upd_available_title">Escalation %1$s is ready</string>
+    <string name="upd_available_msg">You have %1$s. What’s new:\n\n%2$s</string>
+    <string name="upd_install">Update now</string>
+    <string name="upd_later">Later</string>
+    <string name="upd_downloading_title">Downloading %1$s</string>
+    <string name="upd_downloading_msg">%1$d%% of %2$s MB. Next, Android asks you to confirm the install.</string>
+    <string name="upd_installing">Installing. If Android asks, confirm the update. Your progress stays.</string>
+    <string name="upd_uptodate">You have the latest version, %1$s.</string>
+    <string name="upd_failed_title">The update didn’t work</string>
+    <string name="upd_failed_msg">%1$s\n\nYour game and progress are unchanged. Try again, or download the APK from GitHub.</string>
+    <string name="upd_retry">Try again</string>
+    <string name="upd_github">GitHub</string>
+    <string name="upd_close">Close</string>
+    <string name="upd_ok">OK</string>
 </resources>

@@ -2,8 +2,10 @@ package dev.escalation
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowInsets
 import android.webkit.WebResourceRequest
@@ -12,6 +14,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
+import java.util.Locale
 
 /**
  * Escalation for Android: the shared web game (repo web/ folder, packed into assets/web)
@@ -46,6 +49,12 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url
                     if (url.host == WebViewAssetLoader.DEFAULT_DOMAIN) return false
+                    // The game's "Check for updates" link: check and update inside the app instead.
+                    if (url.toString().startsWith("https://github.com/Ven-triloquist/escalation/releases")) {
+                        userAsked = true
+                        if (Updater.busy) showUpdate(Updater.state) else Updater.check(this@MainActivity)
+                        return true
+                    }
                     // Practice links (Steam, SadServers, ...) open in the phone's browser.
                     if (url.scheme == "https" || url.scheme == "http") {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
@@ -70,6 +79,79 @@ class MainActivity : Activity() {
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/web/index.html")
         }
+
+        // Updates: remove a leftover download, then a quiet check at most every 12 hours.
+        Updater.listener = this::showUpdate
+        if (!Updater.busy) Updater.cleanup(this)
+        Updater.checkNowAndThen(this)
+    }
+
+    /* ---------- updates ---------- */
+
+    private var dialog: AlertDialog? = null
+    private var dialogIsProgress = false
+    // True after a tap on "Check for updates": then "up to date" and check errors are shown too.
+    private var userAsked = false
+
+    private fun showDialog(b: AlertDialog.Builder, progress: Boolean = false) {
+        dialog?.dismiss()
+        dialogIsProgress = progress
+        dialog = b.show()
+    }
+
+    private fun builder() = AlertDialog.Builder(this)
+
+    /** The release notes from CHANGELOG.md, without the Markdown marks. */
+    private fun notes(raw: String): String {
+        val text = raw.replace("**", "").lines().joinToString("\n") { if (it.startsWith("- ")) "• " + it.drop(2) else it }.trim()
+        return if (text.length > 1500) text.take(1500).trimEnd() + "…" else text
+    }
+
+    private fun mb(bytes: Long) = String.format(Locale.ROOT, "%.1f", bytes / 1048576.0)
+
+    private fun openReleases() {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES))) }
+    }
+
+    private fun showUpdate(s: Updater.State) {
+        if (isFinishing || isDestroyed) return
+        when (s) {
+            is Updater.State.Idle -> { if (!dialogIsProgress) return; dialog?.dismiss(); dialog = null }
+            is Updater.State.Checking -> if (userAsked) showDialog(builder().setMessage(R.string.upd_checking), progress = true)
+            is Updater.State.Available -> {
+                userAsked = false
+                showDialog(
+                    builder()
+                        .setTitle(getString(R.string.upd_available_title, s.release.version))
+                        .setMessage(getString(R.string.upd_available_msg, Updater.installed(this), notes(s.release.notes)))
+                        .setPositiveButton(R.string.upd_install) { _, _ -> Updater.update(this, s.release) }
+                        .setNegativeButton(R.string.upd_later, null)
+                )
+            }
+            is Updater.State.Downloading -> {
+                val msg = getString(R.string.upd_downloading_msg, s.percent, mb(s.release.size))
+                val d = dialog
+                if (dialogIsProgress && d != null && d.isShowing) d.setMessage(msg)
+                else showDialog(builder().setTitle(getString(R.string.upd_downloading_title, s.release.version)).setMessage(msg).setCancelable(false), progress = true)
+            }
+            is Updater.State.Installing -> showDialog(builder().setMessage(R.string.upd_installing).setPositiveButton(R.string.upd_ok, null), progress = true)
+            is Updater.State.UpToDate -> {
+                if (!userAsked) return
+                userAsked = false
+                showDialog(builder().setMessage(getString(R.string.upd_uptodate, Updater.installed(this))).setPositiveButton(R.string.upd_ok, null))
+            }
+            is Updater.State.Failed -> {
+                userAsked = false
+                showDialog(
+                    builder()
+                        .setTitle(R.string.upd_failed_title)
+                        .setMessage(getString(R.string.upd_failed_msg, s.message))
+                        .setPositiveButton(R.string.upd_retry) { _, _ -> userAsked = true; Updater.check(this) }
+                        .setNeutralButton(R.string.upd_github) { _, _ -> openReleases() }
+                        .setNegativeButton(R.string.upd_close, null)
+                )
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -87,6 +169,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        Updater.listener = this::showUpdate
     }
 
     override fun onPause() {
@@ -95,6 +178,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        dialog?.dismiss()
+        dialog = null
+        Updater.listener = null
         web.destroy()
         super.onDestroy()
     }
