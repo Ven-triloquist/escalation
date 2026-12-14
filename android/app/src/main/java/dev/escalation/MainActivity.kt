@@ -77,6 +77,13 @@ class MainActivity : Activity() {
         web.saveState(outState)
     }
 
+    // Back closes what the game opened (the job sheet adds a history entry); otherwise it leaves the app.
+    // The app targets SDK 35 without enableOnBackInvokedCallback, so onBackPressed still receives the gesture.
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
     override fun onResume() {
         super.onResume()
         web.onResume()

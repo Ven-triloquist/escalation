@@ -41,6 +41,10 @@ jobs:
         shell: bash
         run: python tools/changelog-section.py "${{ steps.ver.outputs.version }}" > /dev/null
 
+      - name: Game shows the same version
+        shell: bash
+        run: grep -q "const VERSION = \"${{ steps.ver.outputs.version }}\"" web/game.js || { echo "web/game.js VERSION is not ${{ steps.ver.outputs.version }}"; exit 1; }
+
       - name: Publish (self-contained exe + web folder)
         run: >
           dotnet publish src/Escalation/Escalation.csproj -c Release -r win-x64 --self-contained true

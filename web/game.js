@@ -5,6 +5,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
+const VERSION = "0.3.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Sysadmin", "Lead"];
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null });
@@ -170,14 +171,14 @@ function renderTop() {
   const pct = S.finished ? 100 : parts / 4 * 100;
   $("#xpfill").style.width = pct + "%";
   $("#xpbar").setAttribute("aria-valuenow", Math.round(pct));
-  $("#xptext").textContent = S.xp.toLocaleString("en") + " XP" + (S.finished ? "" : "  ·  stage " + (st + 1) + " of 5");
+  $("#xptext").innerHTML = S.xp.toLocaleString("en") + " XP" + (S.finished ? "" : `<span class="stg">  ·  stage ${st + 1} of 5</span>`);
 }
 function drawRoute() {
   const W = routeSvg.clientWidth, H = routeSvg.clientHeight;
   if (!W) return;
   const m = Math.max(34, Math.min(80, W * 0.08)), y = 40;
   const x = i => m + i * (W - 2 * m) / 4;
-  const narrow = W < 560;
+  const narrow = matchMedia("(max-width:600px)").matches;
   let h = "";
   for (let i = 0; i < 4; i++) {
     const lit = i < S.stage || S.finished;
@@ -191,13 +192,13 @@ function drawRoute() {
     let ports = "";
     for (let p = 0; p < 4; p++) ports += `<rect x="${x(i) - w / 2 + 8 + p * ((w - 16) / 4)}" y="${y - 3}" width="${(w - 16) / 4 - 3}" height="7" rx="1.5" fill="${port}"/>`;
     const led = done ? "#2f2500" : cur ? "#0a7f6a" : "transparent";
-    const label = narrow ? (seen || cur ? SHORT[i] : String(i + 1)) : G.stages[i].name;
+    const label = narrow ? SHORT[i] : G.stages[i].name;
     h += `<g class="st${lock ? " lock" : ""}" data-st="${i}" tabindex="0" role="button" aria-label="Stage ${i + 1}: ${esc(G.stages[i].name)}${lock ? " (locked)" : ""}">
       <rect x="${x(i) - w / 2 - 6}" y="${y - hh / 2 - 8}" width="${w + 12}" height="${hh + 54}" fill="transparent"/>
       ${seen ? `<rect x="${x(i) - w / 2 - 5}" y="${y - hh / 2 - 5}" width="${w + 10}" height="${hh + 10}" rx="9" fill="none" stroke="#ffd84a" stroke-width="2"/>` : ""}
       <rect x="${x(i) - w / 2}" y="${y - hh / 2}" width="${w}" height="${hh}" rx="6" fill="${fill}" stroke="${lock ? "rgba(255,255,255,.45)" : "none"}" stroke-dasharray="${lock ? "4 4" : ""}"/>
       ${ports}<circle cx="${x(i) + w / 2 - 7}" cy="${y - hh / 2 + 6}" r="2.6" fill="${led}"/>
-      <text x="${x(i)}" y="${y + hh / 2 + 22}" text-anchor="middle" opacity="${lock ? .7 : 1}">${esc(label)}</text>
+      <text x="${x(i)}" y="${y + hh / 2 + (narrow ? 18 : 22)}" text-anchor="middle" opacity="${lock ? .7 : 1}"${narrow && (seen || cur) ? ' style="font-weight:800"' : ""}>${esc(label)}</text>
       ${!narrow ? `<text x="${x(i)}" y="${y + hh / 2 + 40}" text-anchor="middle" style="font-size:13px;font-weight:400" opacity=".75">${esc(G.stages[i].role)}</text>` : ""}
     </g>`;
   }
@@ -218,16 +219,24 @@ function pickStage(i) {
   renderSide(); drawRoute();
 }
 
-function renderSide() {
-  const st = G.stages[view], lock = !unlocked(view);
-  const cur = S.cur || {};
+/* The job list of one stage: used in the side panel and in the phone's bottom sheet. */
+function jobList(v) {
+  const st = G.stages[v], lock = !unlocked(v), cur = S.cur || {};
   const jobs = st.jobs.map(j => {
     const sc = S.done[j.id];
     const led = sc == null ? "" : sc >= PASS ? "ok" : "bad";
     return `<li><button class="jb${cur.t === "job" && cur.id === j.id ? " cur" : ""}" data-job="${j.id}" ${lock ? "disabled" : ""}><i class="led ${led}"></i><span>${esc(j.title)}</span><small>${sc == null ? "Not started" : "Best " + sc}</small></button></li>`;
   }).join("");
-  const exReady = jobsPassed(view) && !lock, exSc = S.exams[view];
-  const exam = `<li><button class="jb exam${cur.t === "exam" && cur.st === view ? " cur" : ""}" data-exam="${view}" ${exReady ? "" : "disabled"}><i class="led ${exSc == null ? "" : exSc >= EXAM_PASS ? "ok" : "bad"}"></i><span>${esc(st.cert)} exam<br><small>Real world: ${esc(st.realCert)}</small></span><small>${exSc == null ? (exReady ? "Ready" : "Pass all 3 jobs") : "Best " + exSc}</small></button></li>`;
+  const exReady = jobsPassed(v) && !lock, exSc = S.exams[v];
+  const exam = `<li><button class="jb exam${cur.t === "exam" && cur.st === v ? " cur" : ""}" data-exam="${v}" ${exReady ? "" : "disabled"}><i class="led ${exSc == null ? "" : exSc >= EXAM_PASS ? "ok" : "bad"}"></i><span>${esc(st.cert)} exam<br><small>Real world: ${esc(st.realCert)}</small></span><small>${exSc == null ? (exReady ? "Ready" : "Pass all 3 jobs") : "Best " + exSc}</small></button></li>`;
+  return `<ol class="jobs">${jobs}${exam}</ol>`;
+}
+function bindJobs(box, after) {
+  $$(".jb[data-job]", box).forEach(b => b.onclick = () => { after && after(); openJob(b.dataset.job); });
+  $$(".jb[data-exam]", box).forEach(b => b.onclick = () => { after && after(); openExam(+b.dataset.exam); });
+}
+function renderSide() {
+  const st = G.stages[view], lock = !unlocked(view);
   const real = st.real.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : `<strong>${esc(r.t)}</strong>`}<span>${esc(r.d)}</span></li>`).join("");
   const slaPct = S.stats.tickets ? Math.round(S.stats.sla / S.stats.tickets * 100) + "%" : "–";
   const nDone = Object.values(S.done).filter(v => v >= PASS).length;
@@ -236,8 +245,8 @@ function renderSide() {
       <p class="role">Stage ${view + 1} of 5: ${esc(st.role)}</p>
       <h2>${esc(st.name)}</h2>
       <p class="muted">${lock ? "Locked. Pass the previous certification exam to get promoted here." : esc(st.blurb)}</p>
-      <ol class="jobs">${jobs}${exam}</ol>
-    </section>
+      ${jobList(view)}
+    </section>${IN_APP ? '<section class="card" id="syncCard"></section>' : ""}
     <section class="card">
       <h3>Practise this for real</h3>
       <ul class="real">${real}</ul>
@@ -250,10 +259,10 @@ function renderSide() {
         <div><b>${slaPct}</b><span>SLA met (${S.stats.tickets} tickets)</span></div>
       </div>
       <div id="resetBox"><button class="mini" id="reset">Reset progress</button></div>
-    </section>${IN_APP ? '<section class="card" id="syncCard"></section>' : ""}`;
+    </section>`;
   renderSync();
-  $$(".jb[data-job]", side).forEach(b => b.onclick = () => openJob(b.dataset.job));
-  $$(".jb[data-exam]", side).forEach(b => b.onclick = () => openExam(+b.dataset.exam));
+  renderBar();
+  bindJobs(side);
   $("#reset", side).onclick = () => {
     $("#resetBox", side).innerHTML = `<p>Erase all progress and start again as a trainee?${sync.code ? " This also resets your other synced devices." : ""}</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
     $("#rsNo", side).onclick = renderSide;
@@ -261,6 +270,80 @@ function renderSide() {
   };
 }
 function renderAll() { renderTop(); drawRoute(); renderSide(); }
+
+/* ---------- phone: job bar at the bottom, job list in a bottom sheet ---------- */
+const sheet = $("#sheet");
+let sheetView = 0;
+function curTitle() {
+  const c = S.cur || {};
+  if (c.t === "job" && jobById(c.id)) return jobById(c.id).title;
+  if (c.t === "exam") return G.stages[c.st].cert + " exam";
+  if (c.t === "end") return "Head of support";
+  return "Pick a job";
+}
+function renderBar() {
+  const st = Math.min(S.stage, 4);
+  const n = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
+  $("#jbStage").textContent = S.finished ? "All 5 stages passed" : `Stage ${st + 1} of 5 · ${n} of 4 passed`;
+  $("#jbJob").textContent = curTitle();
+  if (sheet.open) drawSheet();
+}
+function drawSheet() {
+  const v = sheetView, st = G.stages[v];
+  sheet.innerHTML = `<div class="grip"></div><div class="shhead"><h3 id="shTitle">Jobs</h3><button class="xbtn" id="shX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+    <div class="stabs" role="group" aria-label="Stages">${G.stages.map((s, i) => `<button data-sv="${i}" class="${i === v ? "sel" : ""}" ${unlocked(i) ? "" : "disabled"} aria-pressed="${i === v}">${esc(SHORT[i])}<small>${examPassed(i) ? "passed" : unlocked(i) ? "stage " + (i + 1) : "locked"}</small></button>`).join("")}</div>
+    <p class="role">Stage ${v + 1} of 5: ${esc(st.role)}</p><h3>${esc(st.name)}</h3>
+    ${jobList(v)}`;
+  $("#shX", sheet).onclick = closeSheet;
+  $$("[data-sv]", sheet).forEach(b => b.onclick = () => { sheetView = +b.dataset.sv; drawSheet(); });
+  bindJobs(sheet, closeSheet);
+}
+function openSheet() {
+  sheetView = S.cur && S.cur.t === "exam" ? S.cur.st : view;
+  drawSheet();
+  sheet.showModal();
+  // A history entry, so the phone's back gesture closes the sheet instead of the app.
+  try { history.pushState({ sheet: 1 }, ""); } catch (e) { /* sandboxed page */ }
+}
+// Closing by X, by a job or by Escape removes the history entry again; closing by back already did.
+function closeSheet(fromBack) {
+  if (!sheet.open) return;
+  sheet.close();
+  if (fromBack !== true) { try { if (history.state && history.state.sheet) history.back(); } catch (e) { /* sandboxed page */ } }
+}
+sheet.addEventListener("cancel", e => { e.preventDefault(); closeSheet(); });
+window.addEventListener("popstate", () => closeSheet(true));
+sheet.addEventListener("click", e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && e.clientY < r.top) closeSheet(); });
+$("#jbOpen").onclick = openSheet;
+
+/* The on-screen keyboard: hide the job bar and keep the terminal prompt in view. */
+let maxH = innerHeight, lastW = innerWidth;
+function kbCheck() {
+  if (innerWidth !== lastW) { lastW = innerWidth; maxH = innerHeight; }
+  maxH = Math.max(maxH, innerHeight);
+  const vh = window.visualViewport ? visualViewport.height : innerHeight;
+  const open = vh < maxH * 0.75, was = document.body.classList.contains("kb");
+  document.body.classList.toggle("kb", open);
+  const a = document.activeElement;
+  if (open && !was && a && a.id === "tIn") setTimeout(() => a.closest(".term").scrollIntoView({ block: "end" }), 50);
+}
+addEventListener("resize", kbCheck);
+if (window.visualViewport) visualViewport.addEventListener("resize", kbCheck);
+
+/* Inside the apps the save status in the header opens the sync card. */
+function openSyncCard() {
+  closeSheet();
+  const c = $("#syncCard"); if (!c) return;
+  c.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600);
+  const b = $("button", c); if (b) b.focus({ preventScroll: true });
+}
+if (IN_APP) {
+  const b = document.createElement("button");
+  b.id = "save"; b.className = "savebtn"; b.title = "Sync between devices"; b.onclick = openSyncCard;
+  $("#save").replaceWith(b);
+}
+$("#ver").innerHTML = ` Escalation ${VERSION}` + (IN_APP ? ` · <a href="https://github.com/Ven-triloquist/escalation/releases/latest" target="_blank" rel="noopener">Check for updates</a>` : "");
 
 /* ---------- navigation ---------- */
 function stop() { if (cleanup) { cleanup(); cleanup = null; } }
