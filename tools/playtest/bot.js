@@ -171,7 +171,7 @@ addEventListener("load", async () => {
       for (const s of G.stages.keys()) for (const what of [...G.stages[s].jobs.map(j => `[data-job="${j.id}"]`), "#dailyGo"]) {
         q(`.st[data-st="${s}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })); q((what[0] === "#" ? "" : ".jb") + what).click();
         for (let n = 0; n < 250; n++) {
-          if (q("#scT") && !q("#scT").readOnly && n % 7 === 0) q("#scT").value = ["", "{", "foreach ($x in 1..5) { $x", "while ($true) { $a += 1 }", "$a = 'x'; while ($true) { $a += $a }", "dir", "Get-ChildItem D:\\ -Recurse", "while ($true) { 1..50000 }", "while ($true) { 'x' * 1000000 }", "$null = 5", ":a while ($true) { break a }", "function f { f }; f", "Get-ADUser -Filter * | Remove-Item", "throw 'x'", "1/0", "Invoke-Command -ComputerName NOPE { hostname }"][n / 7 % 10];
+          if (q("#scT") && !q("#scT").readOnly && n % 7 === 0) q("#scT").value = ["", "{", "foreach ($x in 1..5) { $x", "while ($true) { $a += 1 }", "$a = 'x'; while ($true) { $a += $a }", "dir", "Get-ChildItem D:\\ -Recurse", "while ($true) { 1..50000 }", "while ($true) { 'x' * 1000000 }", "$null = 5", "'" + "a".repeat(40) + "!' -match '^(a+)+$'", ":a while ($true) { break a }", "function f { f }; f", "Get-ADUser -Filter * | Remove-Item", "throw 'x'", "1/0", "Invoke-Command -ComputerName NOPE { hostname }"][n / 7 % 10];
           if (q("#tIn")) send(cmds[Math.floor(Math.random() * cmds.length)]);
           const b = qa("#ws button:not([disabled])").filter(b => !b.closest("[inert]") || b.id === "shPause"); if (b.length) b[Math.floor(Math.random() * b.length)].click();
           await w(n % 5 ? 5 : 900);

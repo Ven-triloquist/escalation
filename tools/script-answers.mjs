@@ -32,4 +32,8 @@ ok("A function",'function New-LogonName { param([string]$First,[string]$Last) ($
 no("New coll",T("New coll").good.replace(" -Department $row.Department",""));
 ok("Folders",'\u201cFinance\u201d,"Sales","HR","IT","Legal" | % { New-Item \u201cD:\\Shares\\$_\u201d \u2013ItemType Directory \u2013Force | Out-Null }');
 ok("Print",P+'$q = Get-Service Spooler -ComputerName $s -EA 0; if (!$q) { "OFFLINE $s" } elseif ($q.Status -ne "Running") { Start-Service -InputObject $q } }');
+no("Let it",`Register-ScheduledTask "Daily report" -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -File 'C:\\Scripts\\report.ps1'") -Trigger (New-ScheduledTaskTrigger -Daily -At 7am) -Principal (New-ScheduledTaskPrincipal ${G} -LogonType Password)`);
+no("Let it",A+`Register-ScheduledTask "Daily report" -Action $a -Trigger (New-ScheduledTaskTrigger -Daily -At 7am) -Principal (New-ScheduledTaskPrincipal ${G} -LogonType S4U)`);
+no("Lic",C+`foreach ($u in Get-MgUser -All -Filter "accountEnabled eq true and userType ne 'Guest'" -Property Id,UsageLocation,AssignedLicenses) { if (!$u.AssignedLicenses.Count) { ${E} } }`);
+ok("Lic",C+`foreach ($u in Get-MgUser -All -Filter "accountEnabled eq true and userType ne 'Guest'" -ConsistencyLevel eventual -CountVariable n -Property Id,UsageLocation,AssignedLicenses) { if (!$u.AssignedLicenses.Count) { ${E} } }`);
 };

@@ -531,3 +531,17 @@ function P { param([ValidatePattern('^[a-z]+$')][string[]]$N, [ValidateRange(1,1
 function P { param([ValidatePattern('^[^\]]+$')][string]$N, [ValidateRange(1,[int]::MaxValue)][int]$M = 5) "$N $M" }; P ab 77; P "a]"
 ---
 $l = [System.Collections.ArrayList]::new(); $l.Add("c"); $l.Add("a"); $l.Sort(); $l.Insert(1,"b"); $l -join ""; $l.Reverse(); $l.RemoveAt(0); $l -join ""
+---
+$r = [regex]'(\d+)'; $r.Match("ab12").Value; $r.Replace("a1b2", "#"); "x9" -match $r
+---
+"one`ntwo" -match "(?m)^two$"; "AB" -cmatch "(?i)ab"
+---
+switch -Regex -CaseSensitive ("Ab") { "^a" { "small" } "^A" { "big" } }
+---
+function f { param([Alias('cn','host')][string]$ComputerName) "<$ComputerName>" }; f -cn a; f -Host b
+---
+"The backup has stopped" -match '^(\w+\s?)+$'; "a.b.c" -replace '(\w)\.(?=\w)', '$1-'
+---
+"aa bb cd" -replace '(\w)\1', '<$1>'; "x1y22" -split '(?<=\d)(?=\D)'
+---
+"AB" -match ([regex]'ab'); "AB" -replace ([regex]'b'), "x"; "SRV-12" -match 'SRV-[0-9]+'; "a1" -match '(?<=a)\d'

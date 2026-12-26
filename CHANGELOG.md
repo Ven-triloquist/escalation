@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- **No more freezing on search patterns.** Some patterns in a script (a repeat inside a repeat, like `(a+)+`) could run forever. They now stop with a clear message, and you keep your script.
+- **The practice PowerShell is closer to the real one:** more ways to search text, a second name for a parameter in your own function (`[Alias()]`), and stricter filters for Microsoft 365, as in the real one.
+- **The daily report task** is checked more strictly, with a better explanation when the task would never start.
+
 ## 0.7.0
 
 - **From junior to full administrator.** A sixth stage with twelve jobs and its own exam: Azure, the domain, office and cloud together, networks, virtual machines and storage, file servers, automation, backup and recovery, security, monitoring, on call at night, and leading a project.

@@ -8,7 +8,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.7.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.7.1"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -1362,7 +1362,8 @@ function scripting(el, items, done) {
     const put = x => { ta.focus(); const a = ta.selectionStart, pair = /^(.) (.)$/.exec(x); ta.setRangeText(x, a, ta.selectionEnd, "end"); drafts[t.title] = ta.value; if (pair) ta.selectionStart = ta.selectionEnd = a + 2; };
     $$("[data-ins]", el).forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => put(b.dataset.ins); }); // keep the phone's keyboard open
     ta.onkeydown = e => { if (e.key !== "Enter" || e.isComposing) return; e.preventDefault(); const before = ta.value.slice(0, ta.selectionStart), line = before.slice(before.lastIndexOf("\n") + 1); put("\n" + /^\s*/.exec(line)[0] + (/\{\s*$/.test(line) ? "    " : "")); };
-    ta.oninput = () => { drafts[t.title] = ta.value; const b = $("#scNew", el); delete b.dataset.sure; b.textContent = "Start over"; };
+    ta.oninput = () => { drafts[t.title] = ta.value; };
+    $("#scNew", el).onblur = e => { delete e.currentTarget.dataset.sure; e.currentTarget.textContent = "Start over"; };
     $("#scNew", el).onclick = e => { const b = e.currentTarget; if (ta.value !== t.start && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Erase my script?"; return; } delete b.dataset.sure; b.textContent = "Start over"; ta.value = t.start; delete drafts[t.title]; ta.focus(); };
     $("#scRun", el).onclick = () => print(PSH.run(ta.value, t.world(0)).log);
     $("#scHelp", el).onclick = () => print([{ t: "Get-Help <command> explains a command, in your script or here.\n\n" + PSH.commands().filter(c => c.includes("-")).sort().join("  "), c: "" }]);

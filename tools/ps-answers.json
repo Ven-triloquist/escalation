@@ -1026,5 +1026,33 @@
  [
   "$l = [System.Collections.ArrayList]::new(); $l.Add(\"c\"); $l.Add(\"a\"); $l.Sort(); $l.Insert(1,\"b\"); $l -join \"\"; $l.Reverse(); $l.RemoveAt(0); $l -join \"\"",
   "0\n1\nabc\nba"
+ ],
+ [
+  "$r = [regex]'(\\d+)'; $r.Match(\"ab12\").Value; $r.Replace(\"a1b2\", \"#\"); \"x9\" -match $r",
+  "12\na#b#\nTrue"
+ ],
+ [
+  "\"one`ntwo\" -match \"(?m)^two$\"; \"AB\" -cmatch \"(?i)ab\"",
+  "True\nTrue"
+ ],
+ [
+  "switch -Regex -CaseSensitive (\"Ab\") { \"^a\" { \"small\" } \"^A\" { \"big\" } }",
+  "big"
+ ],
+ [
+  "function f { param([Alias('cn','host')][string]$ComputerName) \"<$ComputerName>\" }; f -cn a; f -Host b",
+  "<a>\n<b>"
+ ],
+ [
+  "\"The backup has stopped\" -match '^(\\w+\\s?)+$'; \"a.b.c\" -replace '(\\w)\\.(?=\\w)', '$1-'",
+  "True\na-b-c"
+ ],
+ [
+  "\"aa bb cd\" -replace '(\\w)\\1', '<$1>'; \"x1y22\" -split '(?<=\\d)(?=\\D)'",
+  "<a> <b> cd\nx1\ny22"
+ ],
+ [
+  "\"AB\" -match ([regex]'ab'); \"AB\" -replace ([regex]'b'), \"x\"; \"SRV-12\" -match 'SRV-[0-9]+'; \"a1\" -match '(?<=a)\\d'",
+  "False\nAB\nTrue\nTrue"
  ]
 ]
