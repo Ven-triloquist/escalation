@@ -1,9 +1,10 @@
 # Escalation
 
 An IT support career game: start as a trainee bench tech and work your way up to head of support.
-Five stages, three hands-on jobs and a certification exam each: PC building, ticket triage, a live helpdesk
-shift with SLA clocks, a Linux terminal wargame, a Windows network lab, a user directory console, broken
-Linux servers, dispatching a team, running a major incident and spotting phishing.
+Five stages with 22 hands-on jobs and a certification exam each: PC building, a job interview, support calls,
+writing tickets, a live helpdesk shift, Linux, networks, Active Directory, Microsoft 365 with Entra ID and Intune,
+Windows and phone repairs, broken servers, PowerShell, dispatching, incidents, changes and phishing.
+Every job starts with a short lesson. A checklist of real tasks outside the game turns practice into CV lines.
 Every run draws a new set of questions, tickets, faults and levels from bigger pools, and a daily shift
 changes every day.
 
@@ -22,6 +23,9 @@ build the installer, the portable zip and the signed APK, and create release `v<
 `src/Escalation/Escalation.csproj` (the Android version is derived from it) and the matching section of `CHANGELOG.md`.
 
 To ship a change: bump `<Version>`, add a `## x.y.z` section to `CHANGELOG.md`, push.
+
+`node tools/playtest/run.mjs` plays the whole game in headless Chrome (about 15 seconds). The build runs it too, and a job
+that can't be finished stops the release. A new job needs a lesson in `web/lessons.js` and a player in `tools/playtest/bot.js`.
 
 Save games live in `%LOCALAPPDATA%\Escalation\WebView2` and survive updates and uninstall.
 

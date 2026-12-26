@@ -33,6 +33,7 @@ jobs:
       - name: Check the game scripts
         run: |
           node --check web/data.js
+          node --check web/lessons.js
           node --check web/game.js
 
       - name: Read version

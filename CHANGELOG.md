@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+- **A lesson before every job.** What you need to know, how a professional does it, and then you try it yourself. You can open the lesson again while you play.
+- **Ready for real work.** A checklist with one real task for each skill, outside the game. Tick it off and it becomes a line for your CV. It also shows which kind of job you have a good base for.
+- **Seven new jobs**, 22 in total:
+  - **The job interview:** real helpdesk interview questions.
+  - **On the phone:** whole support calls, from an angry colleague to a fake director.
+  - **Write it down:** write ticket notes, mails and articles yourself.
+  - **Cloud admin:** Microsoft 365, Entra ID and Intune: licences, lost phones, hacked accounts, devices.
+  - **Windows and phone repairs:** nine faults on Windows, Mac, iPhone and Android.
+  - **PowerShell at work:** a practice PowerShell with six jobs.
+  - **Change board:** decide which changes may go ahead.
+- **More to practise:** six new tickets for the live and daily shift, and 18 new exam questions.
+- **Your progress stays.** Certificates you passed still count, and the new jobs are open in those stages.
+
 ## 0.5.1
 
 - **Build a workstation works again.** The first job stopped after "Power on" since 0.4.0, so new players could not get past stage 1.

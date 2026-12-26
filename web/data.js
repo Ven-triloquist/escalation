@@ -159,6 +159,8 @@ const benchCases = [
 ];
 
 const exam0 = [
+  {"q": "The order of good troubleshooting: identify the problem, set up a theory, then…", "a": ["Test the theory", "Replace the part", "Document the fix", "Escalate it"], "why": "Theory, test, plan, implement, verify, document. That is the CompTIA method, and most interviewers ask about it."},
+  {"q": "You swapped a part and the PC works. What do you do before you hand it back?", "a": ["Test everything the user needs and write down the fix", "Hand it over quickly", "Swap a second part to be safe", "Update the BIOS"], "why": "Verify full function and document. A repair without a check is a guess."},
   { q: "Which memory is volatile?", a: ["RAM", "SSD", "Hard disk", "USB stick"], why: "RAM loses its contents without power." },
   { q: "What does thermal paste do?", a: ["Fills tiny gaps so heat moves from CPU to cooler", "Glues the cooler on", "Insulates the CPU electrically", "Stops dust"], why: "Metal surfaces are never perfectly flat. Paste fills the air gaps." },
   { q: "What is a UPS for?", a: ["Keeping a system running through a short power cut, long enough to shut down safely", "Speeding up the internet", "Shipping parts", "Cooling the server room"], why: "Uninterruptible Power Supply: battery backup and clean power." },
@@ -229,6 +231,12 @@ const skillsQuiz = [
 ];
 
 const shiftTickets = [
+  {"title": "Word is read-only", "who": "Isa, new in Sales", "p": "P3", "report": "I started yesterday. Word opens my files but I can't type anything. It says something about a licence.", "checks": [{"t": "Look at the account in the admin centre", "cost": 2, "r": "No licence assigned. Usage location is empty."}, {"t": "Ask if Word on the web works", "cost": 1, "r": "The same: read-only."}], "fixes": [{"t": "Set the usage location and assign the licence", "cost": 2, "ok": true, "r": "After a new sign-in Word works, and the mailbox appears."}, {"t": "Reinstall Office", "cost": 10, "r": "Fresh Office, same message. The account has no licence."}], "notes": ["New user without licence. Set usage location, assigned Business Premium, user signed in again. Word and mailbox confirmed working.", "Office problem solved.", "Licence thing, should be OK now."]},
+  {"title": "14 sign-in prompts last night", "who": "Rosa, HR", "p": "P2", "report": "My phone kept asking to approve a sign-in all night. At some point I tapped Approve so it would stop.", "checks": [{"t": "Open the sign-in log", "cost": 2, "r": "02:14: successful sign-in through an anonymous proxy, right after her approval."}, {"t": "Look at her mailbox rules", "cost": 2, "r": "A new rule forwards all mail to an outside address."}], "fixes": [{"t": "Reset the password, revoke sessions, remove the rule and alert security", "cost": 5, "ok": true, "needs": [0], "needMsg": "You acted without reading the sign-in log, so security doesn't know since when.", "r": "The attacker is out. Security takes over the investigation."}, {"t": "Tell her to deny the prompts next time", "cost": 1, "r": "The attacker is still signed in and reads along."}], "notes": ["User approved an unknown MFA prompt at 02:14. Reset password, revoked sessions, removed forwarding rule. Reported to security with the sign-in log.", "User clicked approve by accident.", "Password reset done."]},
+  {"title": "Laptop left on the train", "who": "Willem, Sales", "p": "P2", "report": "My laptop is still on the train to Utrecht. There are quotes for clients on it!", "checks": [{"t": "Look up the device in Intune", "cost": 2, "r": "LT-218, encrypted with BitLocker, online 40 minutes ago."}, {"t": "Ask when and where he last had it", "cost": 1, "r": "Train of 08:12, second carriage. He already called the railway."}], "fixes": [{"t": "Wipe LT-218, revoke his sessions and report the loss to security", "cost": 4, "ok": true, "needs": [0], "needMsg": "You wiped without looking up which device it was.", "r": "The wipe starts as soon as the laptop is online. Security decides about a data breach report."}, {"t": "Wait and see whether the railway finds it", "cost": 1, "r": "Every hour counts, and a report may be required by law within days."}], "notes": ["Laptop LT-218 lost on the 08:12 train. BitLocker was on. Wipe sent, sessions revoked, security informed for the breach check. Loan laptop issued.", "Laptop lost, user will buy a new one.", "Wiped."]},
+  {"title": "This device doesn't meet requirements", "who": "Karin, Finance", "p": "P3", "report": "After six weeks of leave I can't open my mail. It says my device doesn't meet the requirements.", "checks": [{"t": "Look at the compliance status in Intune", "cost": 2, "r": "Not compliant: no check-in for 44 days."}, {"t": "Check whether BitLocker is on", "cost": 1, "r": "On. Nothing wrong there."}], "fixes": [{"t": "Install the waiting updates and sync the device", "cost": 4, "ok": true, "r": "Compliant after ten minutes. Mail opens."}, {"t": "Exclude Karin from the policy", "cost": 1, "r": "It works, and now her account is the weakest one in Finance. Security turns it back."}], "notes": ["Laptop hadn't checked in for 44 days during leave. Installed updates, synced, device compliant again. User opened mail while on the phone.", "Policy issue solved.", "Synced it a few times."]},
+  {"title": "Guest can't get on the Wi-Fi", "who": "Reception", "p": "P4", "report": "A visitor wants to use the Wi-Fi, but the page with the code doesn't appear.", "checks": [{"t": "Ask which network the visitor chose", "cost": 1, "r": "Contoso-Guest, connected, no internet."}, {"t": "Ask if a VPN is on", "cost": 1, "r": "Yes, a VPN from the visitor's own company starts automatically."}], "fixes": [{"t": "Pause the VPN, open the sign-in page, turn the VPN on again", "cost": 2, "ok": true, "r": "The page appears, the visitor is online."}, {"t": "Give the password of the office network", "cost": 1, "r": "An unknown laptop on the internal network. Never do that."}], "notes": ["Visitor's own VPN blocked the guest sign-in page. Paused it, signed in, VPN on again. Tip added to the reception card.", "Wi-Fi works.", "It was the VPN or something."]},
+  {"title": "Files gone from SharePoint", "who": "Marketing", "p": "P2", "report": "The whole folder Spring Campaign is gone. We present it this afternoon!", "checks": [{"t": "Open the recycle bin of the site", "cost": 2, "r": "Spring Campaign, deleted at 09:31 by a colleague who was tidying up."}, {"t": "Ask if anyone has a local copy", "cost": 2, "r": "Only an old version of two slides."}], "fixes": [{"t": "Restore the folder from the recycle bin", "cost": 2, "ok": true, "r": "Everything is back in its place, with all versions."}, {"t": "Ask the backup team for a full restore", "cost": 10, "r": "That takes until tomorrow. The recycle bin is quicker."}], "notes": ["Folder deleted by a colleague at 09:31. Restored from the site recycle bin, team opened the slides. Explained that deleting is for everyone.", "Files back.", "Restored some stuff."]},
   { title: "Outlook keeps asking for my password", who: "Maria, Finance", p: "P3", report: "Since this morning Outlook pops up a password box every few minutes.",
     checks: [
       { t: "Ask if the password changed recently", cost: 1, r: "Yes, she changed it yesterday on the web portal." },
@@ -383,6 +391,9 @@ const shiftTickets = [
 ];
 
 const exam1 = [
+  {"q": "An app on a Windows PC crashes every time. Where do you find the faulting module?", "a": ["Event Viewer, Application log", "Task Scheduler", "Disk Management", "Device Manager"], "why": "The Application log names the program and the module that failed."},
+  {"q": "A user on the phone says the callback number in the directory is wrong. You…", "a": ["Verify another way, such as through the manager", "Use the number they give you", "Reset it, they sound honest", "Ask for the old password"], "why": "A number the caller gives proves nothing. Use a source the caller doesn't control."},
+  {"q": "Which message to a user is best during an outage?", "a": ["Email is down for everyone. Teams works. Next update at 11:00.", "We are experiencing issues.", "The Exchange cluster lost quorum.", "It will be fixed soon."], "why": "What is broken, what still works, and when you'll say more."},
   { q: "Priority is usually worked out from…", a: ["Impact and urgency", "Who is shouting loudest", "The order tickets arrive in", "How hard the fix is"], why: "Impact (how many, how badly) times urgency (how soon it hurts)." },
   { q: "An SLA is…", a: ["An agreed target for response and resolution times", "A type of support licence", "The helpdesk software", "A security standard"], why: "A Service Level Agreement sets what users can expect and when." },
   { q: "First contact resolution means…", a: ["Solved during the first interaction, without escalation", "The first ticket of the day", "Calling the user back first", "Fixing the first step of a problem"], why: "A key helpdesk measure. Higher is better for users and cost." },
@@ -468,6 +479,11 @@ const adSetup = {
 };
 
 const exam2 = [
+  {"q": "A new employee has an Entra ID account but no mailbox. Most likely?", "a": ["No licence assigned", "Wrong password", "Laptop not enrolled", "MFA is off"], "why": "The mailbox is created when a licence with Exchange Online is assigned."},
+  {"q": "A colleague leaves. Company data is on their private phone. In Intune you choose…", "a": ["Retire", "Wipe", "Restart", "Sync"], "why": "Retire removes company apps and data and leaves private photos alone. Wipe resets the whole phone."},
+  {"q": "A user lost their phone and can't approve sign-ins. After you checked their identity, you give them…", "a": ["A Temporary Access Pass", "Your own code", "An account without MFA", "A new user account"], "why": "A short-lived code, enough to sign in and register the new phone. MFA stays on."},
+  {"q": "A user approved an MFA prompt they didn't start. Beyond a new password, what do you do?", "a": ["Revoke all sessions and check methods and mail rules", "Nothing else is needed", "Delete the account", "Turn off MFA"], "why": "A session that is already open survives a password change, and attackers leave forwarding rules and extra methods behind."},
+  {"q": "\"Your device does not meet the requirements.\" Which two services work together here?", "a": ["Intune compliance and Conditional Access", "DNS and DHCP", "OneDrive and Teams", "BitLocker and WSUS"], "why": "Intune reports whether the device is compliant, Conditional Access decides whether it gets in."},
   { q: "A PC shows IP 169.254.10.4. What does that tell you?", a: ["It got no DHCP lease (APIPA)", "It has a static IP", "It is on the guest VLAN", "DNS is down"], why: "Windows picks a 169.254 address when no DHCP server answers." },
   { q: "How many usable hosts fit in a /26?", a: ["62", "64", "30", "126"], why: "2^6 = 64 addresses, minus network and broadcast = 62." },
   { q: "255.255.255.0 is the same as…", a: ["/24", "/16", "/25", "/32"], why: "24 bits set to 1." },
@@ -492,6 +508,11 @@ const exam2 = [
 
 /* ---------- Stage 3: Systems admin ---------- */
 const exam3 = [
+  {"q": "What does the pipe | do in PowerShell?", "a": ["Passes the objects to the next command", "Writes the output to a file", "Runs two commands at the same time", "Starts a comment"], "why": "PowerShell passes objects with properties, not just text. That's why you can sort and filter so easily."},
+  {"q": "You want to see what a PowerShell command would do without doing it. Add…", "a": ["-WhatIf", "-Force", "-Verbose", "-Confirm:$false"], "why": "-WhatIf shows the effect only. Make it a habit before every bulk change."},
+  {"q": "Search-ADAccount -AccountInactive -TimeSpan 90 lists svc-backup. You want to disable the list. What first?", "a": ["Filter out the service accounts", "Pipe it straight to Disable-ADAccount", "Delete svc-backup", "Raise the time span to 365"], "why": "Service accounts often look unused. Disable one and a backup or an app stops at night."},
+  {"q": "Which Windows event ID tells who started a restart?", "a": ["1074", "404", "7036", "4624"], "why": "1074 in the System log names the process, the user and the reason."},
+  {"q": "A backup is only a backup when…", "a": ["You have tested a restore", "It ran last night", "It is encrypted", "It is on a fast disk"], "why": "Green reports have hidden empty backups for years. Test a restore on a schedule."},
   { q: "Which command shows free space per filesystem?", a: ["df -h", "du -sh", "free -m", "ls -lh"], why: "df = disk free per filesystem. du measures folders." },
   { q: "Where do you read a systemd service's logs?", a: ["journalctl -u <service>", "cat /etc/passwd", "systemctl enable", "dmesg only"], why: "journalctl -u nginx shows that unit's log." },
   { q: "systemctl enable nginx does what?", a: ["Starts nginx automatically at boot", "Starts nginx right now", "Installs nginx", "Opens port 80"], why: "enable = at boot. start = now. You often want both." },
@@ -645,6 +666,9 @@ const phishing = [
 ];
 
 const exam4 = [
+  {"q": "A change request has no way back described. You…", "a": ["Send it back for a rollback plan", "Approve it if it's small", "Reject it for good", "Approve it for the weekend"], "why": "The idea may be fine. Without a way back, a failed change becomes an outage."},
+  {"q": "Which change is a standard change?", "a": ["A monthly routine with known steps and low risk", "Any change on a weekday", "A change the director wants", "A patch for an attack that is going on now"], "why": "Standard changes are approved in advance because the risk is known. The attack is an emergency change."},
+  {"q": "A new technician closes tickets fast, but many are reopened. What do you do first?", "a": ["Look at some tickets together and coach on notes and checks", "Give them fewer tickets", "Praise the speed", "Report it to HR"], "why": "Reopened tickets show what's missing. Looking at real examples together teaches the most."},
   { q: "Incident vs problem:", a: ["An incident restores service; a problem finds and removes the root cause", "They are the same", "A problem is a big incident", "Incidents are for hardware, problems for software"], why: "Fix it now (incident), make sure it doesn't come back (problem)." },
   { q: "During a major incident, the first goal is…", a: ["Restore service and keep people informed", "Find who caused it", "Write the root cause report", "Order new hardware"], why: "Root cause comes after service is back." },
   { q: "Why change management?", a: ["To reduce the risk of changes breaking things, with review and a rollback plan", "To slow everything down", "To log who to blame", "Only for auditors"], why: "Most outages start with a change." },
@@ -668,6 +692,255 @@ const exam4 = [
 ];
 
 /* ---------- Stages ---------- */
+/* ---------- the job interview (stage 1): what helpdesk interviewers really ask ---------- */
+const interviewQs = [
+  { s: "A user calls: \"The internet is down.\" Walk me through what you do.", c: [
+    { t: "I ask what they were trying to open, whether anything else works, and whether colleagues have it too. Then I test the most likely cause.", p: 3, f: "This is what they want to hear: scope first, then a theory, then a test. The answer matters less than the order." },
+    { t: "I restart the router, because that fixes most internet problems.", p: 0, f: "You would cut off a whole office for one user's broken bookmark. Ask before you touch anything." },
+    { t: "I check the IP address, the DNS server and the gateway of the PC.", p: 1, f: "Good checks, but you started in the middle. Find out what is really broken and for whom first." }] },
+  { s: "Tell me about a time you had to deal with a difficult person.", c: [
+    { t: "A customer shouted about a late repair. I let him finish, repeated the problem, gave a new date and called him myself that day. He came back later.", p: 3, f: "Situation, task, action, result. A real, small story beats a big claim. It doesn't have to come from IT." },
+    { t: "I'm very patient, so people are never difficult with me.", p: 0, f: "Nobody believes this one. They asked for an example, not for a quality." },
+    { t: "There was a colleague who never did his work. I told my manager.", p: 1, f: "Honest, but it shows a complaint and no solution. Pick a story where you did something." }] },
+  { s: "What do you do when you don't know the answer?", c: [
+    { t: "I say so, check the knowledge base, search with the exact error text, and ask a colleague after a set time. Then I write down what worked.", p: 3, f: "Everyone gets stuck. They want to hear that you have a method and a time limit, and that you share the answer." },
+    { t: "I keep trying until I find it. I never give up.", p: 1, f: "Persistence is nice, but the user is waiting. A time limit before you ask is the professional part." },
+    { t: "I escalate it to the second line straight away.", p: 0, f: "Then the first line adds nothing. Try what you can, write it down, then escalate." }] },
+  { s: "Three tickets arrive together: a director's mouse, a whole team without email, and a new password request. What goes first?", c: [
+    { t: "The team without email. Many people can't work. Then the password, because one person is blocked. The mouse last, and I tell the director when I'll be there.", p: 3, f: "Impact times urgency, said out loud, plus a message to the person who has to wait." },
+    { t: "The director, because of the position.", p: 0, f: "Some companies have a VIP rule. Without one, twenty blocked people outrank one mouse." },
+    { t: "The password, because it takes one minute.", p: 1, f: "Quick wins are tempting, but you'd be choosing by effort. Choose by impact." }] },
+  { s: "Explain DNS to someone who knows nothing about computers.", c: [
+    { t: "It's the phone book of the internet. You type a name, it looks up the number, and your computer calls that number.", p: 3, f: "Short, one picture, no jargon. They are testing how you talk to users, not whether you know DNS." },
+    { t: "It resolves hostnames to IP addresses through recursive queries.", p: 1, f: "Correct, and useless for the person who asked. Read the question: someone who knows nothing." },
+    { t: "That's a technical thing the user doesn't need to know.", p: 0, f: "Sounds like you can't explain it, or don't want to." }] },
+  { s: "A manager you know well calls: \"I forgot my password. Just reset it, I'm in a hurry.\" What do you do?", c: [
+    { t: "I follow the identity check anyway, for example a callback to the number in the directory, and explain that it protects the account.", p: 3, f: "The rule only works without exceptions. Attackers use exactly this script." },
+    { t: "I reset it. I recognise the voice.", p: 0, f: "Voices can be faked, and a rushed manager is the oldest trick there is." },
+    { t: "I refuse and tell him to come to the desk.", p: 1, f: "Safe, but not helpful. Offer the check that works by phone." }] },
+  { s: "You have no work experience in IT. Why should we hire you?", c: [
+    { t: "I built a small lab at home with a server and two PCs. I can show you my notes on what broke and how I fixed it.", p: 3, f: "Proof beats promises. This is why the real-world checklist in this game matters: do them, keep notes, bring them." },
+    { t: "I'm a fast learner and I love computers.", p: 1, f: "Every candidate says it. Follow it with something you learned last month and how." },
+    { t: "I did a lot of quizzes and a helpdesk game.", p: 0, f: "Good practice, weak proof. Say what you did with your own hands." }] },
+  { s: "What do you write in a ticket when you close it?", c: [
+    { t: "The cause, what I did, and how the user confirmed that it works, so the next person can solve it in two minutes.", p: 3, f: "Cause, action, confirmation. Interviewers notice when someone sees notes as part of the fix." },
+    { t: "\"Fixed\", and the time I spent on it.", p: 0, f: "The next technician starts from zero, and so do you in three months." },
+    { t: "Everything I tried, in full detail.", p: 1, f: "Better too much than nothing, but nobody reads two pages. Cause, action, confirmation." }] },
+  { s: "A colleague gives a user the wrong advice while you're listening. What do you do?", c: [
+    { t: "I tell the colleague quietly right after the call, so they can call the user back and correct it.", p: 3, f: "The user gets the right answer and the colleague keeps face." },
+    { t: "I say nothing. It isn't my ticket.", p: 0, f: "The user is one of yours too. Silence costs the whole team." },
+    { t: "I take over the call and correct it.", p: 1, f: "The user is helped, but you embarrassed a colleague in front of a customer." }] },
+  { s: "Where do you want to be in three years?", c: [
+    { t: "First I want to be really good at first-line work. After that systems administration interests me, so I'm studying networking in the evenings.", p: 3, f: "Ambition plus respect for the job you're applying for. That's what they check." },
+    { t: "In your chair.", p: 0, f: "An old joke, and it says nothing about what you want to learn." },
+    { t: "I don't know yet. I'll see what comes along.", p: 1, f: "Honest, but it sounds like you'll leave at the first offer. Name one direction." }] },
+  { s: "A PC won't turn on at all. What do you check?", c: [
+    { t: "Socket and cable first, then the switch on the power supply, then I test with a known good cable or power supply before I open anything else.", p: 3, f: "Outside to inside, cheap to expensive, one change at a time." },
+    { t: "I replace the motherboard.", p: 0, f: "The most expensive guess on the list." },
+    { t: "I open the case and look for something burnt.", p: 1, f: "Sometimes right, but half of these calls end at the wall socket." }] },
+  { s: "Do you have any questions for us?", c: [
+    { t: "Yes. What does a normal day look like, which tickets come in most, and how do new people learn the systems here?", p: 3, f: "Shows interest, and the answers tell you whether you want to work there." },
+    { t: "No, everything is clear.", p: 0, f: "The most common missed chance. Always prepare three questions." },
+    { t: "How many days off do I get?", p: 1, f: "A fair question, but keep it for when they make an offer." }] }
+];
+
+/* ---------- on the phone (stage 2): whole conversations ---------- */
+const calls = [
+  [ { who: "Anneke, works from home", s: "Finally! I've been on hold for twenty minutes. Nothing works and I have a client meeting at eleven!", c: [
+      { t: "I'm sorry you had to wait. Let's get you into that meeting. What do you see on your screen right now?", p: 3, f: "One apology, a shared goal, one question. That takes the heat out of a call." },
+      { t: "We're very busy this morning. What's the problem?", p: 1, f: "True, but nobody ever calmed down because the desk is busy." },
+      { t: "Please calm down, then I can help you.", p: 0, f: "\"Calm down\" has the opposite effect every time." }] },
+    { s: "It says \"VPN connection failed\". Yesterday it was fine.", c: [
+      { t: "Can you open a normal website, like a news site, on that same laptop?", p: 3, f: "One small test splits the problem in half: her own internet, or our VPN." },
+      { t: "Which version of the VPN client is installed?", p: 1, f: "Maybe useful later. She doesn't know where to look, and it splits nothing." },
+      { t: "I'll reinstall the VPN client for you.", p: 0, f: "Fifteen minutes of work on a guess, with a meeting at eleven." }] },
+    { s: "No, the news site doesn't open either. Oh. And my phone is on 4G, so I didn't notice.", c: [
+      { t: "Then it's your home internet, not the VPN. For the meeting: turn on the hotspot on your phone and connect the laptop to it. I'll stay on the line.", p: 3, f: "First get her working, then fix the cause. A workaround is a real answer." },
+      { t: "Then it's your provider's problem. You'll have to call them.", p: 0, f: "Correct, and you leave her without a meeting. She remembers that." },
+      { t: "Restart your router and call back if it doesn't help.", p: 1, f: "Good step, but if it fails she's on hold again at five to eleven." }] },
+    { s: "Okay, the hotspot works, and the VPN is green! What about my own internet?", c: [
+      { t: "After the meeting, take the router off power for thirty seconds. If it's still dead, call your provider. Shall I check in with you at two?", p: 3, f: "Clear next step, who does what, and a moment to check." },
+      { t: "That's outside our service.", p: 1, f: "Your company may not support home routers, but one tip costs nothing." },
+      { t: "Just keep using the hotspot.", p: 0, f: "Her data bundle runs out and she calls back angrier." }] },
+    { s: "Two o'clock is fine. Thank you, you saved my meeting.", c: [
+      { t: "Good luck with it. I'll note the workaround and call you at two. The ticket stays open until then.", p: 3, f: "Not closed until it's confirmed. And you wrote down a promise, so keep it." },
+      { t: "Great, then I'll close the ticket.", p: 0, f: "Her internet is still broken. The next call would start from zero." },
+      { t: "You're welcome. Bye!", p: 1, f: "Friendly, but she doesn't know what happens next." }] } ],
+  [ { who: "\"Mark de Boer\", says he is the finance director", s: "Mark de Boer, finance. I'm at the airport, my phone died, and I need a new password. Now, please.", c: [
+      { t: "I can help you with that. First I need to confirm who you are, as with every reset. I'll call the number we have for you.", p: 3, f: "Friendly, quick and no exception. The process says no, not you." },
+      { t: "Of course, Mr de Boer. What would you like as a password?", p: 0, f: "You just gave an unknown caller the finance director's account." },
+      { t: "Can you give me your employee number?", p: 1, f: "A start, but numbers like that are easy to find or steal. A callback is stronger." }] },
+    { s: "Are you listening? My phone is dead. You can't call me. I'm boarding in ten minutes!", c: [
+      { t: "I understand you're in a hurry. Then I'll ask your manager or assistant to confirm it's you. That takes two minutes.", p: 3, f: "Hurry plus \"the check is impossible\" is the pattern of an attack. Offer another check, not a shortcut." },
+      { t: "All right, just this once.", p: 0, f: "Once is all an attacker needs." },
+      { t: "Then I can't help you. Goodbye.", p: 1, f: "Safe, but if he's real he's stuck. Always offer another way to prove it." }] },
+    { s: "This is ridiculous. What's your name? I'll make sure you're out of a job tomorrow.", c: [
+      { t: "My name is on the ticket. I'd do this check for anyone who calls about your account, and that protects you.", p: 3, f: "Calm, no argument, and you turn the rule into something that protects him." },
+      { t: "Sorry, sorry. I'll reset it.", p: 0, f: "Threats are a tool too. A real director may be cross for a day. A stolen account costs months." },
+      { t: "Threatening me won't work.", p: 1, f: "Understandable, but now it's a fight. Stay with the process." }] },
+    { s: "Forget it. I'll do it myself. (He hangs up.)", c: [
+      { t: "I note the number and the time, call the real Mark on his known number, and report it to security right away.", p: 3, f: "If it was him, he knows why. If it wasn't, the next desk employee is warned within minutes." },
+      { t: "I close the ticket: caller hung up.", p: 0, f: "The attacker is dialling your colleague right now." },
+      { t: "I tell my colleague at the next desk about it.", p: 1, f: "Good instinct, but security has to know, and so does Mark." }] },
+    { s: "Security calls back: Mark was in a meeting all morning. It was an attack. What do you do now?", c: [
+      { t: "I check whether there were other calls or resets for his account today, and we warn the whole desk with the caller's script.", p: 3, f: "One try is rarely alone. Your note becomes the warning that stops the next one." },
+      { t: "Nothing. We stopped it.", p: 0, f: "You stopped this one." },
+      { t: "I reset Mark's password to be safe.", p: 1, f: "Not wrong, but the password never leaked. Look for other attempts first." }] } ],
+  [ { who: "Henk, warehouse, not a computer person", s: "The label thing isn't doing anything. I pressed all the buttons.", c: [
+      { t: "Thanks for calling, Henk. Is that the label printer next to the scale? What do you see on it: a light, a message?", p: 3, f: "Use his words, confirm which device, and ask what he sees." },
+      { t: "Which buttons did you press?", p: 1, f: "Sounds like blame. You need it later, but not as the first question." },
+      { t: "What's the hostname or IP address of the printer?", p: 0, f: "He calls it \"the label thing\". This question ends the conversation." }] },
+    { s: "Yes, that one. There's a red light, it blinks.", c: [
+      { t: "That helps. Often the labels ran out or got stuck. Can you open the lid and tell me what the roll looks like?", p: 3, f: "One step at a time, and you say why you ask." },
+      { t: "I'll send someone.", p: 1, f: "Sometimes needed, but the warehouse stands still for an hour over a roll of labels." },
+      { t: "Turn it off and on again.", p: 1, f: "Could work, but the light is telling you something. Look first." }] },
+    { s: "The roll is new. But the paper sits a bit crooked, I think.", c: [
+      { t: "Well spotted. Take the roll out, put it back so the paper runs straight between the two guides, and close the lid until it clicks.", p: 3, f: "Short sentences, things he can see, and a clear end: until it clicks." },
+      { t: "Recalibrate the media sensor.", p: 0, f: "Correct term, zero use for Henk." },
+      { t: "Can you straighten it?", p: 1, f: "He might, but how is the part he called about." }] },
+    { s: "The light is green now. Is that good?", c: [
+      { t: "That's very good. Print one label to be sure, and tell me what comes out.", p: 3, f: "A green light isn't proof. A label is." },
+      { t: "Yes! Then we're done. Bye Henk.", p: 1, f: "Probably, but a crooked print means another call in five minutes." },
+      { t: "Green is what it should be.", p: 0, f: "He asked a question and you leave him guessing about the next step." }] },
+    { s: "It prints! Can I do that myself next time?", c: [
+      { t: "Absolutely. Red light: open the lid, paper straight, close until it clicks. I'll send a small card with a picture for on the printer.", p: 3, f: "You just prevented the next ten calls. That's called shift-left." },
+      { t: "Better call us, then nothing goes wrong.", p: 0, f: "You make him dependent and your queue longer." },
+      { t: "Sure, go ahead.", p: 1, f: "Friendly, but by next month he forgot how." }] } ],
+  [ { who: "Priya, marketing", s: "My computer is just slow. Everything. It drives me crazy.", c: [
+      { t: "That's annoying. When did it start, and is it slow all the time or with something specific?", p: 3, f: "\"Slow\" is not a problem you can fix yet. Since when and with what makes it one." },
+      { t: "How much memory does it have?", p: 0, f: "She can't answer that, and you can look it up yourself." },
+      { t: "I'll order you a new laptop.", p: 0, f: "An expensive way to skip the diagnosis." }] },
+    { s: "Since Monday, I think. Mostly when I open files. Browsing is okay, actually.", c: [
+      { t: "Which files are those? On your laptop itself, or on the shared drive or SharePoint?", p: 3, f: "Now it's about where the files are, not about the laptop. Two questions and the problem is half the size." },
+      { t: "Did you install anything on Monday?", p: 1, f: "Good question, but the clue is in the files. Follow it first." },
+      { t: "Restart and see if it's better.", p: 1, f: "Never harmful, but you lose the trail she just gave you." }] },
+    { s: "The shared drive! Now you mention it, my colleague complained about it too.", c: [
+      { t: "Then it isn't your laptop. I'll check for a wider problem and add your example to it. Which folder, and how long does it take to open?", p: 3, f: "Two people is a pattern. Now collect facts the server team can use." },
+      { t: "I'll clean up your laptop anyway.", p: 0, f: "Half an hour of work that can't help." },
+      { t: "Then it's something for the server team.", p: 1, f: "Right team, but send them facts: which folder, how slow, since when, how many people." }] },
+    { s: "The Campaigns folder. Almost a minute per file. What should I do now?", c: [
+      { t: "Copy today's file to your laptop and work on it there. Put it back tonight. I'll call you before four with news.", p: 3, f: "She can work, and she knows when she'll hear something." },
+      { t: "Just wait. They're working on it.", p: 0, f: "They aren't yet: you haven't sent it. And she can't work." },
+      { t: "Try again later.", p: 1, f: "Later when? A time is worth more than a promise." }] },
+    { s: "Perfect. By the way, my password is Campaign2026, in case you need it.", c: [
+      { t: "Thanks, but please never share it, not even with us. We never need it. Change it today, I'll show you where.", p: 3, f: "Kind and clear. A password that was said out loud has to go." },
+      { t: "Thanks, I'll put it in the ticket.", p: 0, f: "Now everyone who can read tickets has her password." },
+      { t: "I didn't hear that.", p: 1, f: "Funny, but the password is still in use tomorrow." }] } ]
+];
+
+/* ---------- write it down (stage 2): the checker looks for facts, not for style ---------- */
+const writing = [
+  { kind: "Ticket note", title: "Close this ticket", facts: ["Sara, Finance. Outlook asked for her password every few minutes.", "An old saved credential was still in Credential Manager.", "You removed it and she signed in again.", "She worked for ten minutes without a prompt."],
+    need: [["What the user reported", "prompt|password|asked"], ["The cause", "old|stale|saved|credential"], ["What you did", "remov|delet|clear"], ["How you know it works", "confirm|test|no (more|new|further)|without|ten min|10 min"]],
+    model: "Outlook kept asking Sara for her password. Cause: an old saved credential in Credential Manager. Removed it and she signed in again. Confirmed: ten minutes of work without a new prompt." },
+  { kind: "Ticket note", title: "Escalate this ticket to the network team", facts: ["Eight people on the second floor have no network since 09:10.", "First floor works. Cables and wall sockets are fine.", "All eight laptops get an address starting with 169.254.", "Orders can't be processed. You already warned the team lead."],
+    need: [["Who and how many", "eight|8|second floor|2nd floor"], ["Since when", "09[:.]10|9[:.]10"], ["What you found", "169\\.254|no address|dhcp"], ["What you ruled out", "first floor|1st floor|cable|socket"], ["The business impact", "order"]],
+    model: "Eight users on the second floor have no network since 09:10. All get a 169.254 address, so DHCP doesn't reach them. Ruled out: cables and wall sockets are fine and the first floor works. Impact: orders can't be processed. Team lead is informed." },
+  { kind: "Mail to a user", title: "Explain the fix without jargon", facts: ["Tom couldn't open any website.", "His laptop used the wrong DNS server, set by an old home router app.", "You corrected the setting and removed the app.", "If it happens again he should call you."],
+    need: [["What was wrong, in his words", "website|internet|page"], ["Why, simply", "setting|app|look"], ["What you did", "correct|chang|remov|fix|set "], ["What to do if it returns", "call|again|let me know|contact"]],
+    avoid: ["dns", "dhcp", "server", "cache", "ip address", "resolver"],
+    model: "Hi Tom, websites didn't open because an old app had changed a setting on your laptop, so it looked for them in the wrong place. I corrected the setting and removed the app. Everything opens again now. If it ever happens again, please call me right away." },
+  { kind: "Message to everyone", title: "Announce an outage", facts: ["Email is down for the whole company since 10:20.", "Teams chat and phone still work.", "The cause isn't known yet. The team is working on it.", "You will send the next update at 11:00."],
+    need: [["What is down", "e-?mail"], ["Who is affected", "everyone|whole company|all (users|staff|colleagues|of us)|entire"], ["What still works", "teams|phone"], ["When the next update comes", "11[:.]?00|11 o"]],
+    avoid: ["asap", "as soon as possible", "exchange", "server"],
+    model: "Email has been down for the whole company since 10:20. Teams and the phones still work, so please use those for anything urgent. We're working on it and don't know the cause yet. The next update comes at 11:00, also if there is no news." },
+  { kind: "Knowledge base article", title: "Write a short article for the next technician", facts: ["Symptom: the printer shows Offline, but it is on and online.", "Cause: the queue still points to the printer's old address.", "Fix: Printer properties, Ports, add the new address, print a test page.", "Works for all printers on the third floor since the move."],
+    need: [["The symptom, as a user would say it", "offline"], ["The cause", "old address|old ip|address|port"], ["The steps", "propert|ports?\\b|add"], ["How to check it", "test page|test print|print a test"]],
+    model: "Printer shows Offline but is switched on. Cause: since the move to the third floor the queue still points to the old address. Steps: 1. Open Printer properties. 2. Go to Ports and add the new address. 3. Print a test page. If the test page comes out, it's solved." },
+  { kind: "Mail to a user", title: "Tell a user it takes longer", facts: ["Lisa's laptop screen is broken. The new part is delayed until Thursday.", "She can use a loan laptop from the desk today.", "Her files are in OneDrive, so they are on the loan laptop too.", "You'll call her on Thursday before noon."],
+    need: [["What is delayed", "screen|part|repair"], ["Until when", "thursday"], ["What she can do now", "loan|borrow|temporary|replacement"], ["When she hears from you", "call|contact|noon|12"]],
+    model: "Hi Lisa, the new screen for your laptop is delayed until Thursday. I'm sorry about that. You can pick up a loan laptop at our desk today. Your files are in OneDrive, so you'll find them there too. I'll call you on Thursday before noon." },
+  { kind: "Mail to a user", title: "Say no, and offer something better", facts: ["Joris wants administrator rights to install a PDF tool.", "Policy: nobody gets local administrator rights for one program.", "The tool is approved. You can install it remotely today.", "He only has to leave the laptop on at 16:00."],
+    need: [["A clear no", "can'?t|cannot|not able|unable|don'?t|no "], ["The reason, short", "policy|safe|secur|risk|rule|protect"], ["What you offer instead", "install"], ["What he has to do, and when", "16[:.]?00|4 ?pm|four"]],
+    model: "Hi Joris, I can't give you administrator rights: it's a rule that protects everyone's laptops. The PDF tool itself is approved, so I'll install it for you today. Please leave your laptop on at 16:00. It's ready to use after that." }
+];
+
+/* ---------- windows and phone repairs (stage 3) ---------- */
+const deviceCases = [
+  { title: "Updates keep failing", who: "Bas, Sales", report: "Windows says my laptop is missing important security updates, and installing them fails every time.", par: 14,
+    checks: [ { t: "Read the error in Settings, Windows Update", cost: 2, r: "Error 0x80070070: there is not enough space on the disk." }, { t: "Look at the free space on C:", cost: 1, r: "1.9 GB free of 238 GB." }, { t: "See what takes the space", cost: 3, r: "Settings, Storage: 96 GB in Downloads, mostly old installers and videos." } ],
+    fixes: [ { t: "Clear Downloads together with Bas, run Storage Sense, update again", cost: 9, ok: true, needs: [1], needMsg: "You cleaned up without checking the space first. Lucky guess.", r: "104 GB free. All updates install." }, { t: "Reset Windows Update by renaming SoftwareDistribution", cost: 12, r: "The download starts over and fails with the same error. There is still no space." }, { t: "Reinstall Windows", cost: 60, r: "It would work, but it costs an afternoon and all of the settings." } ] },
+  { title: "Signed in with a temporary profile", who: "Elif, HR", report: "My desktop is empty and Windows says I'm signed in with a temporary profile.", par: 17,
+    checks: [ { t: "Ask whether she saved anything since signing in", cost: 1, r: "No. Good: everything in a temporary profile disappears at sign-out." }, { t: "Event Viewer, Application log", cost: 3, r: "User Profile Service, event 1511: Windows can't find the local profile and logs on with a temporary one." }, { t: "Look in C:\\Users", cost: 2, r: "The folder elif is there, with all her files." } ],
+    fixes: [ { t: "Back up the profile folder, repair the .bak key in ProfileList, sign in again", cost: 12, ok: true, needs: [2], needMsg: "You changed the registry without checking that her files are safe.", r: "Her own desktop is back, with everything on it." }, { t: "Delete C:\\Users\\elif so Windows makes a new one", cost: 5, r: "Stop. All of her local files are in there. You restore the folder from the recycle bin." }, { t: "Tell her to put her files back on the desktop", cost: 5, r: "After the next sign-in they're gone again." } ] },
+  { title: "Blue screen since yesterday", who: "Noah, Design", report: "Three blue screens today. It says something about nvlddmkm.", par: 15,
+    checks: [ { t: "Look up the name in the blue screen", cost: 2, r: "nvlddmkm.sys is the NVIDIA display driver." }, { t: "Reliability Monitor", cost: 2, r: "Yesterday 16:40: NVIDIA driver updated. First crash 17:05." }, { t: "Run a memory test", cost: 30, r: "No errors after a full pass." } ],
+    fixes: [ { t: "Device Manager: roll back the display driver", cost: 8, ok: true, r: "Back on last month's driver. No crash for the rest of the day." }, { t: "Replace the memory", cost: 20, r: "The next blue screen comes within the hour. Same driver name." }, { t: "Turn off automatic restart after a crash", cost: 2, r: "Now the blue screen stays on screen. Useful to read, but it still crashes." } ] },
+  { title: "Signing in takes four minutes", who: "Femke, Finance", report: "After I type my password I can get coffee before my desktop appears. My colleague doesn't have this.", par: 13,
+    checks: [ { t: "Ask since when", cost: 1, r: "Since the old file server was switched off last week." }, { t: "Look at the mapped drives", cost: 2, r: "P: points to \\\\OLDFILES\\projects. A red cross: not available." }, { t: "Check Startup apps", cost: 2, r: "Only Teams and OneDrive." } ],
+    fixes: [ { t: "Remove the drive to the old server, map the new one", cost: 7, ok: true, r: "Desktop in 20 seconds. Windows no longer waits for a server that's gone." }, { t: "Give the laptop more memory", cost: 25, r: "Still four minutes. It wasn't working hard, it was waiting." }, { t: "Reset her password", cost: 4, r: "A new password, and still four minutes." } ] },
+  { title: "Every site says \"not secure\"", who: "Ravi, Support", report: "All websites give a certificate warning, and I can't sign in to the network share.", par: 9,
+    checks: [ { t: "Open the certificate warning", cost: 2, r: "\"This certificate is not valid yet.\" On every site." }, { t: "Look at the clock", cost: 1, r: "The laptop thinks it is 1 January 2019." }, { t: "Try another browser", cost: 2, r: "The same warning." } ],
+    fixes: [ { t: "Set the time to automatic and sync. Order a new CMOS battery", cost: 5, ok: true, r: "All sites open, and the share works too: signing in to the domain allows five minutes of difference." }, { t: "Tell him to click \"continue anyway\"", cost: 1, r: "You just taught a user to ignore the warning that protects him." }, { t: "Reinstall the browser", cost: 10, r: "The new browser gives the same warning." } ] },
+  { title: "Nothing prints, for anyone", who: "Reception", report: "Everything we send stays in the queue. The first job says \"Deleting\" since this morning.", par: 12,
+    checks: [ { t: "Print a test page from the printer's own menu", cost: 2, r: "Perfect page. The printer is fine." }, { t: "Open the queue", cost: 1, r: "11 jobs. The first is stuck on Deleting." }, { t: "Try to cancel all jobs", cost: 1, r: "They stay." } ],
+    fixes: [ { t: "Stop the Print Spooler, empty the PRINTERS folder, start it again", cost: 6, ok: true, r: "The queue is empty and new jobs print." }, { t: "Restart the printer", cost: 4, r: "It comes back, and the queue is still stuck. The problem is on the PC side." }, { t: "Remove the printer and add it again", cost: 9, r: "Windows can't remove it: a job is still being deleted." } ] },
+  { title: "No mail on the iPhone", who: "Yusuf, Logistics", report: "I changed my password yesterday. Since then my iPhone gets no mail. The laptop works.", par: 9,
+    checks: [ { t: "Ask which mail app he uses", cost: 1, r: "The Outlook app from the company portal." }, { t: "Open the app together", cost: 2, r: "A small red banner: \"Sign in again\". He had swiped it away." }, { t: "Check whether the account is locked", cost: 2, r: "Not locked. The laptop signs in fine." } ],
+    fixes: [ { t: "Tap the banner, sign in with the new password and approve the prompt", cost: 4, ok: true, r: "Mail comes in. The phone was still using yesterday's password." }, { t: "Wipe the phone and enrol it again", cost: 45, r: "Yusuf's photos would be gone. Never wipe a phone for a sign-in problem." }, { t: "Set his password back to the old one", cost: 3, r: "Refused by the password history, and it's a bad idea anyway." } ] },
+  { title: "Company apps vanished from Android", who: "Kim, Service", report: "The apps with the little briefcase are gone. I need the planning app now.", par: 12,
+    checks: [ { t: "Open Company Portal on the phone", cost: 2, r: "\"Work profile removed: device not compliant for 30 days.\"" }, { t: "Look at the Android version", cost: 1, r: "Security patch from 14 months ago. An update is waiting." }, { t: "Look for the app in the normal Play Store", cost: 2, r: "It's there, but it refuses a work account outside the work profile." } ],
+    fixes: [ { t: "Install the Android update, then set up the work profile again", cost: 9, ok: true, r: "The briefcase apps are back, and the phone is compliant." }, { t: "Exclude the phone from the policy", cost: 2, r: "A phone with 14-month-old security holes would get company data. Security says no." }, { t: "Send the planning by private mail", cost: 1, r: "Company data in a private mailbox. That's a data leak with good intentions." } ] },
+  { title: "Mac won't join the office Wi-Fi", who: "Lena, Marketing", report: "My MacBook says it can't connect to Contoso-Office. At home it works fine.", par: 13,
+    checks: [ { t: "Test another laptop at the same desk", cost: 2, r: "Connects at once. The Wi-Fi is fine." }, { t: "Look at the certificate in Keychain Access", cost: 3, r: "The device certificate for the office network expired two days ago." }, { t: "Check when the Mac last talked to the management server", cost: 2, r: "Seven weeks ago. Lena was on leave." } ],
+    fixes: [ { t: "Connect through guest Wi-Fi, sync with Company Portal, join again", cost: 7, ok: true, r: "A new certificate arrives and the Mac joins the office network." }, { t: "Give her the guest password and leave it", cost: 1, r: "She's online, but can't print or reach the shares. The certificate is still expired." }, { t: "Replace the Wi-Fi card", cost: 40, r: "It works at home, so the card was never the problem." } ] }
+];
+
+/* ---------- powershell at work (stage 4). check() returns [solved, message] ---------- */
+const psUsers = [["Maria Jansen", "mjansen", "Finance"], ["Pieter de Wit", "pdewit", "Sales"], ["Aisha Khan", "akhan", "HR"], ["Tom Meijer", "tmeijer", "IT"], ["Lotte Visser", "lvisser", "Sales"], ["Sven Bakker", "sbakker", "Finance"], ["Daan Smit", "dsmit", "Sales"], ["Noor Peters", "npeters", "HR"], ["Emre Yilmaz", "eyilmaz", "IT"], ["Julia Mulder", "jmulder", "Finance"], ["Backup service", "svc-backup", "Service"], ["Scanner service", "svc-scan", "Service"]];
+const psDir = (over = {}) => psUsers.map(([Name, SamAccountName, Department]) => ({ _t: "user", Name, SamAccountName, Department, Enabled: true, LockedOut: false, days: 1 + Name.length % 6, ...(over[SamAccountName] || {}) }));
+const psOut = (c, f) => c.st.users.filter(f).map(u => u.Name).join(", ");
+const psLab = [
+  { title: "Monday morning lockouts", brief: "08:55, after a company-wide password change. A line of people at the desk is locked out, and all of them showed their badge. Find every locked account and unlock them all, then type check.",
+    state: () => ({ users: psDir({ mjansen: { LockedOut: true }, lvisser: { LockedOut: true }, dsmit: { LockedOut: true }, npeters: { LockedOut: true } }) }),
+    hints: ["Search-ADAccount -LockedOut lists them.", "The pipe | hands the result to the next command.", "Search-ADAccount -LockedOut | Unlock-ADAccount"],
+    check: c => { const l = psOut(c, u => u.LockedOut); return l ? [false, "Still locked: " + l + "."] : [true, "Nobody is locked any more. Four people unlocked with one line."]; } },
+  { title: "Accounts nobody uses", brief: "The auditor wants every account of a person who hasn't signed in for 90 days disabled. Service accounts (svc-...) must stay on: the backup runs on one. Look before you act, then type check.",
+    state: () => ({ users: psDir({ sbakker: { days: 140 }, akhan: { days: 203 }, jmulder: { days: 97 }, "svc-backup": { days: 400 } }) }),
+    hints: ["Search-ADAccount -AccountInactive -TimeSpan 90 -UsersOnly shows who it is about. Read the list.", "Add -WhatIf to Disable-ADAccount to see what would happen without doing it.", "Search-ADAccount -AccountInactive -TimeSpan 90 -UsersOnly | Where-Object SamAccountName -notlike \"svc-*\" | Disable-ADAccount"],
+    check: c => { const svc = c.st.users.find(u => u.SamAccountName === "svc-backup"), on = psOut(c, u => u.days > 90 && u.Enabled && u !== svc), wrong = psOut(c, u => u.days <= 90 && !u.Enabled);
+      if (!svc.Enabled) return [false, "The backup service account is disabled: tonight's backup would fail. Enable it again."];
+      return on ? [false, "Still enabled: " + on + "."] : wrong ? [false, "Disabled, but in use: " + wrong + "."] : [true, "Three unused accounts disabled, and the backup account still runs. That's the check many scripts forget."]; } },
+  { title: "The queue that won't empty", brief: "On PRINT01 a broken job blocks all printing. The files are in C:\\Windows\\System32\\spool\\PRINTERS. Clear them and get the Spooler service running again, then type check.",
+    state: () => ({ services: [["Spooler", "Print Spooler", "Running"], ["W32Time", "Windows Time", "Running"], ["BITS", "Background Intelligent Transfer Service", "Stopped"]].map(([Name, DisplayName, Status]) => ({ _t: "service", Status, Name, DisplayName })),
+      files: [["00042.SPL", 8812544], ["00042.SHD", 2048], ["00043.SPL", 151552]].map(([n, Length]) => ({ _t: "file", Length, Name: n, FullName: "C:\\Windows\\System32\\spool\\PRINTERS\\" + n })) }),
+    hints: ["The service keeps the files open. Stop-Service -Name Spooler first.", "Remove-Item C:\\Windows\\System32\\spool\\PRINTERS\\*", "Then Start-Service -Name Spooler"],
+    locked: c => c.st.services[0].Status === "Running",
+    check: c => c.st.files.length ? [false, `${c.st.files.length} file(s) still in the queue.`] : c.st.services[0].Status !== "Running" ? [false, "The queue is empty, but the Spooler isn't running, so nothing prints."] : [true, "The queue is empty and the Spooler runs. Everyone can print."] },
+  { title: "Six new colleagues", brief: "Six people start in Sales. Their accounts exist and their logon names are in C:\\Temp\\newhires.csv. Add all six to the group Sales-Users in one go, then type check.",
+    state: () => { const n = [["Finn de Jong", "fdejong"], ["Mila Hendriks", "mhendriks"], ["Omar Aziz", "oaziz"], ["Sofie van Dam", "svandam"], ["Luca Rossi", "lrossi"], ["Zoe Willems", "zwillems"]];
+      return { users: [...psDir(), ...n.map(([f, s]) => ({ _t: "user", Name: f, SamAccountName: s, Department: "Sales", Enabled: true, LockedOut: false, days: 0 }))], groups: { "Sales-Users": ["pdewit", "lvisser", "dsmit"], "Finance-Users": ["mjansen"] },
+        csv: { "c:\\temp\\newhires.csv": n.map(([Name, SamAccountName]) => ({ _t: "row", Name, SamAccountName, Start: "Monday" })) } }; },
+    hints: ["Import-Csv C:\\Temp\\newhires.csv shows the columns.", "ForEach-Object { ... } runs a command for each row. $_.SamAccountName is the value in that row.", "Import-Csv C:\\Temp\\newhires.csv | ForEach-Object { Add-ADGroupMember -Identity Sales-Users -Members $_.SamAccountName }"],
+    check: c => { const g = c.st.groups["Sales-Users"], miss = c.st.csv["c:\\temp\\newhires.csv"].filter(r => !g.includes(r.SamAccountName)).length; return miss ? [false, `${miss} of the 6 are not in Sales-Users yet.`] : g.length > 9 ? [false, "There are people in Sales-Users who don't belong there."] : [true, "All six are in. The same line works for six hundred."]; } },
+  { title: "Who restarted the server?", brief: "FILE01 restarted at 14:02 today, in the middle of the working day. Find out in the System log which account did it, then type: answer <account name>",
+    state: () => ({ events: [["14:06", 6005, "EventLog", "The Event log service was started."], ["14:02", 1074, "User32", "The process shutdown.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user CONTOSO\\tmeijer for the following reason: Other (Unplanned)."], ["14:01", 7036, "Service Control Manager", "The Windows Update service entered the running state."], ["11:15", 7036, "Service Control Manager", "The Print Spooler service entered the running state."], ["03:11", 1074, "User32", "The process TrustedInstaller.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user NT AUTHORITY\\SYSTEM for the following reason: Operating System: Upgrade (Planned)."], ["03:09", 19, "WindowsUpdateClient", "Installation successful: security update."]].map(([Time, Id, ProviderName, Message]) => ({ _t: "event", Time, Id, ProviderName, Message, LogName: "System" })) }),
+    hints: ["Get-WinEvent -LogName System shows the log. Look for the event about a restart.", "Event 1074 tells who started a restart: Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074} | Format-List", "Two restarts. The one at 14:02 names CONTOSO\\tmeijer: answer tmeijer"],
+    answer: /^(contoso\\)?tmeijer$/i, right: "Right: tmeijer, at 14:02. The restart at 03:11 was a planned update. Ask Tom kindly: it may have been the wrong window.", wrong: "That isn't what the log says about 14:02." },
+  { title: "D: is full", brief: "The disk with the shares is full. Everything in D:\\Shares\\Temp may go. All other folders belong to someone. Find what is big, free at least 50 GB, then type check.",
+    state: () => ({ files: [["Temp\\old-vm.vhdx", 88e9], ["Finance\\year-2025.bak", 42e9], ["Design\\campaign.psd", 9e9], ["Temp\\win11.iso", 6e9], ["Temp\\notes.txt", 2048], ["Sales\\offers.xlsx", 4e6]].map(([p, Length]) => ({ _t: "file", Length, Name: p.split("\\")[1], FullName: "D:\\Shares\\" + p })) }),
+    hints: ["Get-ChildItem D:\\Shares -Recurse shows every file.", "Get-ChildItem D:\\Shares -Recurse | Sort-Object Length -Descending | Select-Object -First 3", "Remove-Item D:\\Shares\\Temp\\old-vm.vhdx"],
+    guard: f => !/\\temp\\/i.test(f.FullName),
+    check: c => c.st.files.some(f => f.Name === "old-vm.vhdx") ? [false, "Less than 50 GB free. Something big is still in Temp."] : [true, "Plenty of space again, and nobody lost a file. The big Finance backup was tempting, but not yours to delete."] }
+];
+
+/* ---------- change board (stage 5) ---------- */
+const changeFields = [{ key: "type", label: "Type of change", opts: ["Standard", "Normal", "Emergency"] }, { key: "v", label: "Your decision", opts: ["Approve", "Send back", "Reject"] }];
+const changes = [
+  { text: "Replace the toner and drum in the printer on floor 2. We do this every month, the steps are in the knowledge base.", type: "Standard", v: "Approve", why: "Low risk, known steps, done often: a standard change is approved in advance. Don't make the board discuss toner." },
+  { text: "Move the mail system to the new server on Saturday 06:00. Tested on a copy. Way back: switch to the old server within 20 minutes. Users are informed.", type: "Normal", v: "Approve", why: "Big, but planned, tested, announced and with a way back. That is what a good request looks like." },
+  { text: "Upgrade the firewall on Thursday at 10:00. It should be quick.", type: "Normal", v: "Send back", why: "In working hours, no test and no way back. The change may be fine, the plan isn't. Ask for a time, a test and a rollback." },
+  { text: "A flaw in our VPN gateway is being used by attackers right now. The vendor's patch is out. Install it tonight, a snapshot is made first.", type: "Emergency", v: "Approve", why: "Waiting for next week's meeting is the bigger risk. Approve it fast with the emergency group, and write the review afterwards." },
+  { text: "Turn off multi-factor sign-in for everyone during the busy month, because it slows people down.", type: "Normal", v: "Reject", why: "It removes the best protection you have for a bit of comfort. Look for less annoying sign-in methods instead." },
+  { text: "Install the monthly Windows updates on the test group of 20 laptops, as every month.", type: "Standard", v: "Approve", why: "The same routine every month, on a small group first. Approved in advance." },
+  { text: "Delete the old file server. Nobody uses it, I think.", type: "Normal", v: "Send back", why: "\"I think\" isn't a check. Look at who still connects, make a last backup, switch it off for two weeks, then delete." },
+  { text: "The web shop is down after last night's update. Go back to yesterday's version now, 5 minutes of work.", type: "Emergency", v: "Approve", why: "Restore service first. A tested way back that takes five minutes is the best emergency change there is." },
+  { text: "Give all developers administrator rights on the production database, so they don't have to ask each time.", type: "Normal", v: "Reject", why: "Against least privilege, and nobody can see any more who changed what. Give temporary rights per task." },
+  { text: "Create an account for a new colleague from the approved HR form.", type: "Standard", v: "Approve", why: "Happens every week with a fixed form and fixed steps." },
+  { text: "Change the network addresses of the whole warehouse next weekend. The plan has steps, a test and a way back. The warehouse hasn't been told: they work on Saturdays.", type: "Normal", v: "Send back", why: "The technical plan is fine, but the people who feel it don't know. Agree on the time with the warehouse first." },
+  { text: "Install a free tool from an unknown website on all servers, because a forum recommends it.", type: "Normal", v: "Reject", why: "Unknown software with full rights on every server. If the need is real, look for a supported tool and test it." }
+];
+
 const stages = [
   { name: "Foundations", role: "Bench tech", blurb: "Learn what's inside the box. Build a PC, know every part, fix dead machines on the bench.",
     cert: "Bench Cert", realCert: "CompTIA A+ (Core 1)",
@@ -675,23 +948,28 @@ const stages = [
     jobs: [
       { id: "build", kind: "build", title: "Build a workstation", intro: "A customer ordered a new office PC. Fit every part in a working order, then get it to boot." },
       { id: "parts", kind: "quiz", title: "Know your parts", intro: "Eight quick questions every bench tech should answer without thinking. A new set every time you play.", items: partsQuiz, ask: 8 },
-      { id: "bench", kind: "trouble", title: "Bench repairs", intro: "Three broken machines on your bench. Investigate before you replace anything. Every minute and every wrong part counts.", cases: benchCases, ask: 3 }
+      { id: "bench", kind: "trouble", title: "Bench repairs", intro: "Three broken machines on your bench. Investigate before you replace anything. Every minute and every wrong part counts.", cases: benchCases, ask: 3 },
+      { id: "interview", kind: "story", chat: "Interviewer", title: "The job interview", intro: "You want to move from the bench to the helpdesk. Seven questions that real interviewers ask. Pick what you would say.", items: interviewQs, ask: 7, end: "Think out loud, use real examples, and show how you treat people." }
     ], exam: exam0 },
   { name: "Helpdesk", role: "L1 analyst", blurb: "Tickets, priorities and people. Triage fast, fix what L1 can fix, escalate what it can't.",
     cert: "Service Desk Cert", realCert: "CompTIA A+ (Core 2)",
-    real: [{ t: "IT Specialist Simulator", d: "tickets, SLAs, career path", u: "https://store.steampowered.com/app/3266090/" }, { t: "Service Desk Sim", d: "ticket triage under pressure", u: "https://store.steampowered.com/app/4851960" }, { t: "HelpDesk Hero", d: "quick helpdesk rounds", u: "https://treedoggames.itch.io/helpdesk-hero" }],
+    real: [{ t: "IT Specialist Simulator", d: "tickets, SLAs, career path", u: "https://store.steampowered.com/app/3266090/" }, { t: "Service Desk Sim", d: "ticket triage under pressure", u: "https://store.steampowered.com/app/4851960" }],
     jobs: [
       { id: "triage", kind: "classify", title: "Triage drill", intro: "Eight tickets just came in. Give each a priority and send it to the right place.", items: triageItems, ask: 8, fields: triageFields, render: "ticket" },
+      { id: "phone", kind: "story", chat: "Caller", title: "On the phone", intro: "One caller, five moments. Choose what you say, and see where the conversation goes. A new caller every time you play.", stories: calls, end: "Own it, ask one good question at a time, confirm, and say what happens next." },
       { id: "skills", kind: "quiz", title: "Customer skills", intro: "Half of support is how you talk to people. Pick the best response.", items: skillsQuiz, ask: 6 },
+      { id: "write", kind: "write", title: "Write it down", intro: "Notes, mails and articles, in your own words. The check looks for the facts someone else needs.", items: writing, ask: 3 },
       { id: "shift", kind: "shift", title: "Live shift", intro: "Your first real shift. Tickets arrive while you work and each SLA clock is ticking. Set the priority, investigate, fix or escalate, then write the note." }
     ], exam: exam1 },
   { name: "Desktop support", role: "L2 technician", blurb: "The command line, networks and the directory. The work L1 can't finish lands with you.",
     cert: "Network Cert", realCert: "CompTIA Network+",
-    real: [{ t: "OverTheWire Bandit", d: "free Linux command-line wargame", u: "https://overthewire.org/wargames/bandit/" }, { t: "Cisco Packet Tracer", d: "network simulator", u: "https://www.netacad.com/cisco-packet-tracer" }, { t: "Hyper-V home lab", d: "Windows Server trial with Active Directory, on your own PC" }],
+    real: [{ t: "OverTheWire Bandit", d: "free Linux command-line wargame", u: "https://overthewire.org/wargames/bandit/" }, { t: "Cisco Packet Tracer", d: "network simulator", u: "https://www.netacad.com/cisco-packet-tracer" }, { t: "Windows Server evaluation", d: "free for 180 days: build your own Active Directory", u: "https://www.microsoft.com/evalcenter/evaluate-windows-server-2025" }, { t: "Microsoft Learn", d: "free courses on Microsoft 365, Entra ID and Intune", u: "https://learn.microsoft.com/training/" }],
     jobs: [
       { id: "wargame", kind: "shell", mode: "linux", title: "Terminal wargame", intro: "Five levels. Each hides a password somewhere in a Linux home folder. Find it and submit it. Levels and passwords change every run.", scen: wargame },
       { id: "netlab", kind: "shell", mode: "win", title: "Network lab", intro: "Three users, three network faults, picked from six. Diagnose them from the Windows command prompt.", scen: netLab, ask: 3 },
-      { id: "ad", kind: "ad", title: "Directory admin", intro: "Six requests in the queue for the user directory. Do each one properly. Not every request should be granted." }
+      { id: "ad", kind: "ad", title: "Directory admin", intro: "Six requests in the queue for the user directory. Do each one properly. Not every request should be granted." },
+      { id: "m365", kind: "m365", title: "Cloud admin", intro: "Microsoft 365, Entra ID and Intune in one screen. Six tickets about licences, lost phones, hacked accounts and devices. One of them you should decline." },
+      { id: "devices", kind: "trouble", title: "Windows and phone repairs", intro: "Three devices that start but don't do what they should: Windows, Mac, iPhone or Android. Look before you change anything.", cases: deviceCases, ask: 3 }
     ], exam: exam2 },
   { name: "Systems admin", role: "L3 engineer", blurb: "Broken servers, no playbook. Read the logs, find the cause, fix it under time pressure.",
     cert: "Systems Cert", realCert: "CCNA or Microsoft Azure Administrator",
@@ -699,7 +977,8 @@ const stages = [
     jobs: [
       { id: "srv-disk", kind: "shell", mode: "srv", pool: ["disk", "oom"], title: "Out of resources", intro: "A server ran out of something and a service died with it. Bring it back and remove the cause. Par time 5 to 6 minutes." },
       { id: "srv-port", kind: "shell", mode: "srv", pool: ["port", "cert"], title: "Site unreachable", intro: "A website is down or scares visitors away with a warning. Find out why and fix it properly. Par time 5 minutes." },
-      { id: "srv-perm", kind: "shell", mode: "srv", pool: ["perm", "conf"], title: "Service won't start", intro: "A service fails right after it starts. Read the logs, fix the cause safely. Par time 5 to 6 minutes." }
+      { id: "srv-perm", kind: "shell", mode: "srv", pool: ["perm", "conf"], title: "Service won't start", intro: "A service fails right after it starts. Read the logs, fix the cause safely. Par time 5 to 6 minutes." },
+      { id: "powershell", kind: "shell", mode: "ps", title: "PowerShell at work", intro: "Four jobs, picked from six, that take all morning by hand and one line in PowerShell. Look first, then change.", scen: psLab, ask: 4 }
     ], exam: exam3 },
   { name: "Support lead", role: "Team lead", blurb: "Now you run the desk: who works on what, what happens when everything breaks, and keeping the company safe.",
     cert: "Service Management Cert", realCert: "ITIL 4 Foundation",
@@ -707,6 +986,7 @@ const stages = [
     jobs: [
       { id: "dispatch", kind: "dispatch", title: "Dispatch board", intro: "Eight tickets, four technicians. Match skills to priorities, spread the load and give juniors room to grow.", ask: 8 },
       { id: "incident", kind: "story", title: "Major incident", intro: "Something big just broke and you are in charge. Five decisions, from the first alarm to the review.", stories: [incident, incidentRansom, incidentMail] },
+      { id: "change", kind: "classify", title: "Change board", intro: "Six change requests. Decide what kind of change it is, and whether it may go ahead.", items: changes, ask: 6, fields: changeFields, noun: "Change request" },
       { id: "phish", kind: "classify", title: "Phishing triage", intro: "Users reported six emails. Decide which are real and which are attacks.", items: phishing, ask: 6, fields: [{ key: "v", label: "Verdict", opts: ["Legit", "Phishing"] }], render: "mail" }
     ], exam: exam4 }
 ];

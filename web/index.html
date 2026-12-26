@@ -157,6 +157,7 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 .term .out{height:clamp(150px,40dvh,340px);overflow:auto;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .term .out .cmd{color:#fff}
 .term .out .sys{color:var(--note)}
+.term .out .tbl{white-space:pre;overflow-x:auto}
 .term .out .okl{color:#5fe0c1}
 .term .inrow{display:flex;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid #232a38}
 .term .pr{color:var(--note);white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
@@ -250,6 +251,36 @@ dialog.sheet::backdrop{background:rgba(10,14,25,.55)}
   .route text{font-size:12px}
   main{padding-top:18px}
 }
+/* lessons, cloud admin, writing, conversations and the real-world checklist */
+.lesson{margin-bottom:16px;max-width:76ch}
+.lesson h4{margin:16px 0 6px;font-size:16px}
+.lesson dl{margin:0;display:grid;gap:8px}
+.lesson dt{font-weight:700;display:inline}
+.lesson dt::after{content:": "}
+.lesson dd{margin:0;display:inline;color:var(--mut)}
+.lesson ol{margin:0 0 16px;padding-left:1.4em;display:grid;gap:4px}
+details.lesson{border:1px solid var(--line);border-radius:10px;padding:0 14px}
+details.lesson summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+summary:focus-visible,textarea:focus-visible{outline:3px solid var(--note);outline-offset:2px}
+.todo{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.ulist{display:flex;flex-wrap:wrap;gap:8px}
+.addet h4{margin:16px 0 4px;font-size:15px}
+.addet p{margin:0}
+.dev{border-top:1px solid var(--line);padding:10px 0}
+.slog{font:13px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;resize:vertical}
+.note ul{margin:8px 0 0;padding-left:1.2em}
+.chk{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}
+.chk .y{color:var(--ok);font-weight:600}
+.chk .n{color:var(--red);font-weight:600}
+.talk{display:grid;gap:8px;margin-bottom:14px}
+.talk p{margin:0;padding:10px 14px;border-radius:14px 14px 14px 4px;background:var(--panel);max-width:85%;justify-self:start;font-size:15px}
+.talk .me2{border-radius:14px 14px 4px 14px;background:var(--blue);color:#fff;justify-self:end}
+.labs{margin-bottom:22px}
+.lab{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.lab input{width:24px;height:24px;margin:2px 0;accent-color:var(--blue)}
+.lab label{font-weight:700;display:block;padding:1px 0}
+.lab p{margin:2px 0 4px}
 @media(prefers-reduced-motion:reduce){.pt,.xp i{transition:none}dialog.sheet[open]{animation:none}}
 </style>
 </head>
@@ -276,6 +307,7 @@ dialog.sheet::backdrop{background:rgba(10,14,25,.55)}
 <nav class="jobbar" id="jobbar" aria-label="Current job"><div><small id="jbStage"></small><b id="jbJob"></b></div><button class="btn" id="jbOpen" aria-haspopup="dialog">Jobs</button></nav>
 <dialog class="sheet" id="sheet" aria-labelledby="shTitle"></dialog>
 <script src="data.js"></script>
+<script src="lessons.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

@@ -29,6 +29,14 @@ addEventListener("load", async () => {
     app01: ["chown root:billing /etc/billing/config.yml", "chmod 640 /etc/billing/config.yml", "systemctl restart billing"], app02: ["systemctl restart worker", "systemctl start reports"],
     web03: ["certbot renew", "systemctl reload nginx", "systemctl enable --now certbot.timer"], web04: ["sed -i 's/sever_name/server_name/' /etc/nginx/sites-enabled/intranet", "nginx -t", "systemctl restart nginx"]
   };
+  const PSL = {
+    "Monday morning lockouts": ["Search-ADAccount -LockedOut | Unlock-ADAccount"],
+    "Accounts nobody uses": ['Search-ADAccount -AccountInactive -TimeSpan 90 -UsersOnly | Where-Object SamAccountName -notlike "svc-*" | Disable-ADAccount'],
+    "The queue that won't empty": ["Stop-Service -Name Spooler", "Remove-Item C:\\Windows\\System32\\spool\\PRINTERS\\*", "Start-Service -Name Spooler"],
+    "Six new colleagues": ["Import-Csv C:\\Temp\\newhires.csv | ForEach-Object { Add-ADGroupMember -Identity Sales-Users -Members $_.SamAccountName }"],
+    "Who restarted the server?": ["answer tmeijer"],
+    "D: is full": ["Get-ChildItem D:\\Shares -Recurse | Sort-Object Length -Descending | Select-Object -First 1 | Remove-Item"]
+  };
   const LOOK = ["cat readme", "cat docs/welcome.txt", "cat .hidden_pass", "cat ./-", 'cat "spaces in this filename"', "grep -r password inhere", "tail -n 1 server.log", "grep millionth data.txt", "grep -r PASSWORD vault"];
   const DG = G.adSetup.deptGroup, sel = n => btn(".ubtn", n).click(), ck = id => must(q("#" + id), "#" + id).click();
   const addG = g => { q("#aGrp").value = g; ck("aAdd"); }, move = o => { q("#aOu").value = o; ck("aMove"); };
@@ -64,6 +72,8 @@ addEventListener("load", async () => {
           let m = null; for (const c of LOOK) if ((m = send(c).match(words))) break;
           if (!m) m = send("cat " + send('find projects -name "*.key"').trim()).match(words);
           send("submit " + must(m, "password in " + q(".qhead").textContent)[0]);
+        } else if (j.mode === "ps") {
+          PSL[j.scen.find(s => s.brief === q(".brief").textContent).title].forEach(send); if (!q("#tNext")) send("check");
         } else {
           if (j.mode === "win") send(NET[j.scen.find(s => s.brief === q(".brief").textContent).id]);
           else must(SRV[q(".tb span").textContent.split("@")[1]], "server solution").forEach(send);
@@ -94,30 +104,54 @@ addEventListener("load", async () => {
         qa(".tech").sort((a, b) => v(b) - v(a))[0].click(); await w(5);
       }
     },
-    story: async j => { while (!over()) { const n = must(j.stories.flat().find(x => x.s === q(".note p").textContent), "story step"); btn(".opt", n.c.reduce((a, b) => b.p > a.p ? b : a).t).click(); q("#stN").click(); await w(5); } }
+    story: async j => { while (!over()) { const n = must((j.stories || [j.items]).flat().find(x => x.s === q(".note p").textContent), "story step"); btn(".opt", n.c.reduce((a, b) => b.p > a.p ? b : a).t).click(); q("#stN").click(); await w(5); } },
+    write: async j => { while (!over()) { q("#wrT").value = must(j.items.find(x => x.title === q(".note b").textContent), "writing task").model; q("#wrGo").click(); q("#wrN").click(); await w(5); } },
+    m365: async () => {
+      const act = (a, x = "") => must(q(`[data-a="${a}"][data-x="${x}"]`), a + " " + x).click();
+      qa(".adtasks li span").map(x => x.textContent).forEach((t, i) => {
+        const user = must(qa("[data-u]").find(b => t.includes(b.textContent)), "user in: " + t).textContent, open = () => btn("[data-u]", user).click(); open();
+        if (/started today/.test(t)) { act("loc"); act("lic"); }
+        else if (/traded in/.test(t)) { act("mfa", "Authenticator on old phone"); act("tap"); }
+        else if (/14 sign-in prompts/.test(t)) { act("pw"); act("revoke"); act("fwd"); act("mfa", "Text message to +1 202 555 0142"); }
+        else if (/on the train/.test(t)) { act("wipe", "0"); act("wipe", "0"); }
+        else if (/left the company/.test(t)) { act("block"); act("shared"); act("retire", "1"); act("retire", "1"); }
+        else if (/organisation's requirements/.test(t)) { if (q('[data-a="enc"]')) act("enc", "0"); act("sync", "0"); }
+        else if (/recovery screen/.test(t)) { const k = t.match(/starts with (\w{8})/)[1]; act("key", String(qa(".dev").findIndex(d => d.textContent.includes(k)))); }
+        else if (/joins the team/.test(t)) act("access", t.match(/answers (\w+@)/)[1]);
+        else if (/annoying|write about me|takes too long/.test(t)) q(`[data-dec="${i}"]`).click();
+        else throw new Error("unknown ticket: " + t);
+      });
+      ck("cdSub");
+    }
   };
+  const begin = () => { const b = q("#brGo"); if (b) { if (qa(".lesson dt").length < 3) throw new Error("thin lesson"); b.click(); } };
   const expect = (what, min) => { const s = +q(".res .big").textContent; if (s < min) throw new Error(`${what}: scored ${s}, expected ${min} or more with the right answers`); return s; };
 
   const MODES = {
     career: async () => { // a new player, start to finish, then every job again for the other random sets
-      for (let n = 0; q(".wsh h2") && n < 60; n++) {
+      for (let n = 0; q(".wsh h2") && n < 80; n++) {
         const t = q(".wsh h2").textContent, j = byTitle[t];
+        if (j) must(q("#brGo"), "lesson before " + t); begin();
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
         must(q("#rsNext"), "next button after " + t).click(); await w(5);
       }
       if (!save().finished) throw new Error("the career did not finish");
-      for (const j of jobs) for (let n = 0; n < 8; n++) {
+      for (const j of jobs) for (let n = 0; n < 12; n++) {
         q(`.st[data-st="${G.stages.findIndex(s => s.jobs.includes(j))}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
         q(`.jb[data-job="${j.id}"]`).click(); await PLAY[j.kind](j); expect(j.title + " again", 95);
       }
       q("#dailyGo").click(); await PLAY.shift(); log.push("Daily shift: " + expect("Daily shift", 95));
       q(".jb[data-job]").click(); await w(3000); // leaving right after a shift must not bring its result back
       if (over()) throw new Error("the shift result came back over another job");
+      q("#readyGo").click(); qa("[data-lab]").forEach((x, k, all) => q(`#${all[k].id}`).click());
+      if (qa("#cvL li").length < 15 || !/good base/.test(q("#ws").textContent) || Object.values(save().labs).some(v => v <= 0)) throw new Error("the checklist does not add up");
+      q("[data-lab]").click(); if (save().labs.build >= 0) throw new Error("unticking was not saved");
+      log.push("Real-world checklist: ok");
     },
     monkey: async () => { // random clicks and typing everywhere: wrong answers must not break anything either
       localStorage.setItem(KEY, JSON.stringify({ ...save(), v: 1, stage: 4, finished: true }));
       if (!sessionStorage.again) { sessionStorage.again = 1; location.reload(); return "reload"; }
-      const cmds = ["ls", "cat", "cat nope", "cd ..", "grep x", "find", "head", "wc", "check", "ping", "nslookup", "tracert", "netsh", "arp -a", "route", "curl", "systemctl", "systemctl restart x", "kill 1", "journalctl", "sed -i s/a/b/ x", "openssl", "certbot", "hint", "help", "submit x"];
+      const cmds = ["ls", "cat", "cat nope", "cd ..", "grep x", "find", "head", "wc", "check", "ping", "nslookup", "tracert", "netsh", "arp -a", "route", "curl", "systemctl", "systemctl restart x", "kill 1", "journalctl", "sed -i s/a/b/ x", "openssl", "certbot", "hint", "help", "submit x", "Get-Service", "Get-ADUser -Filter *", "Get-ADUser x", "Get-Service | Stop-Service", "Search-ADAccount -LockedOut -WhatIf | Unlock-ADAccount", "x | y", "Where-Object {", "Get-ChildItem D:\\\\Shares -Recurse | Remove-Item", "Import-Csv x", "ForEach-Object", "answer x", "Get-WinEvent"];
       for (const s of G.stages.keys()) for (const what of [...G.stages[s].jobs.map(j => `[data-job="${j.id}"]`), "#dailyGo"]) {
         q(`.st[data-st="${s}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })); q((what[0] === "#" ? "" : ".jb") + what).click();
         for (let n = 0; n < 250; n++) {
