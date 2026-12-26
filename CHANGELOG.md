@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- **One name for the highest rank.** It's now "Full administrator" everywhere.
+- **Very large text on a phone** no longer makes pages scroll sideways. Long links break, and buttons, scores and the header move to an extra line when they don't fit.
+
 ## 0.8.0
 
 - **A main screen.** The game now opens on your own overview: what's next, your goal and how far you are, today's shift, what you've achieved, your certificates, your real tasks, and the jobs worth another try. It also points out jobs that were added to stages you already finished. One tap brings you to your next job.

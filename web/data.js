@@ -2,7 +2,7 @@
 // (Contoso is Microsoft's own sample company name).
 window.GAME = (() => {
 
-const ranks = ["Trainee bench tech", "Helpdesk analyst (L1)", "Desktop support (L2)", "Junior systems admin (L3)", "Support lead", "Infrastructure admin", "Senior administrator"];
+const ranks = ["Trainee bench tech", "Helpdesk analyst (L1)", "Desktop support (L2)", "Junior systems admin (L3)", "Support lead", "Infrastructure admin", "Full administrator"];
 
 /* ---------- Stage 0: Foundations ---------- */
 const buildParts = [

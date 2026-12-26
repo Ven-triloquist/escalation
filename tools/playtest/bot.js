@@ -190,7 +190,7 @@ addEventListener("load", async () => {
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
         must(q("#rsNext"), "next button after " + t).click(); await w(5);
       }
-      if (!save().finished || !(save().exams[G.stages.length - 1] >= 70) || !/Senior administrator/.test(q("#rank").textContent)) throw new Error("the career did not finish");
+      if (!save().finished || !(save().exams[G.stages.length - 1] >= 70) || !/Full administrator/.test(q("#rank").textContent)) throw new Error("the career did not finish");
       for (const j of jobs) for (let n = 0; n < 12; n++) {
         q(`.st[data-st="${G.stages.findIndex(s => s.jobs.includes(j))}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
         q(`.jb[data-job="${j.id}"]`).click(); await PLAY[j.kind](j); expect(j.title + " again", 95);

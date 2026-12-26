@@ -8,7 +8,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.8.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.8.1"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -99,7 +99,7 @@ function syncLabel() {
   if (!IN_APP) return;
   if (!sync.code) return setSave("Saved on " + DEVICE);
   if (sync.status === "ok") return setSave("Synced " + sync.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-  if (sync.status === "err") return setSave("Saved on " + DEVICE + ", not synced");
+  if (sync.status === "err") return setSave("Saved, not synced");
   setSave("Syncing…");
 }
 async function syncNow() {
@@ -218,9 +218,13 @@ function drawRoute() {
     </g>`;
   }
   routeSvg.innerHTML = h;
+  // large text or a narrow screen: when names run into each other, only the selected stage keeps its name
+  const names = [...routeSvg.querySelectorAll(".st")].map(s => [...s.querySelectorAll("text")]), wide = t => t.getComputedTextLength() / 2;
+  if (names.some((t, i) => i && t.some((e, k) => wide(e) + wide(names[i - 1][k]) > x(1) - x(0)))) names.forEach((t, i) => i !== view && t.forEach(e => e.remove()));
 }
 const routeRO = new ResizeObserver(drawRoute);
 routeRO.observe(routeSvg);
+document.fonts.ready.then(drawRoute); // the real font is wider
 routeSvg.addEventListener("click", e => { const g = e.target.closest(".st"); if (g) pickStage(+g.dataset.st); });
 routeSvg.addEventListener("keydown", e => { const g = e.target.closest(".st"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickStage(+g.dataset.st); } });
 function pickStage(i) {
@@ -296,7 +300,7 @@ function renderHome() {
   homeEl.className = "home";
   homeEl.innerHTML = `<h2 tabindex="-1">${isNew ? "Your career starts here" : "Your career so far"}</h2>
     <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Go back to it" : c.t === "end" ? "See your career" : best != null ? "Try again" : "Start"}</button></section>
-    <section class="card wide">${allDone() ? `<h3>Your goal: do it for real</h3><p>You're a ${esc(G.ranks[N])} in the game. What counts now is what you can show outside it.</p><p class="muted">${labCount()} of ${allJobs.length * 3} real tasks done.</p>`
+    <section class="card wide">${allDone() ? `<h3>Your goal: do it for real</h3><p>You're a full administrator in the game. What counts now is what you can show outside it.</p><p class="muted">${labCount()} of ${allJobs.length * 3} real tasks done.</p>`
       : `<h3>Your goal: ${esc(G.ranks[st + 1])}</h3><div class="meter" role="progressbar" aria-label="Progress to your next promotion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(inStage / (s.jobs.length + 1) * 100)}"><i style="width:${inStage / (s.jobs.length + 1) * 100}%"></i></div><p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"} in ${esc(s.name)}, then the ${esc(s.cert)} exam.` : `All jobs in ${esc(s.name)} passed. Only the ${esc(s.cert)} exam is left.`}</p><p class="muted">The whole way to full administrator: ${nJobs + nEx} of ${allJobs.length + N} steps done (${allJobs.length} jobs and ${N} exams).</p>`}</section>
     ${missed.length ? `<section class="card wide"><h3>New in earlier stages</h3><p class="muted">These jobs were added after you passed the exam. They count for the whole way.</p><ol class="jobs">${missed.map(jobRow).join("")}</ol></section>` : ""}
     <section class="card wide"><h3>What you've achieved</h3>

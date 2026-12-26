@@ -18,8 +18,11 @@ const play = async mode => {
   cpSync(join(here, "bot.js"), join(dir, "bot.js"));
   writeFileSync(join(dir, "index.html"), html
     .replace('<script src="data.js">', `<script>window.MODE="${mode}"</script><script src="bot.js"></script><script src="data.js">`));
-  const { stdout: out } = await promisify(execFile)(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", "--window-size=1280,900", `--user-data-dir=${join(dir, "profile")}`,
-    "--virtual-time-budget=3000000", "--dump-dom", pathToFileURL(join(dir, "index.html")).href], { encoding: "utf8", maxBuffer: 64e6, timeout: 300000 });
+  const run = promisify(execFile)(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", "--window-size=1280,900", `--user-data-dir=${join(dir, "profile")}`,
+    "--virtual-time-budget=3000000", "--dump-dom", pathToFileURL(join(dir, "index.html")).href], { encoding: "utf8", maxBuffer: 64e6 });
+  // Windows only stops the main process: a page stuck in a loop would keep running for hours
+  const stop = setTimeout(() => process.platform === "win32" ? execFile("taskkill", ["/pid", String(run.child.pid), "/T", "/F"]) : run.child.kill(), +process.env.LIMIT || 300000);
+  const { stdout: out } = await run.finally(() => clearTimeout(stop));
   const m = out.match(/<pre id="bot">([\s\S]*?)<\/pre>/);
   const text = m ? m[1].replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&") : "The bot never finished.";
   console.log(`== ${mode}\n${text}\n`);
