@@ -1,5 +1,5 @@
 // Plays the whole game in headless Chrome and fails if any job can't be finished or throws.
-//   node tools/playtest/run.mjs        (CHROME=<path> to pick a browser)
+//   node tools/playtest/run.mjs [modes, such as monkey,monkey]        (CHROME=<path> to pick a browser)
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,12 +18,12 @@ const play = async mode => {
   cpSync(join(here, "bot.js"), join(dir, "bot.js"));
   writeFileSync(join(dir, "index.html"), html
     .replace('<script src="data.js">', `<script>window.MODE="${mode}"</script><script src="bot.js"></script><script src="data.js">`));
-  const { stdout: out } = await promisify(execFile)(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--window-size=1280,900", `--user-data-dir=${join(dir, "profile")}`,
+  const { stdout: out } = await promisify(execFile)(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", "--window-size=1280,900", `--user-data-dir=${join(dir, "profile")}`,
     "--virtual-time-budget=3000000", "--dump-dom", pathToFileURL(join(dir, "index.html")).href], { encoding: "utf8", maxBuffer: 64e6, timeout: 300000 });
   const m = out.match(/<pre id="bot">([\s\S]*?)<\/pre>/);
   const text = m ? m[1].replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&") : "The bot never finished.";
   console.log(`== ${mode}\n${text}\n`);
   return /^PASS/.test(text);
 };
-const ok = await Promise.all(["career", "monkey", "account"].map(play));
+const ok = await Promise.all((process.argv[2] ? process.argv[2].split(",") : ["career", "monkey", "account"]).map(play));
 process.exit(ok.every(Boolean) ? 0 : 1);

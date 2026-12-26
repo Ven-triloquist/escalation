@@ -1,0 +1,30 @@
+// Checks the content without a browser: every scripting task must fail as given and pass with its own good answer.
+globalThis.window = globalThis;
+for (const f of ["data", "ps", "scripts", "admin", "lessons"]) await import(new URL(`../web/${f}.js`, import.meta.url));
+let bad = 0; const no = m => { bad++; console.log("WRONG " + m); };
+for (const [job, list] of Object.entries(GAME.scripts)) for (const t of list) {
+  const g = GAME.tryScript(t, t.good), s = GAME.tryScript(t, t.start);
+  if (g) no(`${job} / ${t.title}: the good answer fails: ${g}`);
+  if (!s) no(`${job} / ${t.title}: passes without doing anything`); else if (process.argv.includes("-v")) console.log(`${t.title}: ${s}`);
+}
+const task = k => Object.values(GAME.scripts).flat().find(t => t.title.startsWith(k));
+(await import(new URL("./script-answers.mjs", import.meta.url))).default(task, (k, c) => { const m = GAME.tryScript(task(k), c); if (m) no(`${k}: a right answer is refused: ${m}\n${c}`); }, (k, c) => { if (!GAME.tryScript(task(k), c)) no(`${k}: a wrong answer passes:\n${c}`); });
+// The admin portal: unchanged settings fail, the fix passes, and no part of the fix can be left out.
+for (const j of GAME.stages.flatMap(s => s.jobs).filter(j => j.kind === "portal")) for (const t of j.items) {
+  const name = `${j.id} / ${t.title}`, F = Object.assign({}, ...t.panes.map(p => p[2])), ok = s => !(t.bad && t.bad(s)) && !t.check(s), good = { ...t.s, ...t.fix };
+  for (const k of new Set([...Object.keys(F), ...Object.keys(t.s), ...Object.keys(t.fix)])) if (!F[k] || !F[k][1].includes(t.s[k]) || !F[k][1].includes(good[k])) no(`${name}: setting ${k} doesn't match its options`);
+  if (ok(t.s)) no(`${name}: solved without doing anything`);
+  if (!ok(good)) no(`${name}: the fix fails: ${(t.bad && t.bad(good)) || t.check(good)}`);
+  if (!t.loose) for (const k in t.fix) if (ok({ ...good, [k]: t.s[k] })) no(`${name}: also passes without changing ${k}`);
+  let all = [{}]; for (const k in F) all = all.flatMap(s => F[k][1].map(v => ({ ...s, [k]: v })));
+  for (const s of all) for (const [l, run] of t.tests) if (typeof run(s) !== "string" || /undefined|NaN|\[object/.test(run(s))) { no(`${name}: test "${l}" gives ${run(s)}`); break; }
+  const w = all.filter(ok); if (process.argv.includes("-v")) console.log(`${name}: ${w.length} of ${all.length} accepted${w.slice(0, 8).map(s => "\n    " + Object.keys(F).filter(k => s[k] !== good[k]).map(k => k + "=" + s[k]).join(", ")).join("")}`);
+}
+for (const s of GAME.stages) { for (const q of s.exam) if (q.a.length !== 4 || new Set(q.a).size !== 4 || !q.why) no("exam question: " + q.q); if (new Set(s.exam.map(q => q.q)).size !== s.exam.length) no("double question in " + s.name); }
+for (const j of GAME.stages.flatMap(s => s.jobs)) {
+  const L = GAME.lessons[j.id]; if (!L) { no("no lesson for " + j.id); continue; }
+  if (L.know.length < 3 || !L.steps.length || !L.lab || !L.more || L.more.length !== 2 || L.more.some(m => !m)) no("incomplete lesson " + j.id);
+  if (j.kind === "trouble") for (const c of j.cases) if (c.fixes.filter(f => f.ok).length !== 1) no("case needs one right fix: " + c.title);
+  if (j.stories) for (const n of j.stories.flat()) if (n.c.filter(c => c.p === Math.max(...n.c.map(x => x.p))).length !== 1) no("story step needs one best answer: " + n.s);
+}
+console.log(bad ? `${bad} problems` : "All content checks passed"); process.exitCode = bad ? 1 : 0;

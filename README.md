@@ -1,10 +1,11 @@
 # Escalation
 
-An IT support career game: start as a trainee bench tech and work your way up to head of support.
-Five stages with 22 hands-on jobs and a certification exam each: PC building, a job interview, support calls,
+An IT support career game: start as a trainee bench tech and work your way up to full administrator.
+Six stages with 37 hands-on jobs and a certification exam each: PC building, a job interview, support calls,
 writing tickets, a live helpdesk shift, Linux, networks, Active Directory, Microsoft 365 with Entra ID and Intune,
-Windows and phone repairs, broken servers, PowerShell, dispatching, incidents, changes and phishing.
-Every job starts with a short lesson. A checklist of real tasks outside the game turns practice into CV lines.
+Windows and phone repairs, broken servers, PowerShell scripts, dispatching, incidents, changes and phishing, and then
+Azure, hybrid identity, virtual machines, file servers, backup, security, monitoring, on-call work and projects.
+Every job starts with a short lesson. A checklist with three real tasks per skill turns practice into CV lines.
 Every run draws a new set of questions, tickets, faults and levels from bigger pools, and a daily shift
 changes every day.
 
@@ -26,6 +27,12 @@ To ship a change: bump `<Version>`, add a `## x.y.z` section to `CHANGELOG.md`, 
 
 `node tools/playtest/run.mjs` plays the whole game in headless Chrome (about 15 seconds). The build runs it too, and a job
 that can't be finished stops the release. A new job needs a lesson in `web/lessons.js` and a player in `tools/playtest/bot.js`.
+
+- `web/admin.js` holds the administrator jobs. A portal scenario is data: settings, tests that use them, and what counts as solved.
+- `web/ps.js` is the practice PowerShell, `web/scripts.js` the script tasks. `node tools/test-ps.mjs` compares it with stored answers of
+  the real Windows PowerShell 5.1 (`--record` asks the real one again, Windows only).
+- `node tools/test-content.mjs` checks every task: the good answer passes, doing nothing fails, no part of a fix can be left out.
+- The save's `finished` means "first five stages passed", so versions before 0.7.0 can share a save. Stage 6 is derived from it.
 
 Save games live in `%LOCALAPPDATA%\Escalation\WebView2` and survive updates and uninstall.
 

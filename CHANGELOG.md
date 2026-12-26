@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- **From junior to full administrator.** A sixth stage with twelve jobs and its own exam: Azure, the domain, office and cloud together, networks, virtual machines and storage, file servers, automation, backup and recovery, security, monitoring, on call at night, and leading a project.
+- **Real settings instead of questions.** In the new admin jobs you change settings and test them. The result is worked out from what you chose, so try things out. Settings that do damage cost the most points.
+- **Mail and sharing** (stage 3) and **devices and sign-in rules** (stage 4): cloud admin is now more than user accounts.
+- **Write PowerShell scripts.** Two new jobs where you write and repair whole scripts: loops, functions, error handling, other servers, Microsoft 365 and scheduled tasks. Yours is tried on two made-up companies.
+- **A much better practice PowerShell**, compared with the real Windows PowerShell on 257 small scripts. PowerShell at work uses it too.
+- **Three real tasks per skill** on your checklist: try it, build it, prove it. A CV line now appears when all three are done. What you ticked before still counts as the first one.
+- **Up to date certificates.** Microsoft stopped AZ-800, AZ-801 and MS-102 in 2026. The game now points to AZ-104, AZ-802 and MD-102.
+- **Your progress stays.** If you had finished the game, stage 6 is open for you.
+
 ## 0.6.0
 
 - **A lesson before every job.** What you need to know, how a professional does it, and then you try it yourself. You can open the lesson again while you play.

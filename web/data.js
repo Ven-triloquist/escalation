@@ -2,7 +2,7 @@
 // (Contoso is Microsoft's own sample company name).
 window.GAME = (() => {
 
-const ranks = ["Trainee bench tech", "Helpdesk analyst (L1)", "Desktop support (L2)", "Systems admin (L3)", "Support lead", "Head of support"];
+const ranks = ["Trainee bench tech", "Helpdesk analyst (L1)", "Desktop support (L2)", "Junior systems admin (L3)", "Support lead", "Infrastructure admin", "Senior administrator"];
 
 /* ---------- Stage 0: Foundations ---------- */
 const buildParts = [
@@ -910,9 +910,9 @@ const psLab = [
   { title: "Six new colleagues", brief: "Six people start in Sales. Their accounts exist and their logon names are in C:\\Temp\\newhires.csv. Add all six to the group Sales-Users in one go, then type check.",
     state: () => { const n = [["Finn de Jong", "fdejong"], ["Mila Hendriks", "mhendriks"], ["Omar Aziz", "oaziz"], ["Sofie van Dam", "svandam"], ["Luca Rossi", "lrossi"], ["Zoe Willems", "zwillems"]];
       return { users: [...psDir(), ...n.map(([f, s]) => ({ _t: "user", Name: f, SamAccountName: s, Department: "Sales", Enabled: true, LockedOut: false, days: 0 }))], groups: { "Sales-Users": ["pdewit", "lvisser", "dsmit"], "Finance-Users": ["mjansen"] },
-        csv: { "c:\\temp\\newhires.csv": n.map(([Name, SamAccountName]) => ({ _t: "row", Name, SamAccountName, Start: "Monday" })) } }; },
+        files: [{ FullName: "C:\\Temp\\newhires.csv", text: ["Name,SamAccountName,Start", ...n.map(x => x.join(",") + ",Monday")].join("\n") }] }; },
     hints: ["Import-Csv C:\\Temp\\newhires.csv shows the columns.", "ForEach-Object { ... } runs a command for each row. $_.SamAccountName is the value in that row.", "Import-Csv C:\\Temp\\newhires.csv | ForEach-Object { Add-ADGroupMember -Identity Sales-Users -Members $_.SamAccountName }"],
-    check: c => { const g = c.st.groups["Sales-Users"], miss = c.st.csv["c:\\temp\\newhires.csv"].filter(r => !g.includes(r.SamAccountName)).length; return miss ? [false, `${miss} of the 6 are not in Sales-Users yet.`] : g.length > 9 ? [false, "There are people in Sales-Users who don't belong there."] : [true, "All six are in. The same line works for six hundred."]; } },
+    check: c => { const g = c.st.groups["Sales-Users"], miss = ["fdejong", "mhendriks", "oaziz", "svandam", "lrossi", "zwillems"].filter(s => !g.includes(s)).length; return miss ? [false, `${miss} of the 6 are not in Sales-Users yet.`] : g.length > 9 ? [false, "There are people in Sales-Users who don't belong there."] : [true, "All six are in. The same line works for six hundred."]; } },
   { title: "Who restarted the server?", brief: "FILE01 restarted at 14:02 today, in the middle of the working day. Find out in the System log which account did it, then type: answer <account name>",
     state: () => ({ events: [["14:06", 6005, "EventLog", "The Event log service was started."], ["14:02", 1074, "User32", "The process shutdown.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user CONTOSO\\tmeijer for the following reason: Other (Unplanned)."], ["14:01", 7036, "Service Control Manager", "The Windows Update service entered the running state."], ["11:15", 7036, "Service Control Manager", "The Print Spooler service entered the running state."], ["03:11", 1074, "User32", "The process TrustedInstaller.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user NT AUTHORITY\\SYSTEM for the following reason: Operating System: Upgrade (Planned)."], ["03:09", 19, "WindowsUpdateClient", "Installation successful: security update."]].map(([Time, Id, ProviderName, Message]) => ({ _t: "event", Time, Id, ProviderName, Message, LogName: "System" })) }),
     hints: ["Get-WinEvent -LogName System shows the log. Look for the event about a restart.", "Event 1074 tells who started a restart: Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074} | Format-List", "Two restarts. The one at 14:02 names CONTOSO\\tmeijer: answer tmeijer"],

@@ -11,10 +11,10 @@
     <RootNamespace>Escalation</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\escalation.ico</ApplicationIcon>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <Product>Escalation</Product>
     <Company>Ven-triloquist</Company>
-    <Description>IT support career game: from bench tech to head of support</Description>
+    <Description>IT support career game: from bench tech to full administrator</Description>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>

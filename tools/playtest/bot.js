@@ -1,7 +1,7 @@
 // Runs inside a copy of the game (see run.mjs). It only clicks and types, like a player would.
 {
 const errs = [], log = [];
-addEventListener("error", e => errs.push(`${e.message} @${(e.filename || "").split("/").pop()}:${e.lineno}`));
+addEventListener("error", e => errs.push(`${e.message} @${(e.filename || "").split("/").pop()}:${e.lineno} ${(e.error && e.error.stack || "").split("\n").slice(1, 4).join(" <")}`));
 addEventListener("unhandledrejection", e => errs.push("promise: " + (e.reason && e.reason.message)));
 const KEY = "escalation-save-v1", save = () => JSON.parse(localStorage.getItem(KEY));
 const w = ms => new Promise(r => setTimeout(r, ms));
@@ -106,6 +106,21 @@ addEventListener("load", async () => {
     },
     story: async j => { while (!over()) { const n = must((j.stories || [j.items]).flat().find(x => x.s === q(".note p").textContent), "story step"); btn(".opt", n.c.reduce((a, b) => b.p > a.p ? b : a).t).click(); q("#stN").click(); await w(5); } },
     write: async j => { while (!over()) { q("#wrT").value = must(j.items.find(x => x.title === q(".note b").textContent), "writing task").model; q("#wrGo").click(); q("#wrN").click(); await w(5); } },
+    portal: async j => {
+      while (!over()) {
+        const t = must(j.items.find(x => x.title === q(".qhead span").textContent), "assignment");
+        for (const [k, v] of Object.entries(t.fix)) btn(`[data-k="${k}"]`, v).click();
+        qa("[data-t]").forEach(b => b.click()); if (qa(".polog div").length !== t.tests.length) throw new Error("tests did not run: " + t.title);
+        q("#poGo").click(); must(q("#poN"), "solved: " + t.title).click(); await w(5);
+      }
+    },
+    script: async j => {
+      while (!over()) {
+        const t = must(j.items.find(x => x.title === q(".qhead span").textContent), "script task");
+        q("#scT").value = t.good; q("#scRun").click(); if (q("#scOut .err") && !t.hasErr) log.push("red output in the good answer of " + t.title);
+        q("#scGo").click(); must(q("#scN"), "solved: " + t.title).click(); await w(5);
+      }
+    },
     m365: async () => {
       const act = (a, x = "") => must(q(`[data-a="${a}"][data-x="${x}"]`), a + " " + x).click();
       qa(".adtasks li span").map(x => x.textContent).forEach((t, i) => {
@@ -135,7 +150,7 @@ addEventListener("load", async () => {
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
         must(q("#rsNext"), "next button after " + t).click(); await w(5);
       }
-      if (!save().finished) throw new Error("the career did not finish");
+      if (!save().finished || !(save().exams[G.stages.length - 1] >= 70) || !/Senior administrator/.test(q("#rank").textContent)) throw new Error("the career did not finish");
       for (const j of jobs) for (let n = 0; n < 12; n++) {
         q(`.st[data-st="${G.stages.findIndex(s => s.jobs.includes(j))}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
         q(`.jb[data-job="${j.id}"]`).click(); await PLAY[j.kind](j); expect(j.title + " again", 95);
@@ -143,8 +158,9 @@ addEventListener("load", async () => {
       q("#dailyGo").click(); await PLAY.shift(); log.push("Daily shift: " + expect("Daily shift", 95));
       q(".jb[data-job]").click(); await w(3000); // leaving right after a shift must not bring its result back
       if (over()) throw new Error("the shift result came back over another job");
-      q("#readyGo").click(); qa("[data-lab]").forEach((x, k, all) => q(`#${all[k].id}`).click());
-      if (qa("#cvL li").length < 15 || !/good base/.test(q("#ws").textContent) || Object.values(save().labs).some(v => v <= 0)) throw new Error("the checklist does not add up");
+      q("#readyGo").click(); q("#lab-parts").click(); q("#lab-parts-2").click(); if (qa("#cvL li").length) throw new Error("two of three tasks already give a CV line"); q("#lab-parts").click(); q("#lab-parts-2").click();
+      qa("[data-lab]").forEach((x, k, all) => q(`#${all[k].id}`).click());
+      if (qa("#cvL li").length < 30 || !/good base/.test(q("#ws").textContent) || Object.values(save().labs).some(v => v <= 0)) throw new Error("the checklist does not add up");
       q("[data-lab]").click(); if (save().labs.build >= 0) throw new Error("unticking was not saved");
       log.push("Real-world checklist: ok");
     },
@@ -155,6 +171,7 @@ addEventListener("load", async () => {
       for (const s of G.stages.keys()) for (const what of [...G.stages[s].jobs.map(j => `[data-job="${j.id}"]`), "#dailyGo"]) {
         q(`.st[data-st="${s}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })); q((what[0] === "#" ? "" : ".jb") + what).click();
         for (let n = 0; n < 250; n++) {
+          if (q("#scT") && !q("#scT").readOnly && n % 7 === 0) q("#scT").value = ["", "{", "foreach ($x in 1..5) { $x", "while ($true) { $a += 1 }", "$a = 'x'; while ($true) { $a += $a }", "dir", "Get-ChildItem D:\\ -Recurse", "while ($true) { 1..50000 }", "while ($true) { 'x' * 1000000 }", "$null = 5", ":a while ($true) { break a }", "function f { f }; f", "Get-ADUser -Filter * | Remove-Item", "throw 'x'", "1/0", "Invoke-Command -ComputerName NOPE { hostname }"][n / 7 % 10];
           if (q("#tIn")) send(cmds[Math.floor(Math.random() * cmds.length)]);
           const b = qa("#ws button:not([disabled])").filter(b => !b.closest("[inert]") || b.id === "shPause"); if (b.length) b[Math.floor(Math.random() * b.length)].click();
           await w(n % 5 ? 5 : 900);

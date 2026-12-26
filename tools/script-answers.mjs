@@ -1,0 +1,35 @@
+// Other answers to the script tasks: ok = right in another way, no = looks right but isn't. Used by test-content.mjs.
+export default (T, ok, no) => {
+const F='foreach ($d in "Finance","Sales","HR","IT","Legal") { ';
+ok("Folders",F+'if (!(Test-Path "D:\\Shares\\$d")) { mkdir "D:\\Shares\\$d" | Out-Null } }'); ok("Folders",F+'if (!(Test-Path "D:\\Shares\\$d")) { $null = md "D:\\Shares\\$d" } }'); ok("Folders",F+'$null = New-Item "D:\\Shares\\$d" -ItemType Directory -Force }');
+const P='foreach ($s in "PRINT01","PRINT02","PRINT03","PRINT04") { ';
+ok("Print",P+'try { $x = Get-Service Spooler -ComputerName $s -ErrorAction Stop; if ($x.Status -ne "Running") { $x | Start-Service } } catch { "OFFLINE $s" } }');
+ok("Print",P+'try { Get-Service Spooler -ComputerName $s -ErrorAction Stop | Where-Object Status -eq Stopped | Set-Service -Status Running } catch { Write-Host "OFFLINE $s" -ForegroundColor Red } }');
+ok("Print",P+'if (Test-NetConnection $s -InformationLevel Quiet -WarningAction SilentlyContinue) { Set-Service Spooler -ComputerName $s -Status Running } else { "OFFLINE $s" } }');
+ok("Print",P+'$q = New-PSSession $s -ErrorAction SilentlyContinue; if ($q) { Invoke-Command -Session $q { if ((Get-Service Spooler).Status -eq "Stopped") { Restart-Service Spooler } }; Remove-PSSession $q } else { "OFFLINE $s" } }');
+ok("Print",P+'if (Test-WSMan $s -ErrorAction SilentlyContinue) { Invoke-Command $s { Start-Service Spooler } } else { "OFFLINE $s" } }');
+no("Print",P+'if (Test-Connection $s -Count 1 -Quiet) { Invoke-Command $s { Stop-Service Spooler; Start-Service Spooler } } else { "OFFLINE $s" } }');
+const D='foreach ($s in "FS01","FS02","SQL01") { ';
+ok("Warn",D+'Get-WmiObject Win32_LogicalDisk -ComputerName $s -Filter "DriveType=3" | Where-Object { $_.FreeSpace / $_.Size -lt 0.15 } | ForEach-Object { "LOW $($_.SystemName) $($_.DeviceID)" } }');
+ok("Warn",D+'$c = New-CimSession $s; Get-CimInstance -CimSession $c -Query "SELECT * FROM Win32_LogicalDisk WHERE DriveType=3" | ForEach-Object { if ($PSItem.FreeSpace / $PSItem.Size -lt .15) { "LOW $s $($PSItem.DeviceID)" } } }');
+ok("Warn",'$l = New-Object System.Collections.ArrayList; '+D+'foreach ($d in Get-CimInstance Win32_LogicalDisk -ComputerName $s -Filter "DriveType=3") { if ($d.FreeSpace/$d.Size -lt .15) { [void]$l.Add("LOW $s $($d.DeviceID)") } } }; $l');
+const L=b=>`function Disable-Leaver { param([Parameter(Mandatory)][string]$Identity)\n$user = Get-ADUser $Identity; if ($user.SamAccountName -like "svc-*") { throw "no" }\n$groups = Get-ADPrincipalGroupMembership $Identity | Where-Object Name -ne "Domain Users"\n${b} }\nDisable-Leaver -Identity sbakker`, M='Move-ADObject $user.DistinguishedName -TargetPath "OU=Leavers,DC=contoso,DC=local"';
+ok("A safe",L('Disable-ADAccount $user; if ($groups) { Remove-ADPrincipalGroupMembership $Identity -MemberOf $groups -Confirm:$false }; '+M)); ok("A safe",L('$user | Disable-ADAccount; $groups | Remove-ADGroupMember -Members $user -Confirm:$false; Move-ADObject $user.ObjectGUID -TargetPath "OU=Leavers,DC=contoso,DC=local"'));
+no("A safe",L('Disable-ADAccount $user; $groups | Remove-ADGroupMember -Members $user -Confirm:$false; Move-ADObject $user.DistinguishedName -TargetPath "OU=Leavers"'));
+const A='$a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -File C:\\Scripts\\report.ps1"; ', G="-UserId 'CONTOSO\\gmsa-report$'";
+ok("Let it",A+`$t = New-ScheduledTaskTrigger -Daily -At '07:00:00'; $p = New-ScheduledTaskPrincipal ${G} -LogonType Password; $s = New-ScheduledTaskSettingsSet -StartWhenAvailable; $k = New-ScheduledTask -Action $a -Trigger $t -Principal $p -Settings $s; Register-ScheduledTask "Daily report" -InputObject $k`);
+for (const x of [G,G+" -LogonType Interactive",G+" -LogonType Banana","-UserId 'EVIL\\gmsa-report$' -LogonType Password"]) no("Let it",A+`Register-ScheduledTask "Daily report" -Action $a -Trigger (New-ScheduledTaskTrigger -Daily -At 7am) -Principal (New-ScheduledTaskPrincipal ${x})`);
+no("Let it",`Register-ScheduledTask "Daily report" -Action (New-ScheduledTaskAction -Execute notepad.exe -Argument "-File C:\\Scripts\\report.ps1") -Trigger (New-ScheduledTaskTrigger -Daily -At 7am) -Principal (New-ScheduledTaskPrincipal ${G} -LogonType Password)`);
+const C='Connect-MgGraph; $sku = Get-MgSubscribedSku | ? SkuPartNumber -eq SPB; ', E='if (!$u.UsageLocation) { Update-MgUser -UserId $u.Id -BodyParameter @{ UsageLocation = "NL" } }; $null = Set-MgUserLicense -UserId $u.Id -BodyParameter @{ AddLicenses = @(@{ SkuId = $sku.SkuId }); RemoveLicenses = @() }';
+ok("Lic",C+`foreach ($u in Get-MgUser -All -Filter "accountEnabled eq true and userType eq 'Member' and assignedLicenses/\`$count eq 0" -ConsistencyLevel eventual -CountVariable c -Property Id,UsageLocation) { ${E} }`);
+ok("Lic",C+`foreach ($u in Get-MgUser -All -Filter "accountEnabled eq true and userType eq 'Member'" -Property Id,UsageLocation) { if (-not (Get-MgUserLicenseDetail -UserId $u.Id)) { ${E} } }`);
+const R=(d,x="")=>`Get-ADUser -Filter * -Properties LastLogonDate | ? { $_.LastLogonDate -lt (Get-Date).AddDays(-${d}) -and $_.SamAccountName -notlike "svc-*" } | sort LastLogonDate | select Name, SamAccountName, LastLogonDate | Export-Csv C:\\Reports\\inactive.csv -NoTypeInformation ${x}`;
+ok("A report",R(90)); ok("A report",R(90,'-Delimiter ";"')); no("A report",R(30)); no("A report",R(4)); no("A report",R(80));
+ok("Clean",'Get-ChildItem C:\\Logs -Recurse -File | ? { $_.Extension -eq ".log" -and $_.CreationTime -lt (Get-Date).AddDays(-30) } | % { $_.Delete() }');
+ok("Repair: the catch",'foreach ($s in "web1","web2","web3") { try { Copy-Item "C:\\Site\\$s.config" C:\\Backup -ErrorAction Stop; "OK $s" } catch { Write-Host "FAILED $s - $($_.Exception.Message)" -ForegroundColor Red } }');
+ok("Repair: the wrong",'Get-ADUser -LDAPFilter "(&(department=Sales)(title=Temp))" | Disable-ADAccount');
+ok("A function",'function New-LogonName { param([string]$First,[string]$Last) ($First[0] + ([regex]::Replace($Last, "\\s", ""))).ToLowerInvariant() }');
+no("New coll",T("New coll").good.replace(" -Department $row.Department",""));
+ok("Folders",'\u201cFinance\u201d,"Sales","HR","IT","Legal" | % { New-Item \u201cD:\\Shares\\$_\u201d \u2013ItemType Directory \u2013Force | Out-Null }');
+ok("Print",P+'$q = Get-Service Spooler -ComputerName $s -EA 0; if (!$q) { "OFFLINE $s" } elseif ($q.Status -ne "Running") { Start-Service -InputObject $q } }');
+};

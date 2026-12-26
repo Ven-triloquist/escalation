@@ -1,0 +1,533 @@
+5 + 3; "5" + 3; 3 + "5"; 7 / 2; 10 / 5; 7 % 3; 2 * 3 + 4; "ab" * 3
+---
+$a = 0.1 + 0.2; $a; 10 / 3; 1GB; 1.5MB; 1kb + 1
+---
+[int]2.5; [int]3.5; [int]"42"; [math]::Round(2.346, 2); [math]::Round(2.5); [math]::Floor(2.9)
+---
+"5" -eq 5; 5 -eq "5"; "a" -eq "A"; "a" -ceq "A"; $null -eq ""; "" -eq $null; 0 -eq $false
+---
+-not $true -eq $false; -not (1 -eq 2); !$false; $true -and $false -or $true
+---
+1..5 -join ","; (1,2,3) -contains 2; 2 -in 1,2,3; "x" -notin "a","b"
+---
+1,2,3,4 -gt 2; "apple","pear","plum" -like "p*"; "abc" -like "a?c"
+---
+"server01" -match "(\d+)"; $matches[0]; $matches[1]; "x" -match "y"
+---
+"a-b-c" -split "-"; "a,b;c" -split "[,;]"; "one two" -replace "o", "0"; "John Smith" -replace "(\w+) (\w+)", '$2 $1'
+---
+$n = "World"; "Hello $n"; 'Hello $n'; "Sum: $(1 + 2)"; "Cost: `$5"; "Tab`tend"
+---
+$u = [pscustomobject]@{ Name = "Ann"; Age = 30 }; "$u.Name"; "$($u.Name) is $($u.Age)"; $u.Name.Length
+---
+$h = @{ a = 1; b = 2 }; $h.a; $h["b"]; $h.Count; $h.ContainsKey("A"); $h.c = 3; $h.Count
+---
+$a = @(); $a.Count; $a += 1; $a += 2; $a.Count; $a[-1]; $a[0..1] -join "|"; $a[5]
+---
+$x = 5; if ($x -gt 3) { "big" } else { "small" }; if ($x -eq 1) { "one" } elseif ($x -eq 5) { "five" } else { "other" }
+---
+foreach ($i in 1..3) { $i * 2 }; for ($i = 0; $i -lt 3; $i++) { "i=$i" }
+---
+$i = 0; while ($true) { $i++; if ($i -eq 2) { continue }; if ($i -gt 4) { break }; $i }
+---
+$i = 0; do { $i++ } while ($i -lt 3); $i; do { $i-- } until ($i -le 0); $i
+---
+switch (3) { 1 { "one" } 3 { "three" } default { "none" } }; switch ("b") { "a" { 1 } default { "d" } }
+---
+switch ("x","y") { "x" { "ex" } "y" { "why" } }
+---
+function Add-Two($a, $b) { $a + $b }; Add-Two 3 4; Add-Two -a 1 -b 2; Add-Two -b "x" -a "y"
+---
+function Get-It { param([string]$Name = "nobody", [int]$Times = 1) "$Name" * $Times }; Get-It; Get-It -Name ab -Times 2; Get-It "z" 3
+---
+function f { 1; 2; return 3; 4 }; $r = f; $r.Count; $r -join ","
+---
+function f { $script:x = 1; $y = 2 }; $y = 9; f; $y
+---
+function Test { param([Parameter(Mandatory)][string]$Name) process { "hi $Name" } }; Test -Name Bob
+---
+function Show { process { "<$_>" } }; 1..3 | Show
+---
+function Up { param([Parameter(ValueFromPipeline)]$X) begin { "start" } process { $X + 1 } end { "end" } }; 1,2 | Up
+---
+1..10 | Where-Object { $_ % 2 -eq 0 } | ForEach-Object { $_ * 10 }
+---
+"b","a","C" | Sort-Object; 3,1,2 | Sort-Object -Descending; "10","9","2" | Sort-Object; "10","9","2" | Sort-Object { [int]$_ }
+---
+1..10 | Select-Object -First 3; 1..10 | Select-Object -Last 2; 1..5 | Select-Object -Skip 3; 1,1,2 | Select-Object -Unique
+---
+(1..4 | Measure-Object -Sum).Sum; (1..4 | Measure-Object -Average).Average; (1..4 | Measure-Object).Count; (3,9,1 | Measure-Object -Maximum -Minimum).Maximum
+---
+$l = "Sales","HR","Sales" | Group-Object; $l | ForEach-Object { "$($_.Name)=$($_.Count)" }
+---
+$p = [pscustomobject]@{ N = "a"; V = 2 }, [pscustomobject]@{ N = "b"; V = 1 }; ($p | Sort-Object V).N; ($p | Where-Object V -gt 1).N; $p.V; ($p | Select-Object -ExpandProperty N) -join "+"
+---
+$p = [pscustomobject]@{ N = "a"; Bytes = 3GB }; ($p | Select-Object N, @{ Name = "GB"; Expression = { $_.Bytes / 1GB } }).GB
+---
+try { throw "boom" } catch { "caught: $($_.Exception.Message)" } finally { "done" }
+---
+try { 1 / 0 } catch { "math: $($_.Exception.Message)" }; "next"
+---
+1 / 0; "goes on"
+---
+throw "stop here"; "never"
+---
+try { Get-Item C:\does\not\exist; "still here" } catch { "never caught" }
+---
+try { Get-Item C:\does\not\exist -ErrorAction Stop; "never" } catch { "caught" }
+---
+Get-Item C:\does\not\exist -ErrorAction SilentlyContinue; "quiet"; $?
+---
+$ErrorActionPreference = "Stop"; try { Get-Item C:\does\not\exist } catch { "stopped by preference" }
+---
+Get-Nonsense; "after"
+---
+try { Get-Nonsense } catch { "no such command" }
+---
+try { [int]"abc" } catch { "not a number" }; $n = "7" -as [int]; $n + 1; ("x" -as [int]) -eq $null
+---
+"{0} has {1:N1} GB" -f "FS01", 12.345; "{0:N0}" -f 1234567.8; "{0:P0}" -f 0.256; "{0:d3}" -f 7; "{0,6}|{1,-6}|" -f "ab", "cd"; "{0:F2}" -f 2
+---
+$d = Get-Date "2026-03-31"; $d.AddDays(1).ToString("yyyy-MM-dd"); $d.AddMonths(-1).ToString("yyyy-MM-dd"); $d.DayOfWeek; ($d - (Get-Date "2026-03-01")).Days; "$d"
+---
+(Get-Date "2026-01-05 14:07:09").ToString("dd-MM-yy HH:mm:ss"); Get-Date "2026-01-05" -Format "dddd d MMMM yyyy"; (Get-Date "2026-01-05") -lt (Get-Date "2026-01-06")
+---
+$t = New-TimeSpan -Days 2 -Hours 3; $t.TotalHours; $t.Days; "$t"
+---
+"Hello".ToUpper(); "Hello".Substring(1,3); "Hello".Replace("l","L"); " x ".Trim(); "a,b".Split(",").Count; "Hello".StartsWith("He"); "Hello".IndexOf("l"); "7".PadLeft(3,"0")
+---
+"van Dijk".ToLower() -replace "\s", ""; ("Anna")[0]; "Anna".Substring(0,1).ToLower() + "dijk"
+---
+$null.Count; @($null).Count; @().Count; "one".Count; (1..3).Count
+---
+$x = "outer"; & { $x = "inner"; $x }; $x; . { $x = "dotted" }; $x
+---
+$sb = { param($n) $n * 2 }; & $sb 21; & $sb -n 4
+---
+$s = @{ Name = "Zed"; Times = 2 }; function g { param($Name, $Times) "$Name-$Times" }; g @s
+---
+$text = @"
+Name: $(1+1)
+"quoted"
+"@
+$text
+---
+$raw = @'
+$notavar
+'@
+$raw
+---
+$a, $b = 1, 2, 3; $a; $b -join ","
+---
+$a = 1; $a += 4; $a -= 2; $a *= 3; $a /= 2; $a; $s = "x"; $s += 1; $s
+---
+$i = 5; $i++; $i; $j = $i--; $j; $i
+---
+[string]5 + 5; [int]"5" + 5; [bool]"False"; [bool]0; [bool]""; [string]$null -eq ""
+---
+5 -is [int]; "a" -is [string]; @(1) -is [array]; (5).GetType().Name; (2.5).GetType().Name; "a".GetType().Name
+---
+$o = '{"name":"srv","ports":[80,443]}' | ConvertFrom-Json; $o.name; $o.ports[1]; $o.ports.Count
+---
+@{ a = 1 } | ConvertTo-Json -Compress; [pscustomobject]@{ x = "y"; n = 2 } | ConvertTo-Json -Compress
+---
+$r = [pscustomobject]@{ A = "x"; B = 1 } | ConvertTo-Csv -NoTypeInformation; $r[0]; $r[1]
+---
+if ("Sales" = "HR") { "x" }
+---
+$d = "HR"; if ($d = "Sales") { "assigned: $d" }
+---
+$n = 3; "${n}rd place"; "$n%"; "C:\Users\$n\x"; "a$($n)b"
+---
+"Total: " + 5 + 3; 5 + 3 + " total"; "x" + $null + "y"; "list: " + (1,2)
+---
+$users = "ann","bob"; foreach ($u in $users) { if ($u -eq "ann") { continue }; "user $u" }
+---
+1,2,3 | ForEach-Object { if ($_ -eq 2) { return }; $_ }
+---
+1..3 | ForEach-Object -Begin { $s = 0 } -Process { $s += $_ } -End { $s }
+---
+$h = [ordered]@{ z = 1; a = 2 }; $h.Keys -join ","; foreach ($k in $h.Keys) { "$k=$($h[$k])" }
+---
+$h = [ordered]@{ z = 1; a = 2 }; $h.GetEnumerator() | ForEach-Object { "$($_.Key):$($_.Value)" }
+---
+(Compare-Object -ReferenceObject 1,2,3 -DifferenceObject 2,3,4 | ForEach-Object { "$($_.InputObject)$($_.SideIndicator)" }) -join " "
+---
+Write-Output "a" "b"
+---
+Write-Output "a", "b"; Write-Host "shown"; Write-Warning "careful"
+---
+Join-Path "C:\Shares" "HR"; Split-Path "C:\a\b.txt" -Leaf; Split-Path "C:\a\b.txt"
+---
+function T { [CmdletBinding(SupportsShouldProcess)] param($N) if ($PSCmdlet.ShouldProcess($N, "Delete")) { "deleted $N" } }; T -N x
+---
+function V { param([ValidateSet("Dev","Prod")]$Env) $Env }; V Dev; try { V Test } catch { "not allowed" }
+---
+function M { param([Parameter(Mandatory)]$X) $X }; try { M -Y 1 } catch { "bad parameter" }
+---
+$a = 1,2,3; $a.Where({ $_ -gt 1 }) -join ","; $a.ForEach({ $_ * 2 }) -join ","
+---
+$e = 1 -eq 1; $e; "$true"; $true + 1
+---
+# comment
+"a" # trailing
+<# block
+comment #> "b"
+---
+$long = 1 +
+  2 +
+  3
+$long
+---
+"one", "two" |
+  ForEach-Object { $_.ToUpper() }
+---
+Write-Output `
+  "continued"
+---
+function Outer { try { Inner } catch { "outer got: $($_.Exception.Message)" } }; function Inner { throw "deep" }; Outer
+---
+try { try { throw "a" } finally { "cleanup" } } catch { "then $($_.Exception.Message)" }
+---
+try { throw "first" } catch { try { throw "second" } catch { $_.Exception.Message }; $_.Exception.Message }
+---
+$x = if (1 -eq 1) { "yes" } else { "no" }; $x; $y = foreach ($i in 1..3) { $i * $i }; $y -join ","
+---
+$r = 1..3 | ForEach-Object { [pscustomobject]@{ Id = $_; Sq = $_ * $_ } }; $r[1].Sq; ($r | Measure-Object Sq -Sum).Sum
+---
+"abc"[1]; "abc"[-1]; "abc"[0,2] -join ""
+---
+-5; - 5 + 3; -(2 + 3); 5 - -2; 5-2
+---
+1 -lt 2 -and 3 -gt 2; "b" -gt "a"; "10" -lt "9"; 10 -lt "9"
+---
+$null -ne $undefinedVar; $undefinedVar.Length; "[$undefinedVar]"
+---
+"a.b.c".Split(".")[-1]; ("x=1" -split "=")[1]; ("a b  c" -split "\s+").Count
+---
+$a = 1..3; $b = $a; $b += 4; $a.Count; $b.Count
+---
+$h1 = @{ v = 1 }; $h2 = $h1; $h2.v = 5; $h1.v
+---
+$null.ToString(); "after null"
+---
+Write-Error "soft"; "still running"
+---
+function f { Write-Error "soft"; "in f" }; try { f } catch { "no" }
+---
+function f { [CmdletBinding()] param() Write-Error "soft"; "in f" }; try { f -ErrorAction Stop } catch { "now caught" }
+---
+[string]::IsNullOrEmpty(""); [string]::Join("-", (1,2,3)); [math]::Max(3, 8)
+---
+function f($n) { if ($n -le 1) { return 1 } return $n * (f ($n - 1)) }; f 5
+---
+$x = 3; while ($x) { $x--; if ($x -eq 1) { break } } "left $x"
+---
+[math]::Round((1..3 | Measure-Object -Average).Average * 1.5, 1); [math]::Max((2 + 3), 4)
+---
+$r = @(foreach ($n in "a","b") { [pscustomobject]@{ N = $n; Ok = $n -eq "a" } }); ($r | Where-Object { -not $_.Ok }).N; ($r | Where-Object Ok).N; @($r | Where-Object { $_.Ok }).Count
+---
+"a","b" | ForEach-Object { "$_" + "1" }; 5..3; 'it''s'; "say ""hi"""
+---
+$ok = 0; $bad = @(); foreach ($v in "1","x","3") { try { $ok += [int]$v } catch { $bad += $v } }; "$ok / $($bad -join ',')"
+---
+$x = [pscustomobject]@{ A = 1 }; $x.A = 7; $x.A; $x.Nope -eq $null; try { $x.Nope = 1 } catch { "cannot add" }
+---
+Set-Variable -Name q -Value 4; $q; "a,b" -split "," | ForEach-Object { "[$_]" }; (Get-Date).Year -gt 2000
+---
+$i = 10; $(if ($i -gt 5) { "hi" }) + "!"; "$(if ($false) { 'x' })|"
+---
+& { param([switch]$On, $V) "$On $V" } -On -V 3; & { param([switch]$On) "$On" }
+---
+try { throw "x" } catch [System.IO.IOException] { "io" } catch { "other" }
+---
+1,2 | ForEach-Object { try { if ($_ -eq 1) { throw "one" }; "ok $_" } catch { "failed $_" } }
+---
+Set-Content $T\a.log 1; Set-Content $T\b.logic 2; Set-Content $T\c.txt 3; Set-Content $T\d.log1 4; (Get-ChildItem $T -Filter *.log | Sort-Object Name).Name
+---
+Set-Content $T\a.log 1; Set-Content $T\b.logic 2; (Get-ChildItem $T\*.log).Name; "-"; (Get-ChildItem $T -Recurse -Include *.log).Name; "-"; (Get-ChildItem $T -Filter *.logic).Name; "-"; (Get-ChildItem $T | Where-Object Extension -eq ".log").Name
+---
+Set-Content $T\page.html 1; Set-Content $T\old.htm 2; (Get-ChildItem $T -Filter *.htm | Sort-Object Name).Name; "-"; (Get-ChildItem $T -Filter p*.html).Name
+---
+Set-Content $T\a.txt 1; try { Copy-Item $T\a.txt $T\none\b.txt; "ok" } catch { "caught" }
+---
+try { Copy-Item $T\none.txt $T\b.txt; "ok" } catch { "caught" }
+---
+try { Copy-Item $T\none.txt $T\b.txt -ErrorAction Stop; "ok" } catch { "caught" }
+---
+Set-Content $T\a.txt 1; try { Move-Item $T\a.txt $T\none\b.txt; "ok" } catch { "caught" }; Test-Path $T\a.txt
+---
+Set-Content $T\a.txt 1; Set-Content $T\b.txt 2; try { Move-Item $T\a.txt $T\b.txt; "ok" } catch { "caught" }; Get-Content $T\b.txt
+---
+try { Remove-Item $T\none.txt; "ok" } catch { "caught" }; try { Get-Content $T\none.txt; "ok" } catch { "caught" }; try { Get-ChildItem $T\none; "ok" } catch { "caught" }
+---
+try { New-Item -ItemType Directory $T\a | Out-Null; New-Item -ItemType Directory $T\a | Out-Null; "ok" } catch { "caught" }; New-Item -ItemType Directory $T\a -Force | Out-Null; Test-Path $T\a
+---
+New-Item -ItemType Directory $T\x\y\z | Out-Null; Test-Path $T\x\y; Set-Content $T\x\y\z\f.txt hello; (Get-ChildItem $T -Recurse -File).Name; (Get-ChildItem $T -Recurse -Directory | Measure-Object).Count
+---
+try { Set-Content $T\no\f.txt 1; "ok" } catch { "caught" }; try { Add-Content $T\no\f.txt 1; "ok" } catch { "caught" }; try { 1 | Out-File $T\no\f.txt; "ok" } catch { "caught" }
+---
+Add-Content $T\l.log "one"; Add-Content $T\l.log "two"; $l = Get-Content $T\l.log; $l.Count; $l[1]; (Get-Content $T\l.log -Raw).Length; Get-Content $T\l.log -Tail 1
+---
+[pscustomobject]@{ Name = "A, B"; N = 1 }, [pscustomobject]@{ Name = "C"; N = 2 } | Export-Csv $T\o.csv -NoTypeInformation; Get-Content $T\o.csv; (Import-Csv $T\o.csv)[0].Name; (Import-Csv $T\o.csv | Measure-Object N -Sum).Sum
+---
+[pscustomobject]@{ A = 1 } | Export-Csv $T\o.csv; (Get-Content $T\o.csv)[0]
+---
+"x" > $T\r.txt; "y" >> $T\r.txt; Get-Content $T\r.txt; (Get-Item $T\r.txt).BaseName; (Get-Item $T\r.txt).Extension; Split-Path $T\r.txt -Leaf
+---
+Set-Content $T\a.txt 1; Rename-Item $T\a.txt b.txt; Test-Path $T\a.txt; Test-Path $T\b.txt; try { Rename-Item $T\zz.txt q.txt; "ok" } catch { "caught" }
+---
+Set-Content $T\a.txt 1; Set-Content $T\b.txt 2; Test-Path $T\a.txt; Get-ChildItem $T -Filter a* | Remove-Item; Test-Path $T\a.txt; (Get-ChildItem $T | Measure-Object).Count
+---
+Set-Content $T\a.txt 1; (Get-Item $T\a.txt).LastWriteTime = (Get-Date).AddDays(-40); Get-ChildItem $T | Where-Object LastWriteTime -lt (Get-Date).AddDays(-30) | ForEach-Object { $_.Name }
+---
+try { Import-Csv $T\none.csv; "ok" } catch { "caught" }; try { Get-Item $T\none; "ok" } catch { "caught" }
+---
+$x = 5; $x > $T\n.txt; 1..3 >> $T\n.txt; Get-Content $T\n.txt; "gone" > $null; (Get-Content $T\n.txt -Raw) -match "5`r`n1"
+---
+$null = 5; "x"
+---
+$null = 1,2 | ForEach-Object { $_ }; "after"
+---
+$a = [System.Collections.ArrayList]@(); [void]$a.Add(3); $null = $a.Add(4); $a.Count
+---
+$a = New-Object System.Collections.ArrayList; $a.Add("x") | Out-Null; $a.Count
+---
+$l = [System.Collections.Generic.List[string]]::new(); $l.Add("q"); $l[0]
+---
+$o = New-Object PSObject -Property @{ A = 1 }; $o.A
+---
+"AbC".ToLowerInvariant()
+---
+[regex]::Replace("a b c", "\s", "")
+---
+$s = "Finn"; $s[0] + "x"
+---
+"{0:N1}" -f 12.345
+---
+$x = 5; $x -is [int]
+---
+if (1 -eq 1 -and !(2 -eq 3)) { "yes" }
+---
+$h = @{ a = 1; b = 2 }; foreach ($k in $h.Keys | Sort-Object) { "$k=$($h[$k])" }
+---
+$h = @{ a = 1 }; $h.b = 5; $h.Count
+---
+$h = [ordered]@{ z = 1; a = 2 }; $h.Keys -join ","
+---
+$i = 0; do { $i++ } until ($i -ge 3); $i
+---
+switch ("abc") { "abc" { "one"; break } default { "two" } }
+---
+switch -Wildcard ("svc-x") { "svc-*" { "service" } default { "other" } }
+---
+switch -Regex ("svc-x") { "^svc" { "service" } default { "other" } }
+---
+$a = 1..5; $a[-1]; $a[1..2] -join "-"
+---
+$a = @(); $a += 1; $a += 2; $a.Length
+---
+"a,b,c".Split(",")[1]
+---
+"a b" -split " " | ForEach-Object { $_.ToUpper() }
+---
+$x = if ($true) { "a" } else { "b" }; $x
+---
+function f($a, $b = 3) { $a + $b }; f 1; f 1 2; f -b 5 -a 1
+---
+function f { param([int]$n) if ($n -le 1) { return 1 } return $n * (f ($n - 1)) }; f 5
+---
+function f { "a"; return "b" }; (f).Count
+---
+$e = $null; try { [int]"abc" } catch { "caught" } finally { "fin" }
+---
+try { throw "bad" } catch { $_.Exception.Message; "$_" }
+---
+try { Get-Item C:\nope123 } catch { "caught" }; "next"
+---
+try { Get-Item C:\nope123 -ErrorAction Stop } catch { $_.CategoryInfo.Category }
+---
+$p = "C:\x\y.txt"; [System.IO.Path]::GetFileName($p); [IO.Path]::GetExtension($p)
+---
+$d = Get-Date "2026-01-31"; $d.AddMonths(1).ToString("yyyy-MM-dd")
+---
+$n = "5"; $n + 1; [int]$n + 1; 1 + $n
+---
+$name = "Bob"; 'Hi $name'; "Hi ${name}!"
+---
+"abc" -match "b(.)"; $Matches[1]
+---
+1..10 | Where-Object { $_ % 2 -eq 0 } | Measure-Object -Sum | Select-Object -ExpandProperty Sum
+---
+$x = 3; while ($x) { $x--; if ($x -eq 1) { break } }; $x
+---
+@(1,2,3).ForEach({ $_ * 2 }) -join ","
+---
+(1,2,3).Where({ $_ -gt 1 }).Count
+---
+$a, $b = 1, 2; "$a $b"; $a, $b = $b, $a; "$a $b"
+---
+"x" * 3; "-" * 0; ,"a" * 2
+---
+$s = "a`tb"; $s.Length
+---
+[string]::IsNullOrWhiteSpace("  ")
+---
+$x = $null; $x -eq $null; $null -eq @()
+---
+if (@()) { "t" } else { "f" }; if (@(0)) { "t" } else { "f" }; if (@(0,0)) { "t" } else { "f" }
+---
+"10" -gt 9; 10 -gt "9"; "b" -gt "a"
+---
+$ErrorActionPreference = "Stop"; try { Get-Item C:\nope1 } catch { "stopped" }
+---
+$x = 1; & { $x = 2 }; $x
+---
+$x = 1; function g { $script:x = 9 }; g; "done"
+---
+foreach ($i in 1..3) { if ($i -eq 2) { continue }; $i }
+---
+1..3 | ForEach-Object { if ($_ -eq 2) { return }; $_ }
+---
+$o = [pscustomobject]@{ N = "a"; V = 2 }; $o.N; $o | Add-Member -NotePropertyName Z -NotePropertyValue 5; $o.Z
+---
+$t = "a;b"; $t -split ";" -join "|"
+---
+[math]::Round(2.5); [math]::Round(3.14159, 2); [int]2.5
+---
+"abc".Substring(1); "abc"[1..2] -join ""
+---
+"text" -replace "T", "x"; "text" -creplace "T", "x"
+---
+$r = 1..3 | ForEach-Object -Begin { $s = 0 } -Process { $s += $_ } -End { $s }; $r
+---
+$x = "a"; $x += "b"; $x
+---
+"$(1+1) $($null) z"
+---
+:outer foreach ($i in 1..3) { foreach ($j in 1..3) { if ($j -eq 2) { continue outer }; "$i$j" } }
+---
+$a = "x","y"; "Items: $a"; "First: $($a[0])"; "First: $a[0]"
+---
+$PSItem; 1 | ForEach-Object { $PSItem + 1 }
+---
+$x = 5; $x++ ; $x; $x -= 2; $x
+---
+(Get-Date "2026-05-04").DayOfWeek -eq "Monday"
+---
+$err = $null; Get-Item C:\nope9 -ErrorAction SilentlyContinue -ErrorVariable err; $err.Count
+---
+Get-Item C:\nope9 -ErrorAction SilentlyContinue; $?
+---
+$h = @{Name='a'}; $h.ContainsKey('name'); $h['NAME']
+---
+[bool]"False"; [bool]0; [bool]""
+---
+$i = 10; if ($i -gt 5 -and
+  $i -lt 20) { "between" }
+---
+"a" | ForEach-Object { "$_ b" } |
+  Where-Object { $_ }
+---
+try { 1/0 } catch [System.DivideByZeroException] { "div" } catch { "other" }
+---
+throw "x" ; "never"
+---
+$list = "a","b"; $list -contains "A"; "a" -in $list; $list.Contains("A")
+---
+"abc".PadLeft(5,"0"); "7".PadLeft(3,'0')
+---
+[datetime]"2026-02-03" -lt (Get-Date "2026-02-04")
+---
+$x = @{ a = @{ b = 3 } }; $x.a.b; "$($x.a.b)"
+---
+"done" # comment
+<# block
+comment #> "x"
+---
+$v = 3; "Value: {0,5}|" -f $v; "{0:P0}" -f 0.153; "{0:00}" -f 5
+---
+$s = 'it''s'; $s; "say ""hi"""
+---
+exit
+---
+$x = 1; if ($x -eq 1) { "one" } elseif ($x -eq 2) { "two" }
+else { "x" }
+---
+Set-StrictMode -Version Latest; $x = 1; $x
+---
+"a" > $null; "b"
+---
+$a = 1; $a = $a, 2; $a.Count
+---
+"a".Equals("A"); "a" -ceq "A"
+---
+[int[]]$n = "1","2"; ($n | Measure-Object -Maximum).Maximum
+---
+$x = "12"; switch ($x.Length) { 1 { "short" } { $_ -ge 2 } { "long" } }
+---
+(1..3 | Select-Object -Skip 1 -First 1)
+---
+[char]65; [int][char]"A"; [char[]]"ab" -join "-"
+---
+$d = (Get-Date) - (Get-Date).AddDays(-3); [math]::Round($d.TotalDays)
+---
+"A B" -replace "(\w) (\w)", '$2 $1'
+---
+$s = "x"; $s = $s.Trim().ToUpper(); $s
+---
+-join ("a","b"); ("a","b") -join ""
+---
+"abc".IndexOf("c"); "a.b.c".LastIndexOf(".")
+---
+$null -ne "a"; $null -gt 0; $null -lt 1
+---
+function T { [CmdletBinding()] param([Parameter(ValueFromPipeline)][string]$N) process { "<$N>" } }; "a","b" | T
+---
+$n = 0; foreach ($x in 1,2,3) { $n = $n + $x }; "Sum $n"
+---
+Write-Host "a" -NoNewline; Write-Host "b"
+---
+[PSCustomObject]@{A=1;B="x"} | ForEach-Object { "$($_.A)$($_.B)" }
+---
+$b = $true; "$b"; !$b; -not $b
+---
+$n = 0; while ($true) { $n++; if ($n -gt 3) { break } }; $n
+---
+:a while ($true) { foreach ($i in 1..5) { if ($i -eq 2) { break a }; $i } }; "out"
+---
+switch -Regex ("a1","b2") { "^a" { "A $_"; continue } "\d" { "digit $_" } }
+---
+function P { param([ValidatePattern('^[a-z]+$')][string]$N) "ok $N" }; P abc; P a1
+---
+function P { param([ValidateRange(1,5)][int]$N) "ok $N" }; P 3; P 9
+---
+function P { param([ValidateScript({ $_ -gt 2 })][int]$N) "ok $N" }; P 3; P 1
+---
+[regex]::Match("web12", "\d+").Value; [regex]::IsMatch("abc", "B"); [regex]::Matches("a1b2", "\d").Count
+---
+$l = New-Object System.Collections.Generic.List[string]; $l.Add("a"); $l.Add("b"); $l.Count; $l -join "+"
+---
+1..3 | Tee-Object -Variable v | Out-Null; $v.Count
+---
+New-Item -Path "$T\one" -ItemType Directory | Out-Null; mkdir "$T\two" | Out-Null; md "$T\three" | Out-Null; (Get-ChildItem "$T" -Directory).Count
+---
+Set-Content "$T\d.txt" "x"; (Get-Item "$T\d.txt").Delete(); Test-Path "$T\d.txt"
+---
+$o = [pscustomobject]@{ A = 1 }; $o | Add-Member B 2; $o | Add-Member -MemberType NoteProperty -Name C -Value 3; "$($o.A)$($o.B)$($o.C)"
+---
+Write-Host "FAILED" -ForegroundColor Red; "after"
+---
+$a = New-Object System.Collections.ArrayList; $a.Add("x"); $a.Add("y"); $a.Remove("x"); $a.Remove("q"); $a -join ","
+---
+$l = [System.Collections.Generic.List[string]]::new(); $l.Add("x"); $l.Remove("x"); $l.Remove("x"); $l.Count
+---
+switch -Regex ("web12") { "(\d+)" { "nr $($Matches[1])" } }
+---
+Get-Item C:\nope9 -ErrorAction 0; "on"; try { Get-Item C:\nope9 -EA 1 } catch { "stop" }
+---
+function P { param([ValidatePattern('^[a-z]+$')][string[]]$N, [ValidateRange(1,10)][int]$M = 0) "$N $M" }; P ab,cd; P ab,c1
+---
+function P { param([ValidatePattern('^[^\]]+$')][string]$N, [ValidateRange(1,[int]::MaxValue)][int]$M = 5) "$N $M" }; P ab 77; P "a]"
+---
+$l = [System.Collections.ArrayList]::new(); $l.Add("c"); $l.Add("a"); $l.Sort(); $l.Insert(1,"b"); $l -join ""; $l.Reverse(); $l.RemoveAt(0); $l -join ""

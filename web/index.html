@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE a game set in a real IT department: lively, but the work is real
-   IDEA a technician's desk: the career is a cable run through five network switches, tickets are sticky notes, the terminal is a real one
+   IDEA a technician's desk: the career is a cable run through six network switches, tickets are sticky notes, the terminal is a real one
    PICTURE the switch route across the blue band, then the live workspace (PC bench, ticket queue, terminal, directory console)
    COLOUR white ground (charcoal at night), ethernet blue band, sticky-note yellow accent, alarm red, status teal
    TYPE Schibsted Grotesk 800 for titles + Schibsted Grotesk text; JetBrains Mono only inside terminals
@@ -55,7 +55,7 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 .jb:hover:not(:disabled){border-color:var(--blueink)}
 .jb.cur{border-color:var(--blueink);box-shadow:inset 3px 0 0 var(--blueink)}
 .jb:disabled{opacity:.55;cursor:not-allowed}
-.jb small{color:var(--mut);font-size:13px;white-space:nowrap}
+.jb small{color:var(--mut);font-size:13px;white-space:nowrap}.jb span small{white-space:normal}
 .led{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
 .led.ok{background:var(--ok)}
 .led.try{background:var(--note)}
@@ -231,7 +231,7 @@ dialog.sheet::backdrop{background:rgba(10,14,25,.55)}
 .shhead h3{margin:0}
 .xbtn{border:0;background:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
 .xbtn svg{width:22px;height:22px}
-.stabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0 4px}
+.stabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 4px}
 .stabs button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:4px 2px;font-size:13px;font-weight:600;display:grid;line-height:1.2}
 .stabs button small{font-weight:400;color:var(--mut);font-size:11px}
 .stabs button.sel{border-color:var(--blueink);box-shadow:inset 0 -3px 0 var(--blueink)}
@@ -245,12 +245,13 @@ dialog.sheet::backdrop{background:rgba(10,14,25,.55)}
   .sub{display:none}
   .me{min-width:0;flex:1}
   .rank{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .meta{font-size:12px;white-space:nowrap}
+  .meta{font-size:12px;white-space:nowrap;overflow:hidden}
   .meta .stg{display:none}
   .route{height:84px;margin-top:6px}
   .route text{font-size:12px}
   main{padding-top:18px}
 }
+@media(max-width:350px){.route text{font-size:10px}.toprow{gap:8px}}
 /* lessons, cloud admin, writing, conversations and the real-world checklist */
 .lesson{margin-bottom:16px;max-width:76ch}
 .lesson h4{margin:16px 0 6px;font-size:16px}
@@ -267,6 +268,21 @@ summary:focus-visible,textarea:focus-visible{outline:3px solid var(--note);outli
 .addet h4{margin:16px 0 4px;font-size:15px}
 .addet p{margin:0}
 .dev{border-top:1px solid var(--line);padding:10px 0}
+.sw{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:10px;padding:8px 12px;min-height:44px;text-align:left;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.sw.sel{border-color:var(--blueink);box-shadow:inset 0 0 0 1px var(--blueink);font-weight:700}
+.sw:disabled{opacity:.6}
+.pane+.pane{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.pane h3{margin:0 0 4px}.pane p{margin:0}
+.brief p{margin:0;white-space:pre-line}
+.polog{margin-top:12px;max-height:46dvh;overflow:auto}.polog div{border-top:1px solid var(--line);padding:8px 0}
+.code{font:15px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;tab-size:4}
+textarea.code{font-size:16px}
+.keys{display:grid;grid-template-columns:repeat(8,minmax(0,64px));gap:4px}.keys .sw{padding:8px 0;text-align:center;font-family:"JetBrains Mono",ui-monospace,monospace}
+.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:14px;overflow-wrap:anywhere}
+.fbx+.term{margin-top:16px}.term .tb{align-items:center}
+.term .tbx{background:none;border:0;color:var(--note);font:inherit;min-height:32px;cursor:pointer}
+.term .out .err{color:#ff9d94}
+.skill{border-top:1px solid var(--line);padding:12px 0 4px}.skill h4{margin:0;font-size:17px}.skill h4 small{display:block;font-weight:400;margin-bottom:6px}.skill h4+.lab{border-top:0;padding-top:6px}
 .slog{font:13px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;resize:vertical}
 .note ul{margin:8px 0 0;padding-left:1.2em}
@@ -289,7 +305,7 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
   <div class="toprow">
     <div>
       <h1>Escalation</h1>
-      <p class="sub">From bench tech to head of support, one ticket at a time.</p>
+      <p class="sub">From your first PC to running the whole network.</p>
     </div>
     <div class="me" aria-live="polite">
       <div class="rank" id="rank">Trainee bench tech</div>
@@ -307,6 +323,9 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
 <nav class="jobbar" id="jobbar" aria-label="Current job"><div><small id="jbStage"></small><b id="jbJob"></b></div><button class="btn" id="jbOpen" aria-haspopup="dialog">Jobs</button></nav>
 <dialog class="sheet" id="sheet" aria-labelledby="shTitle"></dialog>
 <script src="data.js"></script>
+<script src="ps.js"></script>
+<script src="scripts.js"></script>
+<script src="admin.js"></script>
 <script src="lessons.js"></script>
 <script src="game.js"></script>
 </body>

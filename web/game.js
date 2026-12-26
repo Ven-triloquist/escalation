@@ -8,9 +8,9 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.6.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.7.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
-const SHORT = ["Basics", "Helpdesk", "Desktop", "Sysadmin", "Lead"];
+const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
 let S = fresh();
 let cleanup = null;
@@ -22,6 +22,9 @@ const passed = id => (S.done[id] || 0) >= PASS;
 const jobsPassed = i => G.stages[i].jobs.every(j => passed(j.id));
 const examPassed = i => (S.exams[i] || 0) >= EXAM_PASS;
 const unlocked = i => S.finished || i <= S.stage;
+// Stage 6 came later. "finished" still means the first five stages, so a device on an older version can read the same save.
+const curStage = () => S.finished ? N - 1 : S.stage;
+const allDone = () => S.finished && examPassed(N - 1);
 
 /* ---------- saving ---------- */
 let cloudRef = null, saving = false, again = false;
@@ -174,27 +177,27 @@ if (IN_APP) {
 
 /* ---------- header, route, side panel ---------- */
 function renderTop() {
-  $("#rank").textContent = G.ranks[S.finished ? 5 : S.stage];
-  const st = Math.min(S.stage, 4);
+  $("#rank").textContent = G.ranks[allDone() ? N : curStage()];
+  const st = curStage();
   const parts = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
-  const pct = S.finished ? 100 : parts / (G.stages[st].jobs.length + 1) * 100;
+  const pct = allDone() ? 100 : parts / (G.stages[st].jobs.length + 1) * 100;
   $("#xpfill").style.width = pct + "%";
   $("#xpbar").setAttribute("aria-valuenow", Math.round(pct));
-  $("#xptext").innerHTML = S.xp.toLocaleString("en") + " XP" + (S.finished ? "" : `<span class="stg">  ·  stage ${st + 1} of 5</span>`);
+  $("#xptext").innerHTML = S.xp.toLocaleString("en") + " XP" + (allDone() ? "" : `<span class="stg">  ·  stage ${st + 1} of ${N}</span>`);
 }
 function drawRoute() {
   const W = routeSvg.clientWidth, H = routeSvg.clientHeight;
   if (!W) return;
   const m = Math.max(34, Math.min(80, W * 0.08)), y = 40;
-  const x = i => m + i * (W - 2 * m) / 4;
+  const x = i => m + i * (W - 2 * m) / (N - 1);
   const narrow = matchMedia("(max-width:600px)").matches;
   let h = "";
-  for (let i = 0; i < 4; i++) {
-    const lit = i < S.stage || S.finished;
+  for (let i = 0; i < N - 1; i++) {
+    const lit = i < curStage();
     h += `<line x1="${x(i)}" y1="${y}" x2="${x(i + 1)}" y2="${y}" stroke="${lit ? "#ffd84a" : "rgba(255,255,255,.35)"}" stroke-width="${lit ? 5 : 3}" stroke-linecap="round" ${lit ? "" : 'stroke-dasharray="2 8"'}/>`;
   }
-  for (let i = 0; i < 5; i++) {
-    const done = examPassed(i), cur = i === Math.min(S.stage, 4) && !S.finished, lock = !unlocked(i), seen = i === view;
+  for (let i = 0; i < N; i++) {
+    const done = examPassed(i), cur = i === curStage() && !allDone(), lock = !unlocked(i), seen = i === view;
     const fill = done ? "#ffd84a" : cur ? "#ffffff" : lock ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.85)";
     const port = done ? "#2f2500" : cur ? "#1f45d3" : "rgba(255,255,255,.4)";
     const w = narrow ? 40 : 54, hh = narrow ? 26 : 30;
@@ -251,7 +254,7 @@ function renderSide() {
   const nDone = Object.values(S.done).filter(v => v >= PASS).length;
   side.innerHTML = `
     <section class="card">
-      <p class="role">Stage ${view + 1} of 5: ${esc(st.role)}</p>
+      <p class="role">Stage ${view + 1} of ${N}: ${esc(st.role)}</p>
       <h2>${esc(st.name)}</h2>
       <p class="muted">${lock ? "Locked. Pass the previous certification exam to get promoted here." : esc(st.blurb)}</p>
       ${jobList(view)}
@@ -266,7 +269,7 @@ function renderSide() {
       <h3>Your record</h3>
       <div class="stats">
         <div><b>${nDone}</b><span>of ${allJobs.length} jobs passed</span></div>
-        <div><b>${Object.values(S.exams).filter(v => v >= EXAM_PASS).length}</b><span>of 5 certs</span></div>
+        <div><b>${Object.values(S.exams).filter(v => v >= EXAM_PASS).length}</b><span>of ${N} certs</span></div>
         <div><b>${slaPct}</b><span>SLA met (${S.stats.tickets} tickets)</span></div>
       </div>
       <div id="resetBox"><button class="mini" id="reset">Reset progress</button></div>
@@ -291,15 +294,15 @@ function curTitle() {
   const c = S.cur || {};
   if (c.t === "job" && jobById(c.id)) return jobById(c.id).title;
   if (c.t === "exam") return G.stages[c.st].cert + " exam";
-  if (c.t === "end") return "Head of support";
+  if (c.t === "end") return "Your career";
   if (c.t === "daily") return "Daily shift";
   if (c.t === "ready") return "Ready for real work";
   return "Pick a job";
 }
 function renderBar() {
-  const st = Math.min(S.stage, 4);
+  const st = curStage();
   const n = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
-  $("#jbStage").textContent = S.finished ? "All 5 stages passed" : `Stage ${st + 1} of 5 · ${n} of ${G.stages[st].jobs.length + 1} passed`;
+  $("#jbStage").textContent = allDone() ? `All ${N} stages passed` : `Stage ${st + 1} of ${N} · ${n} of ${G.stages[st].jobs.length + 1} passed`;
   $("#jbJob").textContent = curTitle();
   if (sheet.open) drawSheet();
 }
@@ -307,10 +310,10 @@ function drawSheet() {
   const v = sheetView, st = G.stages[v];
   sheet.innerHTML = `<div class="grip"></div><div class="shhead"><h3 id="shTitle">Jobs</h3><button class="xbtn" id="shX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     <div class="stabs" role="group" aria-label="Stages">${G.stages.map((s, i) => `<button data-sv="${i}" class="${i === v ? "sel" : ""}" ${unlocked(i) ? "" : "disabled"} aria-pressed="${i === v}">${esc(SHORT[i])}<small>${examPassed(i) ? "passed" : unlocked(i) ? "stage " + (i + 1) : "locked"}</small></button>`).join("")}</div>
-    <p class="role">Stage ${v + 1} of 5: ${esc(st.role)}</p><h3>${esc(st.name)}</h3>
+    <p class="role">Stage ${v + 1} of ${N}: ${esc(st.role)}</p><h3>${esc(st.name)}</h3>
     ${jobList(v)}
     ${dailyOpen() ? `<ol class="jobs"><li><button class="jb${(S.cur || {}).t === "daily" ? " cur" : ""}" id="shDaily"><i class="led ${S.daily && S.daily[today()] != null ? "ok" : ""}"></i><span>Daily shift<br><small>Six tickets, new every day</small></span><small>${S.daily && S.daily[today()] != null ? "Today " + S.daily[today()] : "Not played today"}</small></button></li></ol>` : ""}
-    <ol class="jobs"><li><button class="jb${(S.cur || {}).t === "ready" ? " cur" : ""}" id="shReady"><i class="led"></i><span>Ready for real work<br><small>Your checklist and CV lines</small></span><small>${allJobs.filter(j => labDone(j.id)).length} of ${allJobs.length}</small></button></li></ol>`;
+    <ol class="jobs"><li><button class="jb${(S.cur || {}).t === "ready" ? " cur" : ""}" id="shReady"><i class="led"></i><span>Ready for real work<br><small>Your checklist and CV lines</small></span><small>${labCount()} of ${allJobs.length * 3}</small></button></li></ol>`;
   $("#shReady", sheet).onclick = () => { closeSheet(); openReady(); };
   $("#shX", sheet).onclick = closeSheet;
   const sd = $("#shDaily", sheet); if (sd) sd.onclick = () => { closeSheet(); openDaily(); };
@@ -375,8 +378,8 @@ function frame(title, intro) {
   return $(".eng", ws);
 }
 function nextTarget() {
-  if (S.finished) return { t: "end" };
-  const i = S.stage;
+  if (allDone()) return { t: "end" };
+  const i = curStage();
   const j = G.stages[i].jobs.find(j => !passed(j.id));
   if (j) return { t: "job", id: j.id };
   return { t: "exam", st: i };
@@ -384,7 +387,7 @@ function nextTarget() {
 function openCurrent() {
   if (S.cur && S.cur.t === "daily" && dailyOpen()) return openDaily();
   if (S.cur && S.cur.t === "ready") return openReady();
-  const c = S.cur && (S.cur.t === "job" ? jobById(S.cur.id) && unlocked(jobById(S.cur.id).stage) : S.cur.t === "exam" ? jobsPassed(S.cur.st) : S.finished) ? S.cur : nextTarget();
+  const c = S.cur && (S.cur.t === "job" ? jobById(S.cur.id) && unlocked(jobById(S.cur.id).stage) : S.cur.t === "exam" ? jobsPassed(S.cur.st) : allDone()) ? S.cur : nextTarget();
   if (c.t === "job") openJob(c.id); else if (c.t === "exam") openExam(c.st); else openEnd();
 }
 function goNext() { const n = nextTarget(); if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
@@ -403,15 +406,15 @@ function openJob(id, briefed) {
   el.insertAdjacentHTML("beforebegin", `<details class="lesson"><summary>Read the lesson again</summary>${briefing(L)}</details>`);
   const fin = (sc, det) => finishJob(j, sc, det);
   ({ quiz: () => quiz(el, pick(j.items, j.ask || j.items.length), fin), build: () => build(el, fin), trouble: () => trouble(el, pick(j.cases, j.ask || j.cases.length), fin), shift: () => shift(el, fin),
-     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? pick(j.items, j.ask) : pick(j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, pick(j.items, j.ask), fin) })[j.kind]();
+     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? pick(j.items, j.ask) : pick(j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, pick(j.items, j.ask), fin), portal: () => portal(el, pick(j.items, j.ask), fin), script: () => scripting(el, pick(j.items, j.ask), fin) })[j.kind]();
   renderSide(); drawRoute();
 }
 function openExam(st) {
   stop();
   S.cur = { t: "exam", st }; view = st;
-  const s = G.stages[st];
-  const el = frame(s.cert + " exam", `Eight questions, ${EXAM_PASS}% to pass. Passing promotes you to the next stage. The real-world equivalent is ${s.realCert}.`);
-  quiz(el, pick(s.exam, 8), (sc, det) => finishExam(st, sc, det));
+  const s = G.stages[st], n = s.ask || 8;
+  const el = frame(s.cert + " exam", `${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. The real-world equivalent is ${s.realCert}.`);
+  quiz(el, pick(s.exam, n), (sc, det) => finishExam(st, sc, det));
   renderSide(); drawRoute();
 }
 function result(score, pass, title, det, retry) {
@@ -428,16 +431,17 @@ function finishJob(j, sc, det) {
   const prev = S.done[j.id];
   if (prev == null || sc > prev) { S.xp += sc - (prev || 0); S.done[j.id] = sc; }
   persist(); renderAll();
-  result(sc, sc >= PASS, j.title, det + (sc >= PASS ? `<p class="todo"><strong>Now do it for real:</strong> ${labText(G.lessons[j.id])}</p>` : ""), () => openJob(j.id));
+  result(sc, sc >= PASS, j.title, det + (sc >= PASS ? `<p class="todo"><strong>Now do it for real:</strong> ${labTasks(G.lessons[j.id])[0]}</p>` : ""), () => openJob(j.id));
 }
 function finishExam(st, sc, det) {
   sc = clamp(sc);
   const prev = S.exams[st];
   if (prev == null || sc > prev) { S.xp += (sc - (prev || 0)) * 2; S.exams[st] = sc; }
   let promo = "";
-  if (sc >= EXAM_PASS && S.stage === st && !S.finished) {
-    if (st === 4) { S.finished = true; promo = "<p><strong>Promoted to Head of support.</strong></p>"; }
-    else { S.stage = st + 1; promo = `<p><strong>Promoted: ${esc(G.ranks[st + 1])}.</strong> Stage ${st + 2}, ${esc(G.stages[st + 1].name)}, is open.</p>`; }
+  if (sc >= EXAM_PASS && (prev || 0) < EXAM_PASS && st === N - 1) promo = `<p><strong>Promoted: ${esc(G.ranks[N])}.</strong> You passed every stage.</p>`;
+  else if (sc >= EXAM_PASS && S.stage === st && !S.finished) {
+    if (st === N - 2) S.finished = true; else S.stage = st + 1;
+    promo = `<p><strong>Promoted: ${esc(G.ranks[st + 1])}.</strong> Stage ${st + 2}, ${esc(G.stages[st + 1].name)}, is open.</p>`;
   }
   persist(); renderAll();
   result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", promo + det, () => openExam(st));
@@ -472,12 +476,12 @@ function openDaily() {
 }
 
 function openEnd() {
-  stop(); S.cur = { t: "end" }; view = 4;
+  stop(); S.cur = { t: "end" }; view = N - 1;
   const rows = G.stages.map((s, i) => `<tr><td>${esc(s.name)}</td><td>${s.jobs.map(j => S.done[j.id] ?? "–").join(" / ")}</td><td>${S.exams[i] ?? "–"}</td></tr>`).join("");
-  ws.innerHTML = `<div class="cert"><h2>Head of support</h2><p class="muted">You went from bench tech to running the desk: hardware, tickets, the command line, networks, the directory, broken servers, dispatch, incidents and security.</p>
+  ws.innerHTML = `<div class="cert"><h2>${esc(G.ranks[N])}</h2><p class="muted">You went from your first screw to running everything: hardware, tickets, networks, the domain, Azure, scripts, backups, security and projects.</p>
     <div class="scroll"><table><thead><tr><th>Stage</th><th>Job scores</th><th>Exam</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p style="margin-top:14px"><strong>${S.xp.toLocaleString("en")} XP</strong> earned, ${S.stats.tickets} live tickets handled.</p>
-    <h3>Now do it for real</h3><p>Each stage's panel lists where to practise next. The real path is roughly A+, then Network+, then CCNA or Azure Administrator, then ITIL 4 Foundation, with SadServers and a home lab as your daily gym.</p>
+    <h3>Now do it for real</h3><p>Each stage's panel lists where to practise next. A common path is A+, then Network+, then Endpoint Administrator (MD-102) or CCNA, then Azure Administrator (AZ-104) or Windows Server Administrator (AZ-802). A home lab is your daily gym, and your checklist shows what to do in it.</p>
     <div class="row"><button class="btn" id="replay">Replay a stage</button></div></div>`;
   $("#replay", ws).onclick = () => pickStage(0);
   renderSide(); drawRoute();
@@ -1182,7 +1186,7 @@ function shell(el, job, done) {
       if (r === undefined && !win && !ps && LINUX[cmd]) r = LINUX[cmd](c, a);
       if (r === undefined && /^:?\s*>/.test(rawNoSudo) && !win) r = "";
       if (r === undefined) r = win ? `'${argv[0]}' is not recognized as an internal or external command,\noperable program or batch file.` : `${argv[0]}: command not found`;
-      if (r) print(r, c.solved ? "okl" : ps && /^.*\n-+(\s|$)/.test(r) ? "tbl" : "");
+      if (Array.isArray(r)) r.forEach(x => print(x.t, x.c)); else if (r) print(r, c.solved ? "okl" : "");
       setPr();
       if (c.solved) finish();
     };
@@ -1294,150 +1298,91 @@ function adGame(el, done) {
   drawTable(); drawDet();
 }
 
-/* ---------- PowerShell lab: a small object pipeline over made-up users, services, files and events ---------- */
-const PS_SWITCH = /^(lockedout|accountinactive|accountdisabled|usersonly|whatif|descending|recurse|autosize|force|passthru|sum|examples|unique)$/;
-const PS_ALIAS = { where: "where-object", "?": "where-object", foreach: "foreach-object", "%": "foreach-object", sort: "sort-object", select: "select-object", measure: "measure-object", ft: "format-table", fl: "format-list", dir: "get-childitem", ls: "get-childitem", gci: "get-childitem", del: "remove-item", rm: "remove-item", ri: "remove-item", cat: "get-content", type: "get-content", gc: "get-content", gsv: "get-service" };
-const PS_COLS = { user: ["Name", "SamAccountName", "Department", "Enabled"], service: ["Status", "Name", "DisplayName"], file: ["Length", "FullName"], event: ["Time", "Id", "ProviderName", "Message"], member: ["Name", "SamAccountName"], row: ["Name", "SamAccountName", "Start"] };
-const psCut = (raw, re) => raw.match(re) || [];
-const psParse = seg => { // "Verb-Noun -Name value -Switch other" -> { cmd, n: { name: value, switch: true }, pos: [other] }
-  const t = psCut(seg.trim(), /(?:"[^"]*"|'[^']*'|@?\{[^}]*\}|[^\s"'{}])+/g), n = {}, pos = [];
-  const un = x => /^@?\{/.test(x) ? x : x.replace(/["']/g, "");
-  for (let i = 1; i < t.length; i++) {
-    if (!/^-[a-z]/i.test(t[i])) { pos.push(un(t[i])); continue; }
-    const [k, v] = t[i].slice(1).split(":"), key = k.toLowerCase();
-    n[key] = v !== undefined ? v : !PS_SWITCH.test(key) && t[i + 1] != null && !/^-[a-z]/i.test(t[i + 1]) ? un(t[++i]) : true;
-  }
-  return { cmd: (t[0] || "").toLowerCase(), n, pos };
-};
-const psProp = (o, k) => { k = k.toLowerCase(); if (o._t === "user" && k === "lastlogondate") return new Date(Date.now() - o.days * 864e5).toISOString().slice(0, 10); const f = Object.keys(o).find(x => x.toLowerCase() === k); return f === undefined ? undefined : o[f]; };
-const psLike = p => new RegExp("^" + String(p).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i");
-const psTest = text => { // "$_.Department -eq 'Sales'" or "Department -eq Sales"
-  const m = text.replace(/^\{|\}$/g, "").trim().match(/^\(?\s*(?:\$_\.)?(\w+)(?:\s+-(eq|ne|gt|lt|ge|le|like|notlike|match|notmatch)\s+(.+?))?\s*\)?$/i);
-  if (!m) throw "That filter is too complex for this lab. Use one comparison, such as { $_.Department -eq 'Sales' }.";
-  const val = (m[3] || "").replace(/["']/g, "").replace(/^\$(true|false)$/i, "$1"), op = (m[2] || "").toLowerCase();
-  const unit = val.match(/^(\d+)(KB|MB|GB)$/i), num = unit ? +unit[1] * 1024 ** ({ kb: 1, mb: 2, gb: 3 }[unit[2].toLowerCase()]) : Number(val);
-  return o => {
-    const x = psProp(o, m[1]); if (x === undefined) return op === "ne" || op === "notlike" || op === "notmatch";
-    const same = String(x).toLowerCase() === val.toLowerCase(), a = typeof x === "number" ? x : String(x).toLowerCase(), b = typeof x === "number" ? num : val.toLowerCase();
-    return { "": !!x, eq: same, ne: !same, gt: a > b, lt: a < b, ge: a >= b, le: a <= b, like: psLike(val).test(x), notlike: !psLike(val).test(x), match: String(x).toLowerCase().includes(val.toLowerCase()), notmatch: !String(x).toLowerCase().includes(val.toLowerCase()) }[op];
-  };
-};
-const psList = v => String(v).split(",").map(x => x.trim()).filter(Boolean);
-const psNeed = (v, name) => { if (v == null || v === true || v === "") throw `Cannot process command because of a missing mandatory parameter: ${name}.`; return v; };
-const psUser = (c, id) => { const u = (c.st.users || []).find(u => [u.SamAccountName, u.Name].some(x => x.toLowerCase() === String(id).toLowerCase())); if (!u) throw `Cannot find an object with identity: '${id}' under: 'DC=contoso,DC=local'.`; return u; };
-const psWho = (c, p, inp) => inp ? inp.map(o => psUser(c, o.SamAccountName || o.Name)) : psList(psNeed(p.n.identity ?? p.pos[0], "Identity")).map(x => psUser(c, x));
-const psDo = (p, list, label, fn) => { if (p.n.whatif && p.n.whatif !== "$false") return list.map(o => `What if: Performing the operation "${label}" on target "${o.FullName || o.Name}".`).join("\n"); list.forEach(fn); return p.n.passthru ? list : null; };
-const psGroup = (c, p) => { const id = String(psNeed(p.n.identity ?? p.pos[0], "Identity")), g = Object.keys(c.st.groups || {}).find(x => x.toLowerCase() === id.toLowerCase()); if (!g) throw `Cannot find an object with identity: '${id}' under: 'DC=contoso,DC=local'.`; return g; };
-const psFiles = (c, path, recurse) => {
-  const p = path.replace(/\//g, "\\").replace(/\\+$/, ""), low = p.toLowerCase(), all = c.st.files || [];
-  if (/[*?]/.test(p)) return all.filter(f => psLike(p).test(f.FullName));
-  const exact = all.filter(f => f.FullName.toLowerCase() === low); if (exact.length) return exact;
-  const under = all.filter(f => f.FullName.toLowerCase().startsWith(low + "\\"));
-  if (!under.length && !/^(c:|d:|c:\\windows\\system32\\spool\\printers|d:\\shares(\\temp)?)$/i.test(p)) throw `Cannot find path '${path}' because it does not exist.`;
-  if (recurse) return under;
-  const dirs = new Set(), out = [];
-  under.forEach(f => { const rest = f.FullName.slice(p.length + 1); if (rest.includes("\\")) dirs.add(p + "\\" + rest.split("\\")[0]); else out.push(f); });
-  return [...[...dirs].map(d => ({ _t: "file", Length: "", Name: d.split("\\").pop(), FullName: d })), ...out];
-};
-const psSvc = (c, p, inp) => { const names = inp ? inp.map(x => x.Name) : p.n.name ?? p.pos[0] ? psList(p.n.name ?? p.pos[0]) : ["*"], all = c.st.services || []; const r = all.filter(s => names.some(n => psLike(n).test(s.Name) || psLike(n).test(s.DisplayName))); if (!r.length) throw `Cannot find any service with service name '${names[0]}'.`; return r; };
-const psSet = (label, status) => (c, p, inp) => { if (!inp) psNeed(p.n.name ?? p.pos[0], "Name"); return psDo(p, psSvc(c, p, inp), label, s => { s.Status = status; }); };
-const PS = {
-  "get-aduser": (c, p) => {
-    if (p.n.filter == null) return [psUser(c, psNeed(p.n.identity ?? p.pos[0], "Filter (try -Filter * or -Identity <name>)"))];
-    return c.st.users ? c.st.users.filter(p.n.filter === "*" ? () => true : psTest(String(p.n.filter))) : [];
-  },
-  "search-adaccount": (c, p) => {
-    const days = p.n.timespan ? parseInt(p.n.timespan, 10) : 15;
-    if (!p.n.lockedout && !p.n.accountinactive && !p.n.accountdisabled) throw "Tell it what to search: -LockedOut, -AccountInactive -TimeSpan <days>, or -AccountDisabled.";
-    return (c.st.users || []).filter(u => (!p.n.lockedout || u.LockedOut) && (!p.n.accountinactive || u.days >= days) && (!p.n.accountdisabled || !u.Enabled)).map(u => ({ ...u, _cols: ["Name", "SamAccountName", "LastLogonDate", p.n.lockedout ? "LockedOut" : "Enabled"] }));
-  },
-  "unlock-adaccount": (c, p, inp) => psDo(p, psWho(c, p, inp), "Unlock", u => { u.LockedOut = false; }),
-  "disable-adaccount": (c, p, inp) => psDo(p, psWho(c, p, inp), "Set Enabled=False", u => { u.Enabled = false; }),
-  "enable-adaccount": (c, p, inp) => psDo(p, psWho(c, p, inp), "Set Enabled=True", u => { u.Enabled = true; }),
-  "get-adgroupmember": (c, p) => c.st.groups[psGroup(c, p)].map(s => ({ ...psUser(c, s), _t: "member" })),
-  "add-adgroupmember": (c, p) => { const g = psGroup(c, p); return psDo(p, psList(psNeed(p.n.members ?? p.pos[1], "Members")).map(x => psUser(c, x)), "Add to " + g, u => { if (!c.st.groups[g].includes(u.SamAccountName)) c.st.groups[g].push(u.SamAccountName); }); },
-  "remove-adgroupmember": (c, p) => { const g = psGroup(c, p); return psDo(p, psList(psNeed(p.n.members ?? p.pos[1], "Members")).map(x => psUser(c, x)), "Remove from " + g, u => { c.st.groups[g] = c.st.groups[g].filter(s => s !== u.SamAccountName); }); },
-  "get-service": (c, p) => psSvc(c, p),
-  "stop-service": psSet("Stop-Service", "Stopped"),
-  "start-service": psSet("Start-Service", "Running"),
-  "restart-service": psSet("Restart-Service", "Running"),
-  "get-childitem": (c, p) => { const r = psFiles(c, String(p.n.path ?? p.pos[0] ?? "C:\\"), p.n.recurse); return p.n.filter ? r.filter(f => psLike(p.n.filter).test(f.Name)) : r; },
-  "remove-item": (c, p, inp) => {
-    const list = (inp || psList(psNeed(p.n.path ?? p.pos[0], "Path")).flatMap(x => psFiles(c, x, true))).filter(f => c.st.files.some(x => x.FullName === f.FullName));
-    if (c.sc.locked && c.sc.locked(c)) throw `Cannot remove item ${list[0] ? list[0].FullName : ""}: The process cannot access the file because it is being used by another process.`;
-    const msg = []; const r = psDo(p, list, "Remove File", f => {
-      if (c.sc.guard && c.sc.guard(f)) { c.pen += 25; msg.push(`${f.FullName} wasn't yours to delete. It comes back from last night's backup, and the owner is not happy (−25).`); return; }
-      c.st.files = c.st.files.filter(x => x.FullName !== f.FullName);
-    });
-    return msg.length ? msg.join("\n") : r;
-  },
-  "import-csv": (c, p) => { const f = String(psNeed(p.n.path ?? p.pos[0], "Path")), d = (c.st.csv || {})[f.toLowerCase()]; if (!d) throw `Could not find file '${f}'.`; return d; },
-  "get-content": (c, p) => { const f = String(psNeed(p.n.path ?? p.pos[0], "Path")), d = (c.st.csv || {})[f.toLowerCase()]; if (!d) throw `Cannot find path '${f}' because it does not exist.`; return ["Name,SamAccountName,Start", ...d.map(r => [r.Name, r.SamAccountName, r.Start].join(","))].join("\n"); },
-  "get-winevent": (c, p) => {
-    let r = c.st.events || []; const h = {};
-    if (p.n.filterhashtable) for (const m of String(p.n.filterhashtable).matchAll(/(\w+)\s*=\s*['"]?([^;'"}]+)/g)) h[m[1].toLowerCase()] = m[2].trim();
-    const log = p.n.logname ?? h.logname ?? p.pos[0]; psNeed(log, "LogName");
-    if (!/^system$/i.test(log)) return [];
-    if (h.id) r = r.filter(e => psList(h.id).includes(String(e.Id)));
-    return p.n.maxevents ? r.slice(0, +p.n.maxevents) : r;
-  },
-  "where-object": (c, p, inp) => { const op = Object.keys(p.n).find(k => /^(eq|ne|gt|lt|ge|le|like|notlike|match|notmatch)$/.test(k)); return (inp || []).filter(psTest(p.n.filterscript || (op ? `${p.pos[0] || p.n.property} -${op} ${p.n[op]}` : psNeed(p.pos.join(" "), "FilterScript")))); },
-  "sort-object": (c, p, inp) => { const k = String(p.n.property ?? p.pos[0] ?? "Name"), r = (inp || []).slice().sort((a, b) => { const x = psProp(a, k), y = psProp(b, k); return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y)); }); return p.n.descending ? r.reverse() : r; },
-  "select-object": (c, p, inp) => { let r = inp || []; if (p.n.first) r = r.slice(0, +p.n.first); if (p.n.last) r = r.slice(-p.n.last); const cols = psList(p.n.property ?? p.pos.join(",")); return cols.length && cols[0] !== "*" ? r.map(o => ({ ...o, _cols: cols })) : r; },
-  "measure-object": (c, p, inp) => { const k = p.n.property ?? p.pos[0], r = { Count: (inp || []).length }; if (k && p.n.sum) r.Sum = inp.reduce((a, o) => a + (+psProp(o, k) || 0), 0); return [{ ...r, _cols: Object.keys(r) }]; },
-  "foreach-object": (c, p, inp) => {
-    const body = String(p.n.process ?? p.pos[0] ?? ""); if (!/^\{.*\}$/.test(body)) throw "ForEach-Object needs a block: ForEach-Object { ... $_ ... }";
-    const out = []; for (const o of inp || []) { const r = psPipe(c, body.slice(1, -1).replace(/\$_\.(\w+)/g, (m, k) => `"${psProp(o, k) ?? ""}"`).replace(/\$_/g, `"${o.SamAccountName || o.FullName || o.Name}"`)); if (r) out.push(...(typeof r === "string" ? [r] : r)); }
-    return out.length && typeof out[0] === "string" ? out.join("\n") : out;
-  },
-  "format-table": (c, p, inp) => PS["select-object"](c, p, inp),
-  "format-list": (c, p, inp) => PS["select-object"](c, p, inp || []).map(o => ({ ...o, _list: true })),
-  "get-command": () => Object.keys(PS).map(k => k.replace(/(^|-)([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/Ad(?=[AGU])/, "AD")).join("\n"),
-  "get-help": (c, p) => { const n = String(p.pos[0] || p.n.name || "").toLowerCase(); return PS_HELP[n] || "Get-Help <command> explains a command. Known here: " + Object.keys(PS_HELP).join(", "); }
-};
-const PS_HELP = {
-  "search-adaccount": "Finds accounts by state.\n  Search-ADAccount -LockedOut\n  Search-ADAccount -AccountInactive -TimeSpan 90 -UsersOnly",
-  "unlock-adaccount": "Unlocks an account.\n  Unlock-ADAccount -Identity mjansen\n  <accounts> | Unlock-ADAccount",
-  "disable-adaccount": "Disables an account.\n  Disable-ADAccount -Identity mjansen -WhatIf\n  <accounts> | Disable-ADAccount",
-  "get-aduser": "Shows users.\n  Get-ADUser -Filter *\n  Get-ADUser -Filter \"Department -eq 'Sales'\"",
-  "add-adgroupmember": "Adds people to a group.\n  Add-ADGroupMember -Identity Sales-Users -Members mjansen",
-  "get-winevent": "Reads event logs.\n  Get-WinEvent -LogName System -MaxEvents 5\n  Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074} | Format-List",
-  "where-object": "Keeps the objects that fit.\n  ... | Where-Object { $_.Department -eq 'Sales' }\n  ... | Where-Object SamAccountName -notlike \"svc-*\"",
-  "foreach-object": "Runs a block for each object. $_ is the current one.\n  Import-Csv list.csv | ForEach-Object { Unlock-ADAccount -Identity $_.SamAccountName }",
-  "get-childitem": "Shows files and folders.\n  Get-ChildItem D:\\Shares -Recurse | Sort-Object Length -Descending",
-  "remove-item": "Deletes files.\n  Remove-Item D:\\Shares\\Temp\\file.iso -WhatIf",
-  "stop-service": "Stops a service. Also: Start-Service, Restart-Service, Get-Service.\n  Stop-Service -Name Spooler"
-};
-function psPipe(c, raw) {
-  let data = null;
-  for (const seg of psCut(raw, /(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^|"'{}])+/g)) {
-    const p = psParse(seg), f = PS[PS_ALIAS[p.cmd] || p.cmd];
-    if (!f) throw `${p.cmd} : The term '${p.cmd}' is not recognized as the name of a cmdlet, function, script file, or operable program.`;
-    if (typeof data === "string") break; // text, such as -WhatIf output, can't be piped on
-    data = f(c, p, data);
-  }
-  return data;
-}
-function psShow(d) {
-  if (d == null || d === "") return "";
-  if (typeof d === "string") return d;
-  if (!d.length) return "";
-  const cols = d[0]._cols || PS_COLS[d[0]._t] || Object.keys(d[0]).filter(k => k[0] !== "_"), cell = (o, k) => { const v = psProp(o, k); return v === undefined ? "" : typeof v === "boolean" ? (v ? "True" : "False") : String(v); };
-  if (d[0]._list) return d.map(o => cols.map(k => k.padEnd(14) + ": " + cell(o, k)).join("\n")).join("\n\n");
-  const cut = t => t.length > 60 ? t.slice(0, 57) + "..." : t; // like the real console: Format-List shows the full text
-  const w = cols.map((k, i) => i === cols.length - 1 ? 0 : Math.max(k.length, ...d.map(o => cell(o, k).length)));
-  const line = f => cols.map((k, i) => f(k).padEnd(w[i])).join("  ").trimEnd();
-  return [line(k => k), line(k => "-".repeat(k.length)), ...d.map(o => line(k => cut(cell(o, k))))].join("\n");
-}
+/* ---------- PowerShell lab: single commands at a prompt. The engine is in ps.js ---------- */
 const PS_LAB_HELP = "Useful here: Get-Command, Get-Help <command>, Get-ADUser, Search-ADAccount, Unlock-/Disable-ADAccount, Get-ADGroupMember, Add-ADGroupMember, Get-/Stop-/Start-Service, Get-ChildItem, Remove-Item, Import-Csv, Get-WinEvent, Where-Object, Sort-Object, Select-Object, ForEach-Object, -WhatIf, cls, hint, check";
 function runPS(c, cmd, a, raw) {
-  const sc = c.sc;
+  const sc = c.sc, w = c.st;
   if (cmd === "check" || cmd === "answer") {
     const [ok, msg] = sc.answer ? (cmd === "check" ? [null, "Type: answer <account name>"] : sc.answer.test(a.join(" ")) ? [true, sc.right] : [false, sc.wrong]) : cmd === "check" ? sc.check(c) : [null, "Type check when you think it's done."];
     if (ok) c.solved = true; else if (ok === false) c.fails++;
     return msg;
   }
-  try { return psShow(psPipe(c, raw)); } catch (e) { if (typeof e !== "string") throw e; return e; }
+  c.ps = c.ps || PSH.session(); w.easy = true; w.hurt = 0;
+  if (sc.locked) w.lock = () => sc.locked(c);
+  if (sc.guard) w.guard = f => !!sc.guard({ FullName: f });
+  const r = PSH.run(raw, w, c.ps); c.pen += 25 * w.hurt;
+  return r.log;
+}
+
+/* ---------- engine: admin portal. Settings, tests that use those settings, and hand in (scenarios in admin.js) ---------- */
+function portal(el, items, done) {
+  let i = 0; const scores = [];
+  const show = () => {
+    const t = items[i], s = { ...t.s }, unsafe = new Set(); let fails = 0, hints = 0;
+    el.innerHTML = `<div class="qhead"><span>${esc(t.title)}</span><span>${i + 1} of ${items.length}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>
+      <div class="note brief"><p>${esc(t.brief)}</p></div>
+      <div class="ad"><div class="card">${t.panes.map(([n, info, f]) => `<section class="pane"><h3>${esc(n)}</h3>${info ? `<p class="muted">${esc(info)}</p>` : ""}${Object.entries(f).map(([k, [l, o]]) => `<div class="field" role="group" aria-label="${esc(l)}"><h4>${esc(l)}</h4><div class="ctl">${o.map((v, x) => `<button class="sw" data-k="${k}" data-x="${x}">${esc(v)}</button>`).join("")}</div></div>`).join("")}</section>`).join("")}</div>
+      <div><div class="card"><h3>Test it</h3><p class="muted">A test uses the settings as they are now. Testing is free.</p><div class="ctl">${t.tests.map(([l], x) => `<button class="sw" data-t="${x}">${esc(l)}</button>`).join("")}</div><div class="slog polog" role="log" aria-label="Test results" tabindex="0"></div></div></div></div>
+      <div class="row"><button class="btn" id="poGo">Hand in</button><button class="btn ghost" id="poHint">Hint (−15)</button></div><div class="fbx" role="status"></div>`;
+    const F = Object.assign({}, ...t.panes.map(p => p[2])), box = $(".fbx", el), log = $(".polog", el);
+    const draw = () => $$("[data-k]", el).forEach(b => { const on = F[b.dataset.k][1][+b.dataset.x] === s[b.dataset.k]; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on); });
+    $$("[data-k]", el).forEach(b => b.onclick = () => { s[b.dataset.k] = F[b.dataset.k][1][+b.dataset.x]; draw(); });
+    $$("[data-t]", el).forEach(b => b.onclick = () => { const [l, run] = t.tests[+b.dataset.t], d = document.createElement("div"); d.innerHTML = `<b>${esc(l)}</b>\n${esc(run(s))}`; log.appendChild(d); log.scrollTop = log.scrollHeight; });
+    $("#poHint", el).onclick = () => { if (hints >= t.hints.length) return; box.insertAdjacentHTML("beforeend", `<div class="fb"><strong>Hint ${hints + 1}.</strong> ${esc(t.hints[hints])}</div>`); if (++hints === t.hints.length) $("#poHint", el).disabled = true; box.lastChild.scrollIntoView({ block: "nearest" }); };
+    $("#poGo", el).onclick = () => {
+      const bad = t.bad ? t.bad(s) : "", msg = bad || t.check(s);
+      $$(".fb.bad", box).forEach(x => x.remove());
+      if (msg) { if (bad) unsafe.add(bad); else fails++; box.insertAdjacentHTML("beforeend", `<div class="fb bad"><strong>${bad ? "Stop, this does damage (−20)." : "Not yet (−10)."}</strong> ${esc(msg)}</div>`); box.lastChild.scrollIntoView({ block: "nearest" }); return; }
+      const sc = clamp(100 - 10 * fails - 15 * hints - 20 * unsafe.size); scores.push(sc);
+      $$("[data-k],[data-t],#poGo,#poHint", el).forEach(b => { b.disabled = true; });
+      box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong> ${esc(t.why)}<div class="row"><button class="btn" id="poN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
+      $("#poN", el).focus(); $("#poN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `Scores: ${scores.join(", ")}. Handing in too early, hints and unsafe settings cost points. Testing is free.`); };
+    };
+    draw();
+  };
+  show();
+}
+
+/* ---------- engine: write a script. It runs in ps.js on made-up companies (tasks in scripts.js) ---------- */
+const drafts = {}; // unfinished scripts, until the game closes
+function scripting(el, items, done) {
+  let i = 0; const scores = [];
+  const show = () => {
+    const t = items[i]; let fails = 0, hints = 0;
+    el.innerHTML = `<div class="qhead"><span>${esc(t.title)}</span><span>${i + 1} of ${items.length}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>
+      <div class="note brief"><p>${esc(t.brief)}</p></div>
+      <label for="scT"><strong>Your script</strong></label><textarea id="scT" class="code" rows="${Math.max(10, t.start.split("\n").length + 4)}" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off">${esc(drafts[t.title] ?? t.start)}</textarea>
+      <div class="ctl keys" role="group" aria-label="Insert a character">${["$", "$_.", "{ }", "( )", "|", '"', "-", "="].map(k => `<button class="sw" data-ins="${esc(k)}">${esc(k)}</button>`).join("")}</div>
+      <div class="row"><button class="btn ghost" id="scRun">Run</button><button class="btn" id="scGo">Check</button><button class="btn ghost" id="scHint">Hint (−15)</button><button class="btn ghost" id="scNew">Start over</button><button class="btn ghost" id="scShow" hidden>Show a good script</button></div>
+      <div class="fbx" role="status"></div>
+      <div class="term"><div class="tb"><span>Windows PowerShell</span><button class="tbx" id="scHelp">Which commands?</button></div><div class="out" id="scOut" tabindex="0" role="log" aria-label="Output"><div class="sys">Run tries your script on a made-up company. Check tries it on two, and compares the result.</div></div></div>`;
+    const ta = $("#scT", el), out = $("#scOut", el), box = $(".fbx", el);
+    const print = l => { out.innerHTML = l.map(x => `<div class="${x.c}">${esc(x.show || x.t)}</div>`).join("") || '<div class="sys">No output, and no errors.</div>'; };
+    const say = (cls, html) => { box.insertAdjacentHTML("beforeend", `<div class="fb ${cls}">${html}</div>`); box.lastChild.scrollIntoView({ block: "nearest" }); };
+    const put = x => { ta.focus(); const a = ta.selectionStart, pair = /^(.) (.)$/.exec(x); ta.setRangeText(x, a, ta.selectionEnd, "end"); drafts[t.title] = ta.value; if (pair) ta.selectionStart = ta.selectionEnd = a + 2; };
+    $$("[data-ins]", el).forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => put(b.dataset.ins); }); // keep the phone's keyboard open
+    ta.onkeydown = e => { if (e.key !== "Enter" || e.isComposing) return; e.preventDefault(); const before = ta.value.slice(0, ta.selectionStart), line = before.slice(before.lastIndexOf("\n") + 1); put("\n" + /^\s*/.exec(line)[0] + (/\{\s*$/.test(line) ? "    " : "")); };
+    ta.oninput = () => { drafts[t.title] = ta.value; const b = $("#scNew", el); delete b.dataset.sure; b.textContent = "Start over"; };
+    $("#scNew", el).onclick = e => { const b = e.currentTarget; if (ta.value !== t.start && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Erase my script?"; return; } delete b.dataset.sure; b.textContent = "Start over"; ta.value = t.start; delete drafts[t.title]; ta.focus(); };
+    $("#scRun", el).onclick = () => print(PSH.run(ta.value, t.world(0)).log);
+    $("#scHelp", el).onclick = () => print([{ t: "Get-Help <command> explains a command, in your script or here.\n\n" + PSH.commands().filter(c => c.includes("-")).sort().join("  "), c: "" }]);
+    $("#scHint", el).onclick = () => { if (hints >= t.hints.length) return; say("", `<strong>Hint ${hints + 1}.</strong> <span class="mono">${esc(t.hints[hints])}</span>`); if (++hints === t.hints.length) { $("#scHint", el).disabled = true; $("#scShow", el).hidden = false; } };
+    const finish = (sc, head) => {
+      scores.push(sc); delete drafts[t.title]; $$("#scRun,#scGo,#scHint,#scShow,#scNew,[data-ins]", el).forEach(b => { b.disabled = true; }); ta.readOnly = true;
+      box.innerHTML = `<div class="fb good"><strong>${head}</strong> ${esc(t.learn)}<details${sc > 40 ? "" : " open"}><summary>One good script</summary><pre class="code">${esc(t.good)}</pre></details><div class="row"><button class="btn" id="scN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
+      $("#scN", el).focus(); $("#scN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `Scores: ${scores.join(", ")}. Run is free. A wrong check costs 10, a hint 15, and a script that works is always worth 45 or more.`); };
+    };
+    $("#scShow", el).onclick = () => finish(40, "This one counts as 40.");
+    $("#scGo", el).onclick = () => {
+      const m = G.tryScript(t, ta.value); $$(".fb.bad", box).forEach(x => x.remove());
+      if (m) {
+        const r = PSH.run(ta.value, t.world(0)), free = r.missing && !t.start.includes(r.missing); print(r.log); if (!free) fails++; // a real command this lab doesn't have costs nothing
+        return say("bad", `<strong>Not yet (${free ? "no points lost" : "−10"}).</strong> ${free ? `${esc(r.missing)} isn't part of this lab. If it is a real command, your script may well be right. Try it another way here. ` : ""}${esc(m)}`);
+      }
+      const sc = Math.max(45, clamp(100 - 10 * fails - 15 * hints)); finish(sc, `It works for both companies. Score ${sc}.`);
+    };
+  };
+  show();
 }
 
 /* ---------- engine: cloud admin (Microsoft 365, Entra ID and Intune) ---------- */
@@ -1540,24 +1485,27 @@ function writeJob(el, items, done) {
 
 /* ---------- lessons, and the page that links the game to real work ---------- */
 const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4><dl>${L.know.map(([w, m]) => `<div><dt>${esc(w)}</dt><dd>${esc(m)}</dd></div>`).join("")}</dl><h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`;
-const labText = L => esc(L.lab.t) + (L.lab.u ? ` <a href="${esc(L.lab.u)}" target="_blank" rel="noopener">${esc(new URL(L.lab.u).hostname.replace("www.", ""))}</a>` : "");
-const labDone = id => (S.labs || {})[id] > 0;
-const ROLES = ["repair or bench technician", "first-line service desk", "desktop or second-line support", "junior system administrator", "support team lead"];
+const link = (t, u) => esc(t) + (u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace("www.", ""))}</a>` : "");
+// Three real tasks per skill. Their keys in the save: id, id:2 and id:3 (the first one existed before the other two).
+const labKeys = id => [id, id + ":2", id + ":3"], LABS = ["Try it", "Build it", "Prove it"];
+const labTasks = L => [link(L.lab.t, L.lab.u), esc(L.more[0]), esc(L.more[1])];
+const ticked = k => (S.labs || {})[k] > 0, labDone = id => labKeys(id).every(ticked), labCount = () => allJobs.reduce((n, j) => n + labKeys(j.id).filter(ticked).length, 0);
+const ROLES = ["repair or bench technician", "first-line service desk", "desktop or second-line support", "junior system administrator", "support team lead", "system administrator"];
 function readyCard() {
-  const n = allJobs.filter(j => passed(j.id)).length, m = allJobs.filter(j => labDone(j.id)).length;
-  return `<section class="card"><h3>Ready for real work</h3><p class="muted">What you can do in the game, and what you did for real.</p><div class="stats"><div><b>${n}</b><span>of ${allJobs.length} skills passed here</span></div><div><b>${m}</b><span>of ${allJobs.length} done for real</span></div></div><button class="btn" id="readyGo">Open my checklist</button></section>`;
+  const n = allJobs.filter(j => passed(j.id)).length;
+  return `<section class="card"><h3>Ready for real work</h3><p class="muted">What you can do in the game, and what you did for real.</p><div class="stats"><div><b>${n}</b><span>of ${allJobs.length} skills passed here</span></div><div><b>${labCount()}</b><span>of ${allJobs.length * 3} real tasks done</span></div></div><button class="btn" id="readyGo">Open my checklist</button></section>`;
 }
 function openReady() {
   stop(); S.cur = { t: "ready" };
-  const el = frame("Ready for real work", "The game gives you practice. A real job also asks for proof. Do each task outside the game, tick it off, and it becomes a line for your CV.");
+  const el = frame("Ready for real work", "The game gives you practice. A real job also asks for proof. Each skill has three tasks outside the game: try it, build it, prove it. Tick off all three, and it becomes a line for your CV.");
   const draw = () => {
-    let lvl = -1; for (let i = 0; i < 5; i++) if (jobsPassed(i) && examPassed(i) && G.stages[i].jobs.every(j => labDone(j.id))) lvl = i; else break;
+    let lvl = -1; for (let i = 0; i < N; i++) if (jobsPassed(i) && examPassed(i) && G.stages[i].jobs.every(j => labDone(j.id))) lvl = i; else break;
     const cv = allJobs.filter(j => labDone(j.id) && G.lessons[j.id].cv).map(j => G.lessons[j.id].cv);
-    el.innerHTML = `<div class="fb ${lvl >= 0 ? "good" : ""}" style="margin:0 0 16px"><strong>${lvl >= 0 ? `You have a good base to apply for: ${ROLES[lvl]}.` : "Not there yet, and that's fine."}</strong> ${lvl < 4 ? `Next: finish stage ${lvl + 2} in the game and its real tasks, for ${ROLES[lvl + 1]}.` : ""} This is practice, not a diploma or work experience. Many employers also ask for a certificate such as CompTIA A+, or a period of work experience.</div>
-      ${G.stages.map((s, i) => `<section class="labs"><h3>${i + 1}. ${esc(s.name)}</h3>${s.jobs.map(j => { const L = G.lessons[j.id], sc = S.done[j.id]; return `<div class="lab"><input type="checkbox" id="lab-${j.id}" data-lab="${j.id}" ${labDone(j.id) ? "checked" : ""}><div><label for="lab-${j.id}">${esc(L.skill)}</label><p>${labText(L)}</p><small class="muted">In the game: ${sc == null ? "not played yet" : (sc >= PASS ? "passed, best " : "not passed, best ") + sc}</small></div></div>`; }).join("")}</section>`).join("")}
-      <section class="card"><h3>Lines for your CV</h3>${cv.length ? `<ul id="cvL">${cv.map(l => `<li>${esc(l)}</li>`).join("")}</ul><p class="muted">Only use a line you can explain and show: a photo, notes or a screenshot of what you did.</p><button class="btn" id="cvC">Copy the lines</button>` : `<p class="muted">Tick off what you did for real, and the lines appear here.</p>`}</section>`;
+    el.innerHTML = `<div class="fb ${lvl >= 0 ? "good" : ""}" style="margin:0 0 16px"><strong>${lvl >= 0 ? `You have a good base to apply for: ${ROLES[lvl]}.` : "Not there yet, and that's fine."}</strong> ${lvl < N - 1 ? `Next: finish stage ${lvl + 2} in the game and its real tasks, for ${ROLES[lvl + 1]}.` : ""} This is practice, not a diploma or work experience. Employers also look at certificates and work experience, for an administrator most of all.</div>
+      ${G.stages.map((s, i) => `<section class="labs"><h3>${i + 1}. ${esc(s.name)}</h3>${s.jobs.map(j => { const L = G.lessons[j.id], sc = S.done[j.id], n = labKeys(j.id).filter(ticked).length; return `<div class="skill" role="group" aria-label="${esc(L.skill)}"><h4>${esc(L.skill)} <small class="muted">${n} of 3 · in the game: ${sc == null ? "not played yet" : (sc >= PASS ? "passed, best " : "not passed, best ") + sc}</small></h4>${labKeys(j.id).map((k, x) => `<div class="lab"><input type="checkbox" id="lab-${k.replace(":", "-")}" data-lab="${k}" aria-describedby="labd-${k.replace(":", "-")}" ${ticked(k) ? "checked" : ""}><div><label for="lab-${k.replace(":", "-")}">${LABS[x]}</label><p id="labd-${k.replace(":", "-")}">${labTasks(L)[x]}</p></div></div>`).join("")}</div>`; }).join("")}</section>`).join("")}
+      <section class="card"><h3>Lines for your CV</h3>${cv.length ? `<ul id="cvL">${cv.map(l => `<li>${esc(l)}</li>`).join("")}</ul><p class="muted">Only use a line you can explain and show: a photo, notes or a screenshot of what you did.</p><button class="btn" id="cvC">Copy the lines</button>` : `<p class="muted">Finish all three tasks of a skill, and its line appears here.</p>`}</section>`;
     // The time decides which device was last, so unticking also syncs. Negative means unticked.
-    $$("[data-lab]", el).forEach(x => x.onchange = () => { const id = x.dataset.lab; S.labs = { ...S.labs, [id]: x.checked ? Date.now() : -Date.now() }; persist(); renderSide(); draw(); $("#lab-" + id, el).focus({ preventScroll: true }); });
+    $$("[data-lab]", el).forEach(x => x.onchange = () => { const id = x.dataset.lab; S.labs = { ...S.labs, [id]: x.checked ? Date.now() : -Date.now() }; persist(); renderSide(); draw(); $("#lab-" + id.replace(":", "-"), el).focus({ preventScroll: true }); });
     const c = $("#cvC", el); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(cv.map(l => "- " + l).join("\n")); c.textContent = "Copied"; } catch (e) { c.textContent = "Select the text and copy it yourself"; } };
   };
   draw(); renderSide(); drawRoute();
@@ -1620,7 +1568,7 @@ function start(data) {
   const local = loadLocal();
   if (data && data.v) S = Object.assign(fresh(), data);
   else if (local && local.v) S = Object.assign(fresh(), local);
-  view = Math.min(S.stage, 4);
+  view = curStage();
   renderAll(); openCurrent();
   if (IN_APP) { syncLabel(); syncNow(); } else initCloud();
 }
