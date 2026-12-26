@@ -545,3 +545,17 @@ function f { param([Alias('cn','host')][string]$ComputerName) "<$ComputerName>" 
 "aa bb cd" -replace '(\w)\1', '<$1>'; "x1y22" -split '(?<=\d)(?=\D)'
 ---
 "AB" -match ([regex]'ab'); "AB" -replace ([regex]'b'), "x"; "SRV-12" -match 'SRV-[0-9]+'; "a1" -match '(?<=a)\d'
+---
+switch -Regex ("ABC") { ([regex]'abc') { "hit" } default { "no" } }
+---
+"AAA","aa" -match [regex]'a+'; "AAA","aa" -notmatch [regex]'a+'; "AAA","aa" -cnotmatch 'a+'; "AAA" -cnotmatch 'a'
+---
+"Sales" -cnotlike "s*"; "Sales" -cnotlike "S*"; "Sales","sales" -cnotlike "S*"; "Sales" -inotlike "s*"
+---
+"A","b" -ccontains "a"; "A","b" -cnotcontains "a"; "a" -cin "A","b"; "a" -cnotin "A","b"; "a" -iin "A","b"
+---
+function f { [CmdletBinding()] param([Parameter(ValueFromPipelineByPropertyName)][Alias('Name')][string]$ComputerName) process { "<$ComputerName>" } }; [pscustomobject]@{ Name = "PC1" }, [pscustomobject]@{ ComputerName = "PC2" } | f
+---
+"aXbxc" -csplit "x"; "aXbxc" -split "x"; "aXbxc" -split ([regex]"x")
+---
+function f { [CmdletBinding()] param([Parameter(ValueFromPipelineByPropertyName)][string]$Name = "none", [Parameter(ValueFromPipelineByPropertyName)][int]$Size) process { "$Name $Size" } }; [pscustomobject]@{ Name = "A"; Size = 3 }, [pscustomobject]@{ Other = 1 }, [pscustomobject]@{ Size = 5 } | f

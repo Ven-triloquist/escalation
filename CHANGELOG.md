@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- **A main screen.** The game now opens on your own overview: what's next, your goal and how far you are, today's shift, what you've achieved, your certificates, your real tasks, and the jobs worth another try. It also points out jobs that were added to stages you already finished. One tap brings you to your next job.
+- **A Home button,** at the bottom on the phone and at the top on a laptop. The phone's back gesture also goes to the main screen first, and only then leaves the app.
+- **Going home doesn't cost you your job.** A job you leave halfway stays open and its clock stands still, until you open something else or close the game.
+- **The practice PowerShell** handles a few more details like the real one, such as `-cnotlike` and `[Alias()]` with pipeline input.
+
 ## 0.7.1
 
 - **No more freezing on search patterns.** Some patterns in a script (a repeat inside a repeat, like `(a+)+`) could run forever. They now stop with a clear message, and you keep your script.

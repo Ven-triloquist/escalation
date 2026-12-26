@@ -48,7 +48,7 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 .wsh p{color:var(--mut);max-width:68ch}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
 .side{display:grid;gap:16px}
-.side h2{font-size:28px}
+.side h2{font-size:28px;overflow-wrap:anywhere}
 .role{color:var(--mut);margin:0 0 4px;font-weight:600}
 .jobs{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
 .jb{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px}
@@ -67,7 +67,8 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 .real span{color:var(--mut);font-size:14px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-bottom:12px}
 .stats b{display:block;font-size:24px;line-height:1.1}
-.stats span{font-size:13px;color:var(--mut)}
+.stats:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.stats span{display:block;line-height:1.35;font-size:13px;color:var(--mut)}
 .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:600;min-height:44px}
 .btn:hover{filter:brightness(1.08)}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -210,12 +211,30 @@ tr.sel td{background:var(--okbg)}
 /* sync status in the header: a button inside the apps, plain text on the web */
 .savebtn{background:none;border:0;padding:0;color:#dfe6ff;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:24px;text-align:right}
 #syncCard.flash{outline:3px solid var(--note);outline-offset:3px}
+/* the main screen: what to do next, the goal, what you achieved */
+[hidden]{display:none!important}
+.homebtn{float:right;margin:8px 0 0 20px;background:none;color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:10px;padding:8px 16px;min-height:44px;font-weight:600}
+body.athome .homebtn{visibility:hidden}
+body.athome #jbHome{color:var(--blueink)}
+.home{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:16px;align-items:start}
+.home h2{margin:0}
+.home h2:focus,.ws:focus{outline:none}
+.home>h2,.home>.wide,.home>.note{grid-column:1/-1}
+.home .note .btn{margin-top:14px}
+.home .note p{max-width:68ch}
+.home .jobs{margin-top:10px}
+.certs{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(8.5em,30%)),1fr));gap:8px}
+.certs li{align-content:start;line-height:1.35;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;display:grid;font-size:14px;color:var(--mut)}
+.certs li.got{background:var(--note);color:var(--noteink);border:1px solid transparent}
+.certs b{font-size:16px;line-height:1.25}
 /* phone and narrow windows: job bar at the bottom, job list as a bottom sheet */
 .jobbar{display:none}
 @media(max-width:900px){
   body{padding-bottom:76px}
   .jobbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:12px;align-items:center;justify-content:space-between;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(10,14,25,.08)}
-  .jobbar div{display:grid;min-width:0}
+  .jobbar div{display:grid;min-width:0;flex:1}
+  .jobbar .xbtn{margin:0 -4px 0 -10px}
+  .homebtn{display:none}
   .jobbar small{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .jobbar b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .jobbar .btn{flex:none}
@@ -305,6 +324,7 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
   <div class="toprow">
     <div>
       <h1>Escalation</h1>
+      <button class="homebtn" id="homeGo">Home</button>
       <p class="sub">From your first PC to running the whole network.</p>
     </div>
     <div class="me" aria-live="polite">
@@ -316,11 +336,12 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
   <div class="route"><svg id="route" role="group" aria-label="Career route"></svg></div>
 </header>
 <main>
-  <section class="ws" id="ws" aria-live="polite"><p class="muted">Loading the help desk…</p></section>
+  <section id="home"></section>
+  <section class="ws" id="ws" aria-live="polite" hidden><p class="muted">Loading the help desk…</p></section>
   <aside class="side" id="side"></aside>
 </main>
 <p class="foot">Every person, company, domain and address in this game is made up. Contoso is Microsoft's own sample company name. The certificates are game certificates. The linked real-world names show where to practise each skill next.<span id="ver"></span></p>
-<nav class="jobbar" id="jobbar" aria-label="Current job"><div><small id="jbStage"></small><b id="jbJob"></b></div><button class="btn" id="jbOpen" aria-haspopup="dialog">Jobs</button></nav>
+<nav class="jobbar" id="jobbar" aria-label="Home and jobs"><button class="xbtn" id="jbHome" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button><div><small id="jbStage"></small><b id="jbJob"></b></div><button class="btn" id="jbOpen" aria-haspopup="dialog">Jobs</button></nav>
 <dialog class="sheet" id="sheet" aria-labelledby="shTitle"></dialog>
 <script src="data.js"></script>
 <script src="ps.js"></script>

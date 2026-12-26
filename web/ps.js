@@ -154,7 +154,7 @@ const cmp = (a, b) => { // the left side decides the type
 /* ---------- parser ---------- */
 const BIN = [ // low to high
   ["and", "or", "xor"], ["band", "bor"],
-  ["eq", "ne", "gt", "ge", "lt", "le", "like", "notlike", "match", "notmatch", "contains", "notcontains", "in", "notin", "replace", "split", "join", "is", "isnot", "as", "ceq", "cne", "clike", "cmatch", "creplace"],
+  ["eq", "ne", "gt", "ge", "lt", "le", "like", "notlike", "match", "notmatch", "contains", "notcontains", "in", "notin", "replace", "split", "join", "is", "isnot", "as", "ceq", "cne", "clike", "cnotlike", "cmatch", "cnotmatch", "ccontains", "cnotcontains", "cin", "cnotin", "creplace", "csplit"],
   ["+", "-"], ["*", "/", "%"], ["f"], [".."]
 ];
 const typeId = t => t.toLowerCase().replace(/^system\./, "").replace(/^(io|text\.regularexpressions|management\.automation)\.(?=(path|file|directory|regex|psobject|pscustomobject)$)/, "").replace(/^(collections\.)?(generic\.)?list\[.*$/, "list").replace(/^collections\.arraylist$/, "arraylist");
@@ -237,7 +237,7 @@ class Parser {
       const p = this.i; this.ws(); const line = this.line(); let op = null; const r = this.s.slice(this.i, this.i + 14);
       if (BIN[l][0].length === 1 && !/[a-z]/.test(BIN[l][0])) { if (BIN[l].includes(r[0]) && !/^([-+*\/%])=/.test(r) && !/^(\+\+|--)/.test(r) && !/^-[a-z]/i.test(r)) op = r[0]; }
       else if (BIN[l][0] === "..") { if (r.startsWith("..")) op = ".."; }
-      else { const m = /^-([a-z]+)\b/i.exec(r); if (m) { const o = m[1].toLowerCase(), base = o.replace(/^i(?=(eq|ne|gt|ge|lt|le|like|match|replace|split|contains|in)$)/, ""); if (BIN[l].includes(base)) { op = base; this.i += m[0].length; } else if (l === 0 && !BIN.some(x => x.includes(base))) this.err(`Unexpected token '-${m[1]}' in expression or statement.`); } }
+      else { const m = /^-([a-z]+)\b/i.exec(r); if (m) { const o = m[1].toLowerCase(), base = o.replace(/^i(?=(eq|ne|gt|ge|lt|le|like|match|replace|split|contains|in|notlike|notmatch|notcontains|notin)$)/, ""); if (BIN[l].includes(base)) { op = base; this.i += m[0].length; } else if (l === 0 && !BIN.some(x => x.includes(base))) this.err(`Unexpected token '-${m[1]}' in expression or statement.`); } }
       if (!op) { this.i = p; return a; }
       if (/^[^a-z]/.test(op)) this.i += op.length;
       this.nl(); if (this.i >= this.s.length || /[)}|;]/.test(this.s[this.i])) this.err(`You must provide a value expression following the '${/[a-z]/.test(op) ? "-" + op : op}' operator.`);
@@ -322,6 +322,7 @@ const fmt = (f, a) => f.replace(/\{\{|\}\}|\{(\d+)(?:,(-?\d+))?(?::([^}]+))?\}/g
   else s = v instanceof Date ? fmtDate(v) : str(v);
   return w ? (+w < 0 ? s.padEnd(-w) : s.padStart(+w)) : s;
 });
+const isRex = x => !!x && x._t === "regex"; // a [regex] object keeps its own rule for capitals, except in switch and -split
 const rex = (p, f) => { p = str(p); const opt = /^\(\?([ims]+)\)/i.exec(p); if (opt) { p = p.slice(opt[0].length); f = [...new Set(f + opt[1].toLowerCase())].join(""); } if (/\(\?>|\(\?[a-z]*[nx-][a-z-]*\)|(?:^|[^\\])(?:\\\\)*\\[AZzGpP]|\(\?[#']|\[[^\]]*-\[/.test(p)) lacking = "The pattern " + p; try { return new SafeRe(String(p).replace(/\(\?<(\w+)>/g, "(?<$1>"), f); } catch (e) { throw new PSErr(`parsing "${p}" - the pattern is not valid, or this lab doesn't know it.`); } };
 
 class Machine {
@@ -420,7 +421,7 @@ class Machine {
         if (e.op === "and") return truth(this.ev(e.a, sc)) && truth(this.ev(e.b, sc));
         if (e.op === "or") return truth(this.ev(e.a, sc)) || truth(this.ev(e.b, sc));
         const a = this.ev(e.a, sc), b = this.ev(e.b, sc);
-        if (/match$/.test(e.op) && !Array.isArray(a)) { const m = this.matches(a, b, e.op[0] === "c" ? "" : "i", sc); return e.op.startsWith("not") ? !m : !!m; }
+        if (/match$/.test(e.op) && !Array.isArray(a)) { const m = this.matches(a, b, e.op[0] === "c" || isRex(b) ? "" : "i", sc); return e.op.includes("not") ? !m : !!m; }
         return this.bin(e.op, a, b);
       }
       case "member": return this.member(e, sc);
@@ -430,7 +431,7 @@ class Machine {
     }
     throw new PSErr("This kind of statement isn't part of the practice shell.");
   }
-  matches(a, b, f, sc) { if (b && b._t === "regex") f = ""; const m = str(a).match(rex(str(b), f)); if (m) { const h = new Hash(); m.forEach((x, i) => { if (x !== undefined) h.set(i, x); }); Object.entries(m.groups || {}).forEach(([k, v]) => h.set(k, v)); sc.v.set("matches", h); } return m; }
+  matches(a, b, f, sc) { const m = str(a).match(rex(str(b), f)); if (m) { const h = new Hash(); m.forEach((x, i) => { if (x !== undefined) h.set(i, x); }); Object.entries(m.groups || {}).forEach(([k, v]) => h.set(k, v)); sc.v.set("matches", h); } return m; }
   bin(op, a, b) {
     switch (op) {
       case "+": if ((Array.isArray(a) || typeof a === "string") && a.length > 1e6) throw tooBig(); if (Array.isArray(a)) this.steps += a.length >> 5; if (Array.isArray(a)) return a.concat(Array.isArray(b) ? b : [b]); if (a instanceof Hash && b instanceof Hash) { const h = new Hash(); [a, b].forEach(x => x.keys().forEach(k => h.set(k, x.get(k)))); return h; } if (a instanceof Date) return new Date(+a + (b instanceof Span ? b.ms : 0)); if (a == null) return b; if (typeof a === "number" || typeof a === "boolean") return num(a) + num(b); if (typeof a === "string") return a + str(b); throw new PSErr(`Method invocation failed because [${typeName(a)}] does not contain a method named 'op_Addition'.`);
@@ -443,11 +444,12 @@ class Machine {
       case "xor": return truth(a) !== truth(b); case "band": return num(a) & num(b); case "bor": return num(a) | num(b);
       case "contains": return arr(a).some(x => cmp(x, b) === 0); case "notcontains": return !arr(a).some(x => cmp(x, b) === 0);
       case "in": return arr(b).some(x => cmp(a, x) === 0); case "notin": return !arr(b).some(x => cmp(a, x) === 0);
+      case "ccontains": case "cnotcontains": return arr(a).some(x => str(x) === str(b)) !== op.includes("not"); case "cin": case "cnotin": return arr(b).some(x => str(x) === str(a)) !== op.includes("not");
       case "join": return arr(a).map(str).join(str(b));
-      case "split": { const [d, n] = arr(b); const o = arr(a).flatMap(x => { const p = str(x).split(rex(str(d), "i")); return n > 0 && p.length > n ? [...p.slice(0, n - 1), p.slice(n - 1).join(str(d))] : p; }); return o; }
-      case "replace": case "creplace": { const [p, r] = Array.isArray(b) ? b : [b, ""], f = x => str(x).replace(rex(str(p), op === "creplace" || (p && p._t === "regex") ? "g" : "gi"), str(r ?? "").replace(/\$0/g, "$$&")); return Array.isArray(a) ? a.map(f) : f(a); }
+      case "split": case "csplit": { const [d, n] = arr(b); const o = arr(a).flatMap(x => { const p = str(x).split(rex(str(d), op === "csplit" ? "" : "i")); return n > 0 && p.length > n ? [...p.slice(0, n - 1), p.slice(n - 1).join(str(d))] : p; }); return o; }
+      case "replace": case "creplace": { const [p, r] = Array.isArray(b) ? b : [b, ""], f = x => str(x).replace(rex(str(p), op === "creplace" || isRex(p) ? "g" : "gi"), str(r ?? "").replace(/\$0/g, "$$&")); return Array.isArray(a) ? a.map(f) : f(a); }
     }
-    const t = x => { switch (op) { case "eq": return cmp(x, b) === 0; case "ne": return cmp(x, b) !== 0; case "gt": return cmp(x, b) > 0; case "ge": return cmp(x, b) >= 0; case "lt": return cmp(x, b) < 0; case "le": return cmp(x, b) <= 0; case "ceq": return str(x) === str(b); case "cne": return str(x) !== str(b); case "like": return like(str(b)).test(str(x)); case "notlike": return !like(str(b)).test(str(x)); case "clike": return Object.assign(new SafeRe(like(str(b)).source), { wild: true }).test(str(x)); case "match": return rex(str(b), "i").test(str(x)); case "notmatch": return !rex(str(b), "i").test(str(x)); case "cmatch": return rex(str(b), "").test(str(x)); } };
+    const t = x => { switch (op) { case "eq": return cmp(x, b) === 0; case "ne": return cmp(x, b) !== 0; case "gt": return cmp(x, b) > 0; case "ge": return cmp(x, b) >= 0; case "lt": return cmp(x, b) < 0; case "le": return cmp(x, b) <= 0; case "ceq": return str(x) === str(b); case "cne": return str(x) !== str(b); case "like": return like(str(b)).test(str(x)); case "notlike": return !like(str(b)).test(str(x)); case "clike": return Object.assign(new SafeRe(like(str(b)).source), { wild: true }).test(str(x)); case "cnotlike": return !Object.assign(new SafeRe(like(str(b)).source), { wild: true }).test(str(x)); case "match": case "notmatch": case "cmatch": case "cnotmatch": return rex(str(b), op[0] === "c" || isRex(b) ? "" : "i").test(str(x)) !== op.includes("not"); } };
     return Array.isArray(a) ? a.filter(t) : t(a);
   }
   member(e, sc) {
@@ -549,21 +551,23 @@ class Machine {
         if (t.type === "switch") got[t.n] = a.given ? truth(a.v) : true; else if (a.given) got[t.n] = a.v; else { const x = args[i + 1]; if (!x || x.p) throw new PSErr(`Missing an argument for parameter '${a.p}'. Specify a parameter and try again.`); got[t.n] = x.v; i++; } }
       const free = P.filter(x => !(x.n in got) && x.type !== "switch"), rest = []; pos.forEach((v, i) => { if (free[i]) got[free[i].n] = v; else rest.push(v); });
       if (rest.length && adv) throw new PSErr(`A positional parameter cannot be found that accepts argument '${str(rest[0])}'.`);
+      const named = (t, x) => isObj(x) ? [t.n, ...t.alias].find(n => prop(x, n)) : undefined; // by property name, an alias counts too
       const viaPipe = P.find(x => (x.pipe || x.byName) && !(x.n in got));
       const setP = (t, v, own) => { if (t.type && TYPES[t.type.replace("[]", "")]) { try { v = cast(t.type, v); } catch (e) { throw new PSErr(`Cannot process argument transformation on parameter '${t.n}'. ${e.message}`); } } if (t.set.length && !(Array.isArray(v) ? v : [v]).every(v => t.set.some(s => s.toLowerCase() === str(v).toLowerCase()))) throw new PSErr(`Cannot validate argument on parameter '${t.n}'. The argument "${str(v)}" does not belong to the set "${t.set.join(",")}" specified by the ValidateSet attribute.`);
         if (!own) for (const a of t.checks) { for (const v0 of Array.isArray(v) ? v : [v]) { const v = v0, k = /^\[Validate(\w+)/i.exec(a)[1].toLowerCase(), body = a.slice(a.indexOf("(") + 1, a.lastIndexOf(")")).trim(), [lo, hi] = body.split(",").map(x => /maxvalue/i.test(x) ? Infinity : Number(x)); let ok = true;
           if (k === "pattern") ok = rex((/(['"])([\s\S]*?)\1/.exec(body) || [])[2] || "", "i").test(str(v)); else if (k === "range") ok = num(v) >= lo && num(v) <= hi; else if (k === "length") ok = str(v).length >= lo && str(v).length <= hi; else if (k === "notnullorempty") ok = v != null && v !== ""; else if (k === "script") ok = truth(this.block(new SB(new Parser(body.replace(/^\{|\}$/g, "")).program(), body, sc), v));
           if (!ok) throw new PSErr(`Cannot validate argument on parameter '${t.n}'. The argument "${str(v)}" is not allowed by Validate${k[0].toUpperCase() + k.slice(1)}.`, "stmt", { type: "ParameterBindingException" }); } }
         sc.v.set(t.n, v); };
+      const blank = t => t.def ? setP(t, this.ev(t.def, sc), true) : sc.v.set(t.n, t.type === "switch" ? false : /^int|double|long/.test(t.type) ? 0 : t.type === "string" ? "" : null);
       const bound = new Hash();
-      for (const t of P) { if (t.n in got) { if (t.must && (got[t.n] == null || got[t.n] === "")) throw new PSErr(`Cannot bind argument to parameter '${t.n}' because it is an empty string.`); setP(t, got[t.n]); bound.set(t.n, got[t.n]); } else if (t.must && !(inp && (t.pipe || t.byName))) throw new PSErr(`Cannot process command because of one or more missing mandatory parameters: ${t.n}.`); else if (t.def) setP(t, this.ev(t.def, sc), true); else if (!(inp && t === viaPipe)) sc.v.set(t.n, t.type === "switch" ? false : /^int|double|long/.test(t.type) ? 0 : t.type === "string" ? "" : null); }
+      for (const t of P) { if (t.n in got) { if (t.must && (got[t.n] == null || got[t.n] === "")) throw new PSErr(`Cannot bind argument to parameter '${t.n}' because it is an empty string.`); setP(t, got[t.n]); bound.set(t.n, got[t.n]); } else if (t.must && !(inp && (t.pipe || t.byName))) throw new PSErr(`Cannot process command because of one or more missing mandatory parameters: ${t.n}.`); else if (t.def || !(inp && t === viaPipe)) blank(t); }
       sc.v.set("args", rest); sc.v.set("psboundparameters", bound);
       if (should || adv) sc.v.set("pscmdlet", Object.assign(obj({}, "cmdletobj"), { what: () => truth(this.get("whatifpreference", sc)), fn: fn.n || "" }));
       const part = w => (body.find(s => s.k === "part" && s.w === w) || {}).b, main = body.filter(s => s.k !== "param" && s.k !== "part"), hasPart = body.some(s => s.k === "part");
       const old = this.trying; const go = b => { if (b) try { this.run(b, sc, emit); } catch (e) { if (!(e instanceof Flow && e.t === "return")) throw e; } };
       sc.v.set("input", inp || []);
-      if (!hasPart) { if (inp && inp.length && viaPipe) { const x = inp[inp.length - 1]; setP(viaPipe, viaPipe.byName && !viaPipe.pipe ? this.prop(x, viaPipe.n) : x); } go(main); }
-      else { go(part("begin")); if (part("process")) { if (inp) for (const x of inp) { sc.v.set("_", x); for (const t of P) if (!(t.n in got)) { if (t.byName && isObj(x) && prop(x, t.n)) setP(t, this.prop(x, t.n)); else if (t.pipe) setP(t, x); } go(part("process")); } else go(part("process")); } go(part("end")); }
+      if (!hasPart) { if (inp && inp.length && viaPipe) { const x = inp[inp.length - 1]; setP(viaPipe, viaPipe.byName && !viaPipe.pipe ? this.prop(x, named(viaPipe, x) || viaPipe.n) : x); } go(main); }
+      else { go(part("begin")); if (part("process")) { if (inp) for (const x of inp) { const takes = P.filter(t => !(t.n in got) && (t.pipe || t.byName)); if (takes.length && !takes.some(t => t.pipe || named(t, x))) { this.soft(new PSErr("The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.", "stmt", { type: "ParameterBindingException" }), undefined, sc); continue; } sc.v.set("_", x); for (const t of P) if (!(t.n in got)) { if (t.byName && named(t, x)) setP(t, this.prop(x, named(t, x))); else if (t.pipe) setP(t, x); else if (t.byName) blank(t); } go(part("process")); } else go(part("process")); } go(part("end")); }
       this.trying = old;
     } finally { this.depth--; }
   }

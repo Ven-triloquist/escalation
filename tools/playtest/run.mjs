@@ -25,5 +25,5 @@ const play = async mode => {
   console.log(`== ${mode}\n${text}\n`);
   return /^PASS/.test(text);
 };
-const ok = await Promise.all((process.argv[2] ? process.argv[2].split(",") : ["career", "monkey", "account"]).map(play));
+const ok = await Promise.all((process.argv[2] ? process.argv[2].split(",") : ["home", "career", "monkey", "account", "reset"]).map(play));
 process.exit(ok.every(Boolean) ? 0 : 1);

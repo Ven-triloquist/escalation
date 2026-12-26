@@ -8,14 +8,17 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.7.1"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.8.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
 let S = fresh();
 let cleanup = null;
 let view = 0;
-const ws = $("#ws"), side = $("#side"), routeSvg = $("#route");
+// Every start opens on the main screen. A job that is open stays as it is behind it ("live"), and its clock stands still.
+let atHome = true, live = false, left = Date.now(), away = 0, wsY = 0;
+const clock = () => (atHome ? left : Date.now()) - away;
+const ws = $("#ws"), homeEl = $("#home"), side = $("#side"), routeSvg = $("#route");
 const allJobs = G.stages.flatMap((s, i) => s.jobs.map((j, k) => ({ ...j, stage: i, idx: k })));
 const jobById = id => allJobs.find(j => j.id === id);
 const passed = id => (S.done[id] || 0) >= PASS;
@@ -53,8 +56,8 @@ async function initCloud() {
     cloudRef = ref;
     const st = snap.exists ? (snap.data() || {}).state : null;
     const before = progKey(S);
-    if (st) S = merge(S, st);
-    if (progKey(S) !== before) { renderAll(); openCurrent(); }
+    if (st) { const cur = S.cur; S = merge(S, st); S.cur = cur; } // the job that is open here stays open
+    if (progKey(S) !== before) renderAll();
     if (progKey(S) !== progKey(st || fresh())) persist();
     setSave("Saved to your account");
   } catch (e) { setSave("Saved in this browser"); }
@@ -233,7 +236,7 @@ function pickStage(i) {
 
 /* The job list of one stage: used in the side panel and in the phone's bottom sheet. */
 function jobList(v) {
-  const st = G.stages[v], lock = !unlocked(v), cur = S.cur || {};
+  const st = G.stages[v], lock = !unlocked(v), cur = curNow();
   const jobs = st.jobs.map(j => {
     const sc = S.done[j.id];
     const led = sc == null ? "" : sc >= PASS ? "ok" : "bad";
@@ -250,8 +253,6 @@ function bindJobs(box, after) {
 function renderSide() {
   const st = G.stages[view], lock = !unlocked(view);
   const real = st.real.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : `<strong>${esc(r.t)}</strong>`}<span>${esc(r.d)}</span></li>`).join("");
-  const slaPct = S.stats.tickets ? Math.round(S.stats.sla / S.stats.tickets * 100) + "%" : "–";
-  const nDone = Object.values(S.done).filter(v => v >= PASS).length;
   side.innerHTML = `
     <section class="card">
       <p class="role">Stage ${view + 1} of ${N}: ${esc(st.role)}</p>
@@ -259,39 +260,90 @@ function renderSide() {
       <p class="muted">${lock ? "Locked. Pass the previous certification exam to get promoted here." : esc(st.blurb)}</p>
       ${jobList(view)}
     </section>${IN_APP ? '<section class="card" id="syncCard"></section>' : ""}
-    ${dailyCard()}
-    ${readyCard()}
     <section class="card">
       <h3>Practise this for real</h3>
       <ul class="real">${real}</ul>
-    </section>
-    <section class="card">
-      <h3>Your record</h3>
-      <div class="stats">
-        <div><b>${nDone}</b><span>of ${allJobs.length} jobs passed</span></div>
-        <div><b>${Object.values(S.exams).filter(v => v >= EXAM_PASS).length}</b><span>of ${N} certs</span></div>
-        <div><b>${slaPct}</b><span>SLA met (${S.stats.tickets} tickets)</span></div>
-      </div>
-      <div id="resetBox"><button class="mini" id="reset">Reset progress</button></div>
     </section>`;
   renderSync();
   renderBar();
   bindJobs(side);
-  const db = $("#dailyGo", side); if (db) db.onclick = openDaily;
-  $("#readyGo", side).onclick = openReady;
-  $("#reset", side).onclick = () => {
-    $("#resetBox", side).innerHTML = `<p>Erase all progress and start again as a trainee?${sync.code ? " This also resets your other synced devices." : ""}</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
-    $("#rsNo", side).onclick = renderSide;
-    $("#rsYes", side).onclick = () => { const g = (S.gen || 0) + 1; S = fresh(); S.gen = g; view = 0; persist(); renderAll(); openCurrent(); };
+  if (atHome) renderHome();
+}
+
+/* ---------- the main screen ---------- */
+// What "continue" means: the job that is still open, else the one you left without passing it, else the next step.
+function continueTo() {
+  const c = S.cur || {};
+  if (live || (c.t === "job" && jobById(c.id) && unlocked(jobById(c.id).stage) && !passed(c.id)) || (c.t === "exam" && G.stages[c.st] && unlocked(c.st) && jobsPassed(c.st) && !examPassed(c.st))) return c;
+  return nextTarget();
+}
+const jobRow = j => `<li><button class="jb" data-job="${j.id}"><i class="led ${S.done[j.id] == null ? "" : passed(j.id) ? "ok" : "bad"}"></i><span>${esc(j.title)}</span><small>${S.done[j.id] == null ? "Not started" : "Best " + S.done[j.id]}</small></button></li>`;
+function renderHome() {
+  if ($("#rsYes", homeEl)) return; // a sync must not wipe the question
+  const f = homeEl.contains(document.activeElement) && document.activeElement, was = f && (f.id ? "#" + f.id : f.dataset.job ? `[data-job="${f.dataset.job}"]` : "");
+  const c = continueTo(), j = c.t === "job" && jobById(c.id), st = curStage(), s = G.stages[st], isNew = !Object.keys(S.done).length;
+  const nJobs = allJobs.filter(j => passed(j.id)).length, nEx = G.stages.filter((s, i) => examPassed(i)).length;
+  const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, tk = S.stats.tickets;
+  const weak = allJobs.filter(j => passed(j.id) && S.done[j.id] < 90).sort((a, b) => S.done[a.id] - S.done[b.id]).slice(0, 3);
+  const missed = allJobs.filter(j => j.stage < st && !passed(j.id)); // jobs that a later version added to a stage you had finished
+  const best = c.t === "job" ? S.done[c.id] : c.t === "exam" ? S.exams[c.st] : null;
+  const label = live ? "Still open on your desk" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : isNew ? "Your first job" : "Next on your desk";
+  const text = live ? "You left this halfway. It waits here with its clock stopped, until you open something else or close the game."
+    : best != null && j ? `Your best is ${best}, you need ${PASS}. Open "Read the lesson again" first, then try once more.`
+    : best != null ? `Your best is ${best}%, you need ${EXAM_PASS}%. Play the jobs with your lowest scores again first.`
+    : isNew ? "You start at the repair bench. Pass the jobs of a stage, then its exam, and you get promoted. Every job starts with a short lesson."
+    : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS}% or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
+  homeEl.className = "home";
+  homeEl.innerHTML = `<h2 tabindex="-1">${isNew ? "Your career starts here" : "Your career so far"}</h2>
+    <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Go back to it" : c.t === "end" ? "See your career" : best != null ? "Try again" : "Start"}</button></section>
+    <section class="card wide">${allDone() ? `<h3>Your goal: do it for real</h3><p>You're a ${esc(G.ranks[N])} in the game. What counts now is what you can show outside it.</p><p class="muted">${labCount()} of ${allJobs.length * 3} real tasks done.</p>`
+      : `<h3>Your goal: ${esc(G.ranks[st + 1])}</h3><div class="meter" role="progressbar" aria-label="Progress to your next promotion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(inStage / (s.jobs.length + 1) * 100)}"><i style="width:${inStage / (s.jobs.length + 1) * 100}%"></i></div><p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"} in ${esc(s.name)}, then the ${esc(s.cert)} exam.` : `All jobs in ${esc(s.name)} passed. Only the ${esc(s.cert)} exam is left.`}</p><p class="muted">The whole way to full administrator: ${nJobs + nEx} of ${allJobs.length + N} steps done (${allJobs.length} jobs and ${N} exams).</p>`}</section>
+    ${missed.length ? `<section class="card wide"><h3>New in earlier stages</h3><p class="muted">These jobs were added after you passed the exam. They count for the whole way.</p><ol class="jobs">${missed.map(jobRow).join("")}</ol></section>` : ""}
+    <section class="card wide"><h3>What you've achieved</h3>
+      <div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP: your best scores added up, exams count double</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>
+      <ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed, best " + S.exams[i] : S.exams[i] != null ? `Not passed, best ${S.exams[i]}` : `Stage ${i + 1}, not yet`}</span></li>`).join("")}</ul>
+      <div id="resetBox"><button class="mini" id="reset">Reset progress</button></div></section>
+    ${dailyCard()}
+    ${readyCard()}
+    ${weak.length ? `<section class="card"><h3>Worth another try</h3><p class="muted">Jobs you passed with less than 90, lowest first. A new round often has other tasks.</p><ol class="jobs">${weak.map(jobRow).join("")}</ol></section>` : ""}`;
+  if (was) { const b = $(was, homeEl); if (b) b.focus({ preventScroll: true }); }
+  $("#hmGo", homeEl).onclick = () => live ? resume() : go(c);
+  bindJobs(homeEl);
+  const db = $("#dailyGo", homeEl); if (db) db.onclick = openDaily;
+  $("#readyGo", homeEl).onclick = openReady;
+  $("#reset", homeEl).onclick = () => {
+    $("#resetBox", homeEl).innerHTML = `<p>Erase all progress and start again as a trainee?${sync.code ? " This also resets your other synced devices." : ""}</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
+    $("#rsNo", homeEl).onclick = () => { $("#resetBox", homeEl).innerHTML = ""; renderHome(); $("#reset", homeEl).focus(); };
+    $("#rsYes", homeEl).onclick = () => { const g = (S.gen || 0) + 1; stop(); live = false; ws.innerHTML = ""; S = fresh(); S.gen = g; persist(); $("#resetBox", homeEl).innerHTML = ""; openHome(true); };
   };
 }
+function openHome(focus) {
+  if (!atHome) { left = Date.now(); wsY = scrollY; }
+  atHome = true; view = curStage();
+  ws.hidden = true; homeEl.hidden = false; document.body.classList.add("athome");
+  renderAll(); scrollTo(0, 0);
+  if (focus) $("h2", homeEl).focus({ preventScroll: true });
+}
+function leaveHome() {
+  if (atHome) away += Date.now() - left;
+  atHome = false; ws.hidden = false; homeEl.hidden = true; homeEl.innerHTML = ""; document.body.classList.remove("athome");
+  // A history entry, so the phone's back gesture goes to the main screen first and only then leaves the app.
+  try { const h = history.state; if (!(h && (h.page || h.sheet))) history.pushState({ page: 1 }, ""); } catch (e) { /* sandboxed page */ }
+}
+function resume() {
+  leaveHome();
+  view = S.cur.t === "job" ? jobById(S.cur.id).stage : S.cur.t === "exam" ? S.cur.st : view;
+  renderSide(); drawRoute(); scrollTo(0, wsY); ws.focus({ preventScroll: true });
+}
+function goHome() { openHome(true); try { if (history.state && history.state.page) history.back(); } catch (e) { /* sandboxed page */ } }
+$("#homeGo").onclick = $("#jbHome").onclick = goHome;
 function renderAll() { renderTop(); drawRoute(); renderSide(); }
 
 /* ---------- phone: job bar at the bottom, job list in a bottom sheet ---------- */
 const sheet = $("#sheet");
 let sheetView = 0;
-function curTitle() {
-  const c = S.cur || {};
+const curNow = () => atHome && !live ? {} : S.cur || {};
+function titleOf(c) {
   if (c.t === "job" && jobById(c.id)) return jobById(c.id).title;
   if (c.t === "exam") return G.stages[c.st].cert + " exam";
   if (c.t === "end") return "Your career";
@@ -303,7 +355,7 @@ function renderBar() {
   const st = curStage();
   const n = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
   $("#jbStage").textContent = allDone() ? `All ${N} stages passed` : `Stage ${st + 1} of ${N} · ${n} of ${G.stages[st].jobs.length + 1} passed`;
-  $("#jbJob").textContent = curTitle();
+  $("#jbJob").textContent = atHome ? "Home" : titleOf(S.cur || {});
   if (sheet.open) drawSheet();
 }
 function drawSheet() {
@@ -312,32 +364,38 @@ function drawSheet() {
     <div class="stabs" role="group" aria-label="Stages">${G.stages.map((s, i) => `<button data-sv="${i}" class="${i === v ? "sel" : ""}" ${unlocked(i) ? "" : "disabled"} aria-pressed="${i === v}">${esc(SHORT[i])}<small>${examPassed(i) ? "passed" : unlocked(i) ? "stage " + (i + 1) : "locked"}</small></button>`).join("")}</div>
     <p class="role">Stage ${v + 1} of ${N}: ${esc(st.role)}</p><h3>${esc(st.name)}</h3>
     ${jobList(v)}
-    ${dailyOpen() ? `<ol class="jobs"><li><button class="jb${(S.cur || {}).t === "daily" ? " cur" : ""}" id="shDaily"><i class="led ${S.daily && S.daily[today()] != null ? "ok" : ""}"></i><span>Daily shift<br><small>Six tickets, new every day</small></span><small>${S.daily && S.daily[today()] != null ? "Today " + S.daily[today()] : "Not played today"}</small></button></li></ol>` : ""}
-    <ol class="jobs"><li><button class="jb${(S.cur || {}).t === "ready" ? " cur" : ""}" id="shReady"><i class="led"></i><span>Ready for real work<br><small>Your checklist and CV lines</small></span><small>${labCount()} of ${allJobs.length * 3}</small></button></li></ol>`;
-  $("#shReady", sheet).onclick = () => { closeSheet(); openReady(); };
+    ${dailyOpen() ? `<ol class="jobs"><li><button class="jb${curNow().t === "daily" ? " cur" : ""}" id="shDaily"><i class="led ${S.daily && S.daily[today()] != null ? "ok" : ""}"></i><span>Daily shift<br><small>Six tickets, new every day</small></span><small>${S.daily && S.daily[today()] != null ? "Today " + S.daily[today()] : "Not played today"}</small></button></li></ol>` : ""}
+    <ol class="jobs"><li><button class="jb${curNow().t === "ready" ? " cur" : ""}" id="shReady"><i class="led"></i><span>Ready for real work<br><small>Your checklist and CV lines</small></span><small>${labCount()} of ${allJobs.length * 3}</small></button></li></ol>`;
+  $("#shReady", sheet).onclick = () => { closeSheet("go"); openReady(); };
   $("#shX", sheet).onclick = closeSheet;
-  const sd = $("#shDaily", sheet); if (sd) sd.onclick = () => { closeSheet(); openDaily(); };
+  const sd = $("#shDaily", sheet); if (sd) sd.onclick = () => { closeSheet("go"); openDaily(); };
   $$("[data-sv]", sheet).forEach(b => b.onclick = () => { sheetView = +b.dataset.sv; drawSheet(); });
-  bindJobs(sheet, closeSheet);
+  bindJobs(sheet, () => closeSheet("go"));
 }
 function openSheet() {
-  sheetView = S.cur && S.cur.t === "exam" ? S.cur.st : view;
+  sheetView = view;
   drawSheet();
   sheet.showModal();
   // A history entry, so the phone's back gesture closes the sheet instead of the app.
-  try { history.pushState({ sheet: 1 }, ""); } catch (e) { /* sandboxed page */ }
+  try { history.pushState({ sheet: 1, home: atHome }, ""); } catch (e) { /* sandboxed page */ }
 }
 // Closing by X, by a job or by Escape removes the history entry again; closing by back already did.
-function closeSheet(fromBack) {
+// "go": a job was picked. From the main screen, the sheet's entry then becomes the entry of that job.
+function closeSheet(how) {
   if (!sheet.open) return;
   sheet.close();
-  if (fromBack !== true) { try { if (history.state && history.state.sheet) history.back(); } catch (e) { /* sandboxed page */ } }
+  if (how !== true) { try { const h = history.state; if (h && h.sheet) { if (how === "go" && h.home) history.replaceState({ page: 1 }, ""); else history.back(); } } catch (e) { /* sandboxed page */ } }
 }
 // Stepping back out of the sheet's history entry must not scroll the page back to where it was:
 // a job picked in the sheet opens at the top.
 try { history.scrollRestoration = "manual"; } catch (e) { /* not supported */ }
 sheet.addEventListener("cancel", e => { e.preventDefault(); closeSheet(); });
-window.addEventListener("popstate", () => closeSheet(true));
+window.addEventListener("popstate", () => {
+  if (sheet.open) return closeSheet(true);
+  const on = history.state && history.state.page;
+  if (!atHome && !on) openHome(true);
+  else if (atHome && on) { if (live) resume(); else history.back(); } // the browser's forward button
+});
 sheet.addEventListener("click", e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && e.clientY < r.top) closeSheet(); });
 $("#jbOpen").onclick = openSheet;
 
@@ -384,18 +442,17 @@ function nextTarget() {
   if (j) return { t: "job", id: j.id };
   return { t: "exam", st: i };
 }
-function openCurrent() {
-  if (S.cur && S.cur.t === "daily" && dailyOpen()) return openDaily();
-  if (S.cur && S.cur.t === "ready") return openReady();
-  const c = S.cur && (S.cur.t === "job" ? jobById(S.cur.id) && unlocked(jobById(S.cur.id).stage) : S.cur.t === "exam" ? jobsPassed(S.cur.st) : allDone()) ? S.cur : nextTarget();
-  if (c.t === "job") openJob(c.id); else if (c.t === "exam") openExam(c.st); else openEnd();
+function go(n) { if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
+function goNext() { go(nextTarget()); }
+function page(cur) { // every page except the main screen starts here
+  stop(); S.cur = cur; live = /^(job|exam|daily)$/.test(cur.t); leaveHome();
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ }
 }
-function goNext() { const n = nextTarget(); if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
 
 function openJob(id, briefed) {
-  stop();
+  page({ t: "job", id });
   const j = jobById(id);
-  S.cur = { t: "job", id }; view = j.stage;
+  view = j.stage;
   const el = frame(j.title, j.intro);
   const L = G.lessons[id];
   if (S.done[id] == null && !briefed) { // first time: the lesson comes before the job, so no clock runs while you read
@@ -410,14 +467,15 @@ function openJob(id, briefed) {
   renderSide(); drawRoute();
 }
 function openExam(st) {
-  stop();
-  S.cur = { t: "exam", st }; view = st;
+  page({ t: "exam", st });
+  view = st;
   const s = G.stages[st], n = s.ask || 8;
   const el = frame(s.cert + " exam", `${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. The real-world equivalent is ${s.realCert}.`);
   quiz(el, pick(s.exam, n), (sc, det) => finishExam(st, sc, det));
   renderSide(); drawRoute();
 }
 function result(score, pass, title, det, retry) {
+  live = false;
   const n = nextTarget();
   const nextLabel = n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "exam" ? "Next: " + G.stages[n.st].cert + " exam" : "See your career";
   ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `<button class="btn" id="rsRetry">Try again</button>`}</div></div>`;
@@ -454,12 +512,11 @@ function dailyCard() {
   const D = S.daily || {}, d = today(), days = Object.keys(D).length, best = days ? Math.max(...Object.values(D)) : null;
   if (!dailyOpen()) return `<section class="card"><h3>Daily shift</h3><p class="muted">Six live tickets, a new set every day. Opens after the Service Desk exam.</p></section>`;
   return `<section class="card"><h3>Daily shift</h3><p class="muted">Six live tickets, a new set every day. Play as often as you like: your best score counts.</p>
-    <div class="stats"><div><b>${D[d] ?? "–"}</b><span>today's best</span></div><div><b>${best ?? "–"}</b><span>best ever</span></div><div><b>${days}</b><span>days played</span></div></div>
+    <div class="stats"><div><b>${D[d] ?? "–"}</b><span>today's best</span></div><div><b>${best ?? "–"}</b><span>best score</span></div><div><b>${days}</b><span>${days === 1 ? "day" : "days"} played${days > 59 ? " (last 60)" : ""}</span></div></div>
     <button class="btn" id="dailyGo">${D[d] != null ? "Play today's shift again" : "Play today's shift"}</button></section>`;
 }
 function openDaily() {
-  stop();
-  S.cur = { t: "daily" }; const d = today();
+  page({ t: "daily" }); const d = today();
   const el = frame("Daily shift", `Six tickets for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}. Same rules as the live shift: set the priority, investigate, fix or escalate, write the note.`);
   shift(el, (sc, det) => {
     stop(); sc = clamp(sc);
@@ -476,7 +533,7 @@ function openDaily() {
 }
 
 function openEnd() {
-  stop(); S.cur = { t: "end" }; view = N - 1;
+  page({ t: "end" }); view = N - 1;
   const rows = G.stages.map((s, i) => `<tr><td>${esc(s.name)}</td><td>${s.jobs.map(j => S.done[j.id] ?? "–").join(" / ")}</td><td>${S.exams[i] ?? "–"}</td></tr>`).join("");
   ws.innerHTML = `<div class="cert"><h2>${esc(G.ranks[N])}</h2><p class="muted">You went from your first screw to running everything: hardware, tickets, networks, the domain, Azure, scripts, backups, security and projects.</p>
     <div class="scroll"><table><thead><tr><th>Stage</th><th>Job scores</th><th>Exam</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -642,7 +699,7 @@ function shift(el, done, rnd) {
     });
   };
   const timer = setInterval(() => {
-    if (paused || document.hidden) return;
+    if (paused || document.hidden || atHome) return;
     t++; q.forEach(k => { if (k.st !== "closed") k.age++; });
     if ((t >= next || q.every(k => k.st === "closed")) && q.length < pool.length) { spawn(); next = t + 20; }
     tick();
@@ -1146,7 +1203,7 @@ function shell(el, job, done) {
     const runner = ps ? runPS : win ? WIN[sc.id] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { if (a[0] === sc.pw) { cx.solved = true; return "Correct. Level complete."; } cx.fails++; return "Wrong password."; } };
     const help = ps ? PS_LAB_HELP : win ? WIN_HELP : sc.help || "Commands: ls [-a] [-l], cd, pwd, cat, grep [-r] [-i], find -name, head, tail, wc -l, clear, hint, submit <password>";
     const prompt = () => ps ? "PS C:\\>" : win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
-    const t0 = Date.now(), hist = []; let hp = 0;
+    const t0 = clock(), hist = []; let hp = 0;
     el.innerHTML = `${list.length > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1} of ${list.length}</span></div><div class="meter"><i style="width:${i / list.length * 100}%"></i></div>` : ""}
       <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p></div>
       <div class="term"><div class="tb"><span>${esc(ps ? "Windows PowerShell" : win ? "Command Prompt" : c.user + "@" + c.host)}</span>${sc.par ? `<b id="tTime">0:00 / par ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
@@ -1156,14 +1213,14 @@ function shell(el, job, done) {
     const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = t; out.appendChild(d); out.scrollTop = out.scrollHeight; };
     const setPr = () => { $("#tPr", el).textContent = prompt(); };
     let tm = null;
-    if (sc.par) { tm = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); const n = $("#tTime", el); if (n) n.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} / par ${Math.floor(sc.par / 60)}:00`; }, 1000); cleanup = () => clearInterval(tm); }
+    if (sc.par) { tm = setInterval(() => { const s = Math.floor((clock() - t0) / 1000); const n = $("#tTime", el); if (n) n.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} / par ${Math.floor(sc.par / 60)}:00`; }, 1000); cleanup = () => clearInterval(tm); }
     print(ps ? "Windows PowerShell\nPractice lab. Get-Command lists what works here." : win ? "Microsoft Windows [Version 10.0.26100]\n(c) Microsoft Corporation. All rights reserved." : `Welcome to ${c.host}. Type help for commands.`, "sys");
     setPr();
     const hint = () => { if (c.hints < sc.hints.length) { print("Hint: " + sc.hints[c.hints], "sys"); c.hints++; } else print("No more hints. You've got this.", "sys"); };
     const finish = () => {
       if (tm) clearInterval(tm); cleanup = null;
       inp.disabled = true;
-      const secs = Math.round((Date.now() - t0) / 1000);
+      const secs = Math.round((clock() - t0) / 1000);
       const s = job.mode === "srv" ? clamp(100 - 12 * c.hints - 10 * c.fails - c.pen - Math.max(0, (secs - sc.par) / 6)) : clamp(100 - 15 * c.hints - (job.mode === "linux" ? 5 : 10) * c.fails - c.pen);
       scores.push(s);
       const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
@@ -1493,11 +1550,11 @@ const labTasks = L => [link(L.lab.t, L.lab.u), esc(L.more[0]), esc(L.more[1])];
 const ticked = k => (S.labs || {})[k] > 0, labDone = id => labKeys(id).every(ticked), labCount = () => allJobs.reduce((n, j) => n + labKeys(j.id).filter(ticked).length, 0);
 const ROLES = ["repair or bench technician", "first-line service desk", "desktop or second-line support", "junior system administrator", "support team lead", "system administrator"];
 function readyCard() {
-  const n = allJobs.filter(j => passed(j.id)).length;
-  return `<section class="card"><h3>Ready for real work</h3><p class="muted">What you can do in the game, and what you did for real.</p><div class="stats"><div><b>${n}</b><span>of ${allJobs.length} skills passed here</span></div><div><b>${labCount()}</b><span>of ${allJobs.length * 3} real tasks done</span></div></div><button class="btn" id="readyGo">Open my checklist</button></section>`;
+  const p = allJobs.filter(j => passed(j.id)), j = p.find(j => !labDone(j.id)), cv = allJobs.filter(j => labDone(j.id) && G.lessons[j.id].cv).length, x = j ? labKeys(j.id).findIndex(k => !ticked(k)) : -1;
+  return `<section class="card"><h3>Ready for real work</h3><div class="stats"><div><b>${labCount()}</b><span>of ${allJobs.length * 3} real tasks done</span></div><div><b>${cv}</b><span>${cv === 1 ? "line" : "lines"} for your CV</span></div></div>${j ? `<p><strong>Next real task (${esc(G.lessons[j.id].skill)}):</strong> ${labTasks(G.lessons[j.id])[x]}</p>` : `<p class="muted">${p.length ? "You did every real task of the jobs you passed." : "Pass a job, and your first task outside the game shows up here."}</p>`}<button class="btn" id="readyGo">Open my checklist</button></section>`;
 }
 function openReady() {
-  stop(); S.cur = { t: "ready" };
+  page({ t: "ready" });
   const el = frame("Ready for real work", "The game gives you practice. A real job also asks for proof. Each skill has three tasks outside the game: try it, build it, prove it. Tick off all three, and it becomes a line for your CV.");
   const draw = () => {
     let lvl = -1; for (let i = 0; i < N; i++) if (jobsPassed(i) && examPassed(i) && G.stages[i].jobs.every(j => labDone(j.id))) lvl = i; else break;
@@ -1569,8 +1626,9 @@ function start(data) {
   const local = loadLocal();
   if (data && data.v) S = Object.assign(fresh(), data);
   else if (local && local.v) S = Object.assign(fresh(), local);
-  view = curStage();
-  renderAll(); openCurrent();
+  // After a reload (Android restores the app like that) the old page and sheet entries are still there: step back out of them.
+  try { const h = history.state; if (h && (h.page || h.sheet)) history.go(h.sheet && !h.home ? -2 : -1); } catch (e) { /* sandboxed page */ }
+  ws.tabIndex = -1; openHome();
   if (IN_APP) { syncLabel(); syncNow(); } else initCloud();
 }
 const hot = window.claude && window.claude.hot;
