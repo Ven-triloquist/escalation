@@ -8,7 +8,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.9.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.10.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -441,7 +441,6 @@ function ask(title, text, no, yes, fn) {
 }
 function askShut() { if (askBox.open) { askBox.close(); if (!atHome) away += Date.now() - left; } }
 askBox.oncancel = e => { e.preventDefault(); askShut(); };
-const askEmpty = fn => ask("Hand in without doing anything?", "You haven't changed anything or declined a request yet. This counts as your score.", "Keep working", "Hand in", fn);
 // Opening something else ends the open job. Ask first, but only when the player already did something in it.
 let touched = false;
 for (const e of ["click", "input"]) ws.addEventListener(e, x => { if (x.target.closest(".eng :is(button,input,select,textarea)")) touched = true; }, true);
@@ -645,7 +644,7 @@ function build(el, done) {
     $$(".opt", c).forEach(b => b.onclick = () => {
       const ok = opts[+b.dataset.k].ok;
       if (!ok) { mistakes++; say(p.choice.why, "bad"); } else say(p.choice.why, "good");
-      c.innerHTML = ""; install(p);
+      c.innerHTML = ""; install(p); if (p.id !== "power") $$(".blog p", el)[1].scrollIntoView({ block: "end" }); // back up as far as the explanation allows, so the PC stays in view
     });
   };
   const after = () => {
@@ -1293,6 +1292,36 @@ function shell(el, job, done) {
   run();
 }
 
+/* ---------- one request at a time, for both admin jobs. It stays in view while you work on it ---------- */
+// "Done" is the player's own list. The score only looks at the work itself and at what was declined.
+function requests(el, word, tasks, declined, handIn) {
+  const box = $(".rq", el), done = new Set(), state = k => declined.has(k) ? "declined" : done.has(k) ? "done" : "open", left = () => tasks.filter((t, k) => state(k) === "open").length;
+  let i = 0, last = 0;
+  const twice = () => { const now = Date.now(), t = now - last < 400; if (!t) last = now; return t; }; // the second half of a double tap must not hit what appears under the finger
+  const hint = `Do the work for this ${word.toLowerCase()}, then tap Done or Decline. It's checked when you submit.`;
+  box.innerHTML = `<div class="rqn" role="group" aria-label="${word}s"></div><p class="rqt" tabindex="-1"></p><div class="row"></div><p class="rqs" role="status">${hint}</p>`;
+  const say = t => { $(".rqs", box).textContent = t; el.style.setProperty("--rq", box.offsetHeight + "px"); };
+  const show = k => { i = k; draw(); atTop(el); $(".rqt", box).focus({ preventScroll: true }); };
+  const mark = set => {
+    if (twice()) return;
+    set.add(i); say(`${word} ${i + 1} ${set === done ? "marked as done" : "declined"}.` + (left() ? "" : " That was the last one. Your work is checked when you submit."));
+    const n = tasks.map((t, k) => (i + 1 + k) % tasks.length).find(k => state(k) === "open"); show(n == null ? i : n);
+  };
+  const draw = () => {
+    const s = state(i);
+    $(".rqn", box).innerHTML = tasks.map((t, k) => `<button class="${state(k)}" data-rq="${k}" aria-pressed="${k === i}" aria-label="${word} ${k + 1}, ${state(k)}">${k + 1}</button>`).join("");
+    $(".rqt", box).textContent = tasks[i].text;
+    $(".row", box).innerHTML = (s === "open" ? `<button class="btn" id="rqDone">Done</button><button class="mini" id="rqDec">Decline</button>` : `<span>${s === "done" ? "Marked as done." : "Declined."}</span><button class="mini" id="rqOpen">Reopen</button>`) + `<button class="${left() ? "mini" : "btn"}" id="rqSub">Submit work</button>`;
+    $$("[data-rq]", box).forEach(b => b.onclick = () => { say(hint); show(+b.dataset.rq); });
+    if (s === "open") { $("#rqDone", box).onclick = () => mark(done); $("#rqDec", box).onclick = () => mark(declined); }
+    else $("#rqOpen", box).onclick = () => { if (twice()) return; done.delete(i); declined.delete(i); say(`${word} ${i + 1} is open again.`); show(i); };
+    $("#rqSub", box).onclick = () => { const n = left(), w = word.toLowerCase() + (n === 1 ? "" : "s"); if (n) ask(`Submit with ${n} ${w} open?`, `You haven't marked ${n === 1 ? "it" : "them"} as done or declined. Your work as it is now counts as your score.`, "Keep working", "Submit", handIn); else handIn(); };
+    el.style.setProperty("--rq", box.offsetHeight + "px");
+  };
+  draw();
+  return say;
+}
+
 /* ---------- engine: directory admin ---------- */
 function adGame(el, done) {
   // A new queue every run: six of nine request types, with random people. At least one request must be declined.
@@ -1328,17 +1357,16 @@ function adGame(el, done) {
   for (let n = 0; n < 2; n++) mk(nextP(), dept());
   const all = shuffle(users); users.length = 0; users.push(...all);
   const declined = new Set(), log = [];
-  let sel = users[0].id, confirmDel = false, newForm = false;
-  el.innerHTML = `<div class="ad"><div class="adtasks card"><h3>Requests</h3><ol>${tasks.map((t, i) => `<li><span>${esc(t.text)}</span><button class="mini" data-dec="${i}">Decline</button></li>`).join("")}</ol></div>
+  let sel = users[0].id, confirmDel = 0, newForm = false;
+  el.innerHTML = `<div class="ad one" aria-live="off"><div class="note rq"></div>
     <div><div class="row" style="justify-content:space-between;margin:0 0 8px"><h3 style="margin:0">Directory users</h3><button class="btn ghost" id="adNew">New user</button></div>
     <div class="scroll"><table><thead><tr><th>Name</th><th>Logon</th><th>OU</th><th>Status</th></tr></thead><tbody id="adBody"></tbody></table></div>
-    <div class="addet card" id="adDet"></div><div class="adlog" id="adLog" aria-live="polite"></div>
-    <div class="row"><button class="btn" id="adSub">Submit work</button></div><div class="nx"></div></div></div>`;
-  const audit = t => { log.unshift(t); $("#adLog", el).innerHTML = log.slice(0, 6).map(l => `<div>${esc(l)}</div>`).join(""); };
+    <div class="addet card" id="adDet"></div><div class="adlog" id="adLog"></div></div></div>`;
+  const audit = t => { log.unshift(t); say(t); $("#adLog", el).innerHTML = log.slice(0, 6).map(l => `<div>${esc(l)}</div>`).join(""); };
   const live = () => users.filter(u => !u.deleted);
   const drawTable = () => {
     $("#adBody", el).innerHTML = live().map(u => `<tr class="${u.id === sel ? "sel" : ""}"><td><button class="ubtn" data-u="${u.id}">${esc(u.name)}</button></td><td>${esc(u.id)}</td><td>${esc(u.ou)}</td><td class="st-${u.status}">${u.status}</td></tr>`).join("");
-    $$(".ubtn", el).forEach(b => b.onclick = () => { sel = b.dataset.u; newForm = false; confirmDel = false; drawTable(); drawDet(); });
+    $$(".ubtn", el).forEach(b => b.onclick = () => { sel = b.dataset.u; newForm = false; confirmDel = false; drawTable(); drawDet(); see($("#adDet", el)); });
   };
   const drawDet = () => {
     const d = $("#adDet", el);
@@ -1371,21 +1399,19 @@ function adGame(el, done) {
     on("aReset", () => { u.pwReset = true; u.mustChange = $("#aMust", d).checked; if (u.status === "Locked") u.status = "Enabled"; audit(`Reset password for ${u.name}${u.mustChange ? " (must change)" : ""}.`); re(); });
     on("aMove", () => { u.ou = $("#aOu", d).value; audit(`Moved ${u.name} to ${u.ou}.`); re(); });
     on("aAdd", () => { const g = $("#aGrp", d).value; if (g) { u.groups.push(g); audit(`Added ${u.name} to ${g}.`); re(); } });
-    on("aDel", () => { confirmDel = true; drawDet(); });
+    on("aDel", () => { confirmDel = Date.now(); drawDet(); });
     on("aDelN", () => { confirmDel = false; drawDet(); });
-    on("aDelY", () => { u.deleted = true; confirmDel = false; audit(`Deleted ${u.name}.`); sel = live()[0].id; re(); });
+    on("aDelY", () => { if (Date.now() - confirmDel < 400) return; u.deleted = true; confirmDel = false; audit(`Deleted ${u.name}.`); sel = (live()[0] || {}).id; re(); });
     $$("[data-rg]", d).forEach(b => b.onclick = () => { u.groups = u.groups.filter(g => g !== b.dataset.rg); audit(`Removed ${u.name} from ${b.dataset.rg}.`); re(); });
   };
-  $$("[data-dec]", el).forEach(b => b.onclick = () => { const i = +b.dataset.dec; if (declined.has(i)) declined.delete(i); else declined.add(i); b.classList.toggle("on", declined.has(i)); b.textContent = declined.has(i) ? "Declined" : "Decline"; audit(`${declined.has(i) ? "Declined" : "Reopened"} request ${i + 1}.`); });
-  $("#adNew", el).onclick = () => { newForm = true; drawDet(); };
+  $("#adNew", el).onclick = () => { newForm = true; drawDet(); see($("#adDet", el)); };
   const handIn = () => {
     const ok = tasks.map((t, i) => !!t.ok() && (t.decline ? declined.has(i) : !declined.has(i)));
     const dels = users.filter(x => x.deleted).length, admins = users.filter(x => !x.deleted && x.groups.includes("Domain Admins")).length;
     const score = ok.filter(Boolean).length / tasks.length * 100 - 15 * dels - 25 * admins;
-    $("#adSub", el).disabled = true;
     done(score, `<p>${ok.filter(Boolean).length} of ${tasks.length} requests done right.</p><div class="rev"><h4>Request by request</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
   };
-  $("#adSub", el).onclick = () => log.length ? handIn() : askEmpty(handIn);
+  const say = requests(el, "Request", tasks, declined, handIn);
   drawTable(); drawDet();
 }
 
@@ -1504,10 +1530,10 @@ function m365(el, done) {
   };
   const tasks = shuffle([no[pick(Object.keys(no), 1)[0]], ...pick(Object.keys(T), 5).map(k => T[k])]).map(f => f());
   mk({}); mk({});
-  const order = shuffle(users); let sel = order[0], sure = "";
-  el.innerHTML = `<div class="ad"><div class="adtasks card"><h3>Tickets</h3><ol>${tasks.map((t, i) => `<li><span>${esc(t.text)}</span><button class="mini" data-dec="${i}">Decline</button></li>`).join("")}</ol></div>
-    <div><h3>Users</h3><div class="ulist"></div><div class="addet card" id="cdDet"></div><div class="adlog" id="cdLog" aria-live="polite"></div><div class="row"><button class="btn" id="cdSub">Submit work</button></div></div></div>`;
-  const audit = t => { log.unshift(t); $("#cdLog", el).innerHTML = log.slice(0, 5).map(l => `<div>${esc(l)}</div>`).join(""); };
+  const order = shuffle(users); let sel = order[0], sure = "", asked = 0;
+  el.innerHTML = `<div class="ad one" aria-live="off"><div class="note rq"></div>
+    <div><h3>Users</h3><div class="ulist"></div><div class="addet card" id="cdDet"></div><div class="adlog" id="cdLog"></div></div></div>`;
+  const audit = t => { log.unshift(t); say(t); $("#cdLog", el).innerHTML = log.slice(0, 5).map(l => `<div>${esc(l)}</div>`).join(""); };
   const b = (a, label, x = "") => `<button class="mini${sure === a + x ? " on" : ""}" data-a="${a}" data-x="${esc(x)}">${sure === a + x ? "Sure? " : ""}${esc(label)}</button>`;
   const ACT = {
     block: u => { u.blocked = !u.blocked; return `${u.blocked ? "Blocked" : "Allowed"} sign-in for ${u.name}.`; },
@@ -1537,20 +1563,19 @@ function m365(el, done) {
       <h4>Sign-in log</h4><div class="slog">${u.log.map(esc).join("\n")}</div>
       <h4>Mailbox</h4><p>${u.lic ? (u.shared ? "Shared mailbox" : "User mailbox") : "No mailbox"}${u.fwd ? ` · <strong>forwards everything to ${esc(u.fwd)}</strong>` : ""}</p><div class="ctl">${u.fwd ? b("fwd", "Remove forwarding") : ""}${b("shared", u.shared ? "Back to user mailbox" : "Make shared mailbox")}${["info@", "orders@", "press@", "hr@"].map(x => b("access", (u.access.includes(x) ? "Remove " : "Give ") + x, x)).join("")}</div>
       <h4>Devices</h4>${u.dev.map((d, i) => `<div class="dev"><strong>${esc(d.name)}</strong> <span class="muted">${esc(d.os)} · ${d.own}</span><p>${d.state === "Managed" ? (d.ok ? "Compliant" : `<strong class="st-Locked">Not compliant</strong>`) : `<strong>${d.state}</strong>`}${d.why ? " · " + esc(d.why) : ""}${d.os === "Windows 11" ? ` · key ID ${d.key}${d.shown ? ", key read out" : ""}` : ""}</p>${d.state === "Managed" ? `<div class="ctl">${b("sync", "Sync", String(i))}${d.os === "Windows 11" ? (d.bitlocker ? "" : b("enc", "Turn on BitLocker", String(i))) + b("key", "Read recovery key", String(i)) : ""}${b("retire", "Retire", String(i))}${b("wipe", "Wipe", String(i))}</div>` : ""}</div>`).join("")}`;
-    $$("[data-u]", el).forEach(x => x.onclick = () => { sel = order[+x.dataset.u]; sure = ""; draw(); });
+    $$("[data-u]", el).forEach(x => x.onclick = () => { sel = order[+x.dataset.u]; sure = ""; draw(); see($("#cdDet", el)); });
     $$("[data-a]", el).forEach(x => x.onclick = () => {
       const { a, x: v } = x.dataset;
-      if ((a === "wipe" || a === "retire") && sure !== a + v) { sure = a + v; return draw(); } // two taps: it can't be undone
+      if ((a === "wipe" || a === "retire") && (sure !== a + v || Date.now() - asked < 400)) { if (sure !== a + v) asked = Date.now(); sure = a + v; return draw(); } // two separate taps: it can't be undone
       sure = ""; audit(ACT[a](u, /^\d$/.test(v) ? u.dev[+v] : v)); draw();
     });
   };
-  $$("[data-dec]", el).forEach(x => x.onclick = () => { const i = +x.dataset.dec, on = !declined.has(i); if (on) declined.add(i); else declined.delete(i); x.classList.toggle("on", on); x.textContent = on ? "Declined" : "Decline"; audit(`${on ? "Declined" : "Reopened"} ticket ${i + 1}.`); });
   const handIn = () => {
     const ok = tasks.map((t, i) => !!t.ok() && !!t.decline === declined.has(i));
     const lost = users.flatMap(u => u.dev).filter(d => d.state === "Wiped").length - tasks.filter((t, i) => ok[i] && /on the train/.test(t.text)).length, holes = users.filter(u => u.ca).length;
-    done(ok.filter(Boolean).length / tasks.length * 100 - 20 * Math.max(0, lost) - 20 * holes, `<p>${ok.filter(Boolean).length} of ${tasks.length} requests done right.</p><div class="rev"><h4>Request by request</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${lost > 0 ? `<p style="margin-top:8px">${lost} device(s) wiped that shouldn't be: −${20 * lost}.</p>` : ""}${holes ? `<p>${holes} exception(s) left in the sign-in rules: −${20 * holes}.</p>` : ""}`);
+    done(ok.filter(Boolean).length / tasks.length * 100 - 20 * Math.max(0, lost) - 20 * holes, `<p>${ok.filter(Boolean).length} of ${tasks.length} tickets done right.</p><div class="rev"><h4>Ticket by ticket</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${lost > 0 ? `<p style="margin-top:8px">${lost} device(s) wiped that shouldn't be: −${20 * lost}.</p>` : ""}${holes ? `<p>${holes} exception(s) left in the sign-in rules: −${20 * holes}.</p>` : ""}`);
   };
-  $("#cdSub", el).onclick = () => log.length ? handIn() : askEmpty(handIn);
+  const say = requests(el, "Ticket", tasks, declined, handIn);
   draw();
 }
 

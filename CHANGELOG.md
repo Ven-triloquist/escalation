@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- **Directory admin and Cloud admin: one request at a time.** The request stays in view while you work on it, with what you did last right below it. Tap a number to switch, and Done or Decline to go to the next one.
+- **Straight to the user.** Tap a name and the details come into view, on a phone and on a laptop.
+- **Unfinished work asks first.** If you submit while requests are still open, the game asks if you're sure. A double tap no longer skips the "Sure?" before you wipe a laptop or delete a user.
+- **Your first job:** after the memory question the page moves back up, so you see the PC you're building.
+
 ## 0.9.0
 
 - **Your first job, repairs and the live shift stay on screen.** Building a PC now always shows what it says or asks. The answer to a check appears right under the check you tapped, every new machine starts at its complaint, and a ticket you tap brings its desk into view. On a phone, waiting tickets are now one short line each.

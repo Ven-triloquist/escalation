@@ -42,6 +42,11 @@ addEventListener("load", async () => {
   const DG = G.adSetup.deptGroup, sel = n => btn(".ubtn", n).click(), ck = id => must(q("#" + id), "#" + id).click();
   const addG = g => { q("#aGrp").value = g; ck("aAdd"); }, move = o => { q("#aOu").value = o; ck("aMove"); };
 
+  // both admin jobs: one request at a time, marked as done or declined
+  const requests = async work => {
+    for (let i = 0; i < qa("[data-rq]").length; i++) { q(`[data-rq="${i}"]`).click(); const no = await work(q(".rqt").textContent); await w(450); ck(no ? "rqDec" : "rqDone"); }
+    ck("rqSub");
+  };
   const PLAY = {
     quiz,
     build: async () => {
@@ -84,19 +89,18 @@ addEventListener("load", async () => {
       }
     },
     ad: async () => {
-      qa(".adtasks li span").map(x => x.textContent).forEach((t, i) => {
+      await requests(t => {
         let m;
         if (m = t.match(/^(.+) is locked out/)) { sel(m[1]); ck("aUnlock"); }
         else if (m = t.match(/^(.+) forgot the password/)) { sel(m[1]); q("#aMust").checked = true; ck("aReset"); }
         else if (m = t.match(/^(.+) left today/)) { sel(m[1]); ck("aToggle"); move("Leavers"); }
         else if (m = t.match(/^(.+) in Finance needs/)) { sel(m[1]); addG("FIN-Share-RW"); }
-        else if (/Domain Admins|^A caller/.test(t)) q(`[data-dec="${i}"]`).click();
+        else if (/Domain Admins|^A caller/.test(t)) return true;
         else if (m = t.match(/^New hire (\S+) (.+) starts in (\w+)/)) { ck("adNew"); q("#nuF").value = m[1]; q("#nuL").value = m[2]; q("#nuO").value = m[3]; qa(".nuG").find(x => x.value === DG[m[3]]).checked = true; ck("nuGo"); }
         else if (m = t.match(/^(.+) moves from (\w+) to (\w+)/)) { sel(m[1]); move(m[3]); addG(DG[m[3]]); q(`[data-rg="${DG[m[2]]}"]`).click(); }
         else if (m = t.match(/^(.+) rejoins (\w+)/)) { sel(m[1]); ck("aToggle"); move(m[2]); addG(DG[m[2]]); q("#aMust").checked = true; ck("aReset"); }
         else throw new Error("unknown request: " + t);
       });
-      ck("adSub");
     },
     dispatch: async () => {
       while (!over()) {
@@ -124,20 +128,19 @@ addEventListener("load", async () => {
     },
     m365: async () => {
       const act = (a, x = "") => must(q(`[data-a="${a}"][data-x="${x}"]`), a + " " + x).click();
-      qa(".adtasks li span").map(x => x.textContent).forEach((t, i) => {
+      await requests(async t => {
         const user = must(qa("[data-u]").find(b => t.includes(b.textContent)), "user in: " + t).textContent, open = () => btn("[data-u]", user).click(); open();
         if (/started today/.test(t)) { act("loc"); act("lic"); }
         else if (/traded in/.test(t)) { act("mfa", "Authenticator on old phone"); act("tap"); }
         else if (/14 sign-in prompts/.test(t)) { act("pw"); act("revoke"); act("fwd"); act("mfa", "Text message to +1 202 555 0142"); }
-        else if (/on the train/.test(t)) { act("wipe", "0"); act("wipe", "0"); }
-        else if (/left the company/.test(t)) { act("block"); act("shared"); act("retire", "1"); act("retire", "1"); }
+        else if (/on the train/.test(t)) { act("wipe", "0"); act("wipe", "0"); if (qa(".dev")[0].textContent.includes("Wiped")) throw new Error("a double tap wiped the laptop"); await w(450); act("wipe", "0"); }
+        else if (/left the company/.test(t)) { act("block"); act("shared"); act("retire", "1"); await w(450); act("retire", "1"); }
         else if (/organisation's requirements/.test(t)) { if (q('[data-a="enc"]')) act("enc", "0"); act("sync", "0"); }
         else if (/recovery screen/.test(t)) { const k = t.match(/starts with (\w{8})/)[1]; act("key", String(qa(".dev").findIndex(d => d.textContent.includes(k)))); }
         else if (/joins the team/.test(t)) act("access", t.match(/answers (\w+@)/)[1]);
-        else if (/annoying|write about me|takes too long/.test(t)) q(`[data-dec="${i}"]`).click();
+        else if (/annoying|write about me|takes too long/.test(t)) return true;
         else throw new Error("unknown ticket: " + t);
       });
-      ck("cdSub");
     }
   };
   // The map shows a stage, the list opens the job. On a phone that list is the bottom sheet. The game may ask first when a job is still open.
@@ -238,7 +241,7 @@ addEventListener("load", async () => {
       // the first job: every message and question is in view
       await open("build"); await w(30); const fits = (x, what) => { if (!seen(x)) throw new Error(what + " is out of sight"); };
       q('.part[data-id="power"]').click(); fits(q(".blog p"), "why it's the wrong part");
-      for (const done = new Set(); done.size < G.buildParts.length;) { const p = G.buildParts.find(x => !done.has(x.id) && x.needs.every(n => done.has(n))); q(`.part[data-id="${p.id}"]`).click(); if (p.choice) { fits(q(".choice .fb"), "the question about " + p.label); q(".choice .opt").click(); } if (p.id !== "power") fits(q(".blog p"), "the message about " + p.label); done.add(p.id); }
+      for (const done = new Set(); done.size < G.buildParts.length;) { const p = G.buildParts.find(x => !done.has(x.id) && x.needs.every(n => done.has(n))); q(`.part[data-id="${p.id}"]`).click(); if (p.choice) { fits(q(".choice .fb"), "the question about " + p.label); q(".choice .opt").click(); fits(qa(".blog p")[1], "the explanation about " + p.label); const pc = q(".benchfig").getBoundingClientRect(); if (pc.bottom - Math.max(0, pc.top) < pc.height * .6) throw new Error(`the PC is out of view: ${pc.top} to ${pc.bottom} of ${innerWidth}x${innerHeight}`); } if (p.id !== "power") fits(q(".blog p"), "the message about " + p.label); done.add(p.id); }
       fits(q(".choice h3.q"), "the fault question"); fits(qa(".choice .opt").pop(), "its last answer"); log.push("every message in the first job in view: ok");
       // repairs: every answer is in view, also of the lowest button on screen
       await open("bench"); await w(30); const bench = title(), job = q(".cs");
@@ -256,7 +259,17 @@ addEventListener("load", async () => {
       await open("parts"); await w(60); await wrong(); is(qa(".rev li").length === 8 && seen(q("#rsLesson")), "a failed quiz shows what to look at again"); q("#rsLesson").click(); is(q("#brGo") && qa(".lesson dt").length > 2, "and opens the lesson");
       await pickJob(2, "[data-exam]"); await w(60); await wrong(); const low = qa("#ws [data-job]").map(b => b.dataset.job); is(low.length === 3 && low[0] === G.stages[2].jobs[0].id, "a failed exam points to the lowest scores");
       // empty work
-      await open("ad"); await w(60); q("#adSub").click(); is(q("#ask").open && !over(), "asks before empty work is handed in"); q("#askN").click(); q("[data-dec]").click(); q("#adSub").click(); is(over() && qa(".rev li").length === 6 && /of 6 requests/.test(q(".res").parentNode.textContent), "every request is explained");
+      await open("ad"); await w(60); q("#rqSub").click(); is(q("#ask").open && !over(), "asks before unfinished work is handed in"); q("#askN").click();
+      for (const id of ["ad", "m365"]) { // the request, the last action and the details of the user you tap are all in view
+        await open(id); await w(60); const rq = q(".rq"), clear = e => seen(e) && (!phone || e.getBoundingClientRect().top >= rq.getBoundingClientRect().bottom - 1), users = () => qa(id === "ad" ? ".ubtn" : "[data-u]");
+        for (let n = 0; n < users().length; n++) { users()[n].click(); if (!seen(q(".rqt")) || !clear(q(".addet h3"))) throw new Error("user details out of sight in " + id); }
+        const last = qa(".addet button").pop(); last.scrollIntoView({ block: "center" }); if (!seen(q(".rqt")) || !seen(q(".rqs"))) throw new Error("the request scrolls away in " + id);
+        q("#rqDec").click(); q("#rqDec").click(); is(qa(".rqn .declined").length === 1 && q('.rqn [aria-pressed="true"]').textContent === "2" && seen(users()[0]), "a double tap declines one request, and the next one starts at the users: " + id);
+        await w(450); q('[data-rq="0"]').click(); q("#rqOpen").click(); is(!q(".rqn .declined") && q("#rqDone"), "a request can be reopened: " + id);
+        for (let n = 0; n < 6; n++) { await w(450); q("#rqDec").click(); } q("#rqOpen").click(); is(qa(".rqn .declined").length === 6, "a double tap on the last one doesn't reopen it: " + id);
+        document.documentElement.dataset.theme = "dark"; const c = getComputedStyle(q("#rqOpen")), lum = s => s.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0); is(Math.abs(lum(c.color) - lum(c.backgroundColor)) > 400, "its buttons can be read in the dark: " + id); delete document.documentElement.dataset.theme;
+      }
+      await open("ad"); await w(60); q("#rqSub").click(); await yes(); is(over() && qa(".rev li").length === 6 && /of 6 requests/.test(q(".res").parentNode.textContent), "every request is explained");
       // live shift: the desk comes into view, a new ticket doesn't move it
       await open("shift"); await w(50); scrollTo(0, 0); qa(".qt")[1].click(); is(seen(q(".pill[data-p=P4]")), "a tapped ticket shows its desk"); q(".pill[data-p=P2]").click(); const a = q(".act[data-c]"); a.scrollIntoView({ block: "center" }); const y = a.getBoundingClientRect().top; for (let n = 0; n < 60 && qa(".qt").length < 3; n++) await w(1000); is(qa(".qt").length === 3 && Math.abs(a.getBoundingClientRect().top - y) < 2, "a new ticket doesn't move the desk");
       const t = q("#shClock").textContent; await open("parts", false); await w(5000); is(q("#shClock").textContent === t, "the clock waits for the question"); await yes(); await w(60);
