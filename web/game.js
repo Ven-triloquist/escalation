@@ -8,7 +8,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.5.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.5.1"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Sysadmin", "Lead"];
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, finished: false, cur: null });
@@ -49,8 +49,10 @@ async function initCloud() {
     const snap = await ref.get();
     cloudRef = ref;
     const st = snap.exists ? (snap.data() || {}).state : null;
-    if (st && (st.xp || 0) > (S.xp || 0)) { S = Object.assign(fresh(), JSON.parse(JSON.stringify(st))); renderAll(); openCurrent(); }
-    else if (S.xp > 0) persist();
+    const before = progKey(S);
+    if (st) S = merge(S, st);
+    if (progKey(S) !== before) { renderAll(); openCurrent(); }
+    if (progKey(S) !== progKey(st || fresh())) persist();
     setSave("Saved to your account");
   } catch (e) { setSave("Saved in this browser"); }
 }
@@ -523,7 +525,7 @@ function build(el, done) {
   const say = (t, cls) => { const b = $(".blog", el); b.insertAdjacentHTML("afterbegin", `<p class="${cls}">${esc(t)}</p>`); while (b.children.length > 4) b.lastChild.remove(); };
   const draw = () => {
     $(".parts", el).innerHTML = parts.map(p => `<button class="part${inst.has(p.id) ? " in" : ""}" data-id="${p.id}" ${inst.has(p.id) || busy ? "disabled" : ""}>${esc(p.label)}</button>`).join("");
-    $$(".part", el).forEach(b => b.onclick = () => pick(b.dataset.id));
+    $$(".part", el).forEach(b => b.onclick = () => fit(b.dataset.id));
   };
   const install = p => {
     inst.add(p.id);
@@ -532,7 +534,7 @@ function build(el, done) {
     busy = false; draw();
     if (p.id === "power") after();
   };
-  const pick = id => {
+  const fit = id => {
     const p = G.buildParts.find(x => x.id === id);
     if (p.needs.some(n => !inst.has(n))) { mistakes++; say(p.why || "Not yet.", "bad"); return; }
     if (!p.choice) return install(p);
@@ -655,13 +657,13 @@ function shift(el, done, rnd) {
         k.st = "closed"; results.push(k);
         $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
         $("#shSla", el).textContent = "SLA met " + results.filter(r => r.met).length;
-        d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Inside SLA." : "SLA breached."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
+        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Inside SLA." : "SLA breached."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
         sel = null; drawQueue();
         if (results.length === pool.length) {
           cleanup && cleanup(); cleanup = null;
           const met = results.filter(r => r.met).length;
           S.stats.tickets += results.length; S.stats.sla += met;
-          setTimeout(() => done(results.reduce((a, r) => a + r.score, 0) / results.length, `${met} of ${results.length} tickets inside SLA. ${results.map(r => esc(r.title) + ": " + r.score).join("; ")}.`), 900);
+          return done(results.reduce((a, r) => a + r.score, 0) / results.length, `${fb}${met} of ${results.length} tickets inside SLA. ${results.map(r => esc(r.title) + ": " + r.score).join("; ")}.`);
         } else if (q.length < pool.length && q.every(r => r.st === "closed")) { spawn(); next = t + 20; }
       });
     }

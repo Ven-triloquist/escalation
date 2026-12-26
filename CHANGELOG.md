@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1
+
+- **Build a workstation works again.** The first job stopped after "Power on" since 0.4.0, so new players could not get past stage 1.
+- **Claude version keeps every score.** Playing in two browsers now combines both saves instead of keeping only one.
+- **Leaving a shift** right after the last ticket no longer puts the shift's result over the job you opened.
+- **Android update check** tries again at the next start if the phone was offline.
+- **Every release is now played first.** A bot plays the whole career from start to finish, and a job that can't be finished stops the release.
+
 ## 0.5.0
 
 - **Updates inside the Android app**: when a new version is out, the app tells you when you open it (at most twice a day), shows what's new, and installs it with one tap after Android asks you to confirm. Your progress stays. The download is deleted afterwards, so nothing is left in Downloads.

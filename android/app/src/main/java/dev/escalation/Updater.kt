@@ -82,8 +82,9 @@ object Updater {
         if (!quiet) emit(State.Checking)
         worker.execute {
             val result = runCatching { fetchLatest() }
-            app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
             val rel = result.getOrNull()
+            // Only a check that got an answer counts, so being offline does not skip the next 12 hours.
+            if (rel != null) app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
             when {
                 rel == null -> {
                     Log.i("Updater", "update check failed: ${result.exceptionOrNull()?.message}")

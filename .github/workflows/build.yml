@@ -12,6 +12,13 @@ permissions:
   contents: write
 
 jobs:
+  # A bot plays the whole career; a job that can't be finished stops the release.
+  playtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/playtest/run.mjs
+
   windows:
     runs-on: windows-latest
     outputs:
@@ -136,7 +143,7 @@ jobs:
           path: dist/*.apk
 
   release:
-    needs: [windows, android]
+    needs: [windows, android, playtest]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
