@@ -140,6 +140,13 @@ addEventListener("load", async () => {
       ck("cdSub");
     }
   };
+  // The map shows a stage, the list opens the job. On a phone that list is the bottom sheet. The game may ask first when a job is still open.
+  const yes = async () => { if (q("#ask").open) { await w(450); q("#askY").click(); } };
+  const pickJob = async (st, sel, lose = true) => {
+    q(`.st[data-st="${st}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    must(q((q("#sheet").open ? "#sheet " : "#side ") + sel), sel).click();
+    if (lose) await yes();
+  };
   const begin = () => { const b = q("#brGo"); if (b) { if (qa(".lesson dt").length < 3) throw new Error("thin lesson"); b.click(); } };
   const expect = (what, min) => { const s = +q(".res .big").textContent; if (s < min) throw new Error(`${what}: scored ${s}, expected ${min} or more with the right answers`); return s; };
 
@@ -172,12 +179,12 @@ addEventListener("load", async () => {
       if (step === 4) {
         is(qa(".certs .got").length === 3 && !/New in earlier/.test(q("#home").textContent), "three certificates"); q("#dailyGo").click(); await w(3500); const t = q("#shClock").textContent; q("#jbHome").click(); await w(20000);
         is(home() && q("#shClock").textContent === t && t !== "Shift 0:00", "the shift clock stands still"); q("#hmGo").click(); await w(3500); is(q("#shClock").textContent !== t, "and runs again");
-        q('.jb[data-job]:not([disabled])').click(); await go(); q("#reset").click(); q("#rsYes").click(); is(home() && !Object.keys(save().done).length && /starts here/.test(q("#home").textContent) && save().gen === 1, "reset ends on the main screen");
+        q('.jb[data-job]:not([disabled])').click(); await go(); q("#reset").click(); await yes(); is(home() && !Object.keys(save().done).length && /starts here/.test(q("#home").textContent) && save().gen === 1, "reset ends on the main screen");
         return set({ stage: 3, done: { ...all(3) }, exams: { 0: 90, 1: 80, 2: 75 } });
       }
       if (step === 5) {
-        const srv = G.stages.flatMap(s => s.jobs).find(j => j.kind === "shell" && j.mode === "srv"); q(`.st[data-st="${G.stages.findIndex(s => s.jobs.includes(srv))}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })); q(`.jb[data-job="${srv.id}"]`).click(); begin(); await w(3000);
-        const s = () => { const [m, x] = q("#tTime").textContent.split(" ")[0].split(":"); return m * 60 + +x; }, a = s(); await go(); await w(60000); q("#hmGo").click(); await w(2000); is(s() - a < 8, "the server clock stands still");
+        const srv = G.stages.flatMap(s => s.jobs).find(j => j.kind === "shell" && j.mode === "srv"); await pickJob(G.stages.findIndex(s => s.jobs.includes(srv)), `[data-job="${srv.id}"]`); begin(); await w(3000);
+        const s = () => { const [m, x] = q("#tTime").textContent.split(" ")[0].split(":"); return m * 60 + +x; }, a0 = s(); q("#tHelp").click(); await pickJob(0, `[data-job="${J[0].id}"]`, false); await w(20000); q("#askN").click(); await w(1500); is(s() - a0 < 5, "the server clock waits for the question"); const a = s(); await go(); await w(60000); q("#hmGo").click(); await w(2000); is(s() - a < 8, "the server clock stands still");
         const old = all(6); delete old.mailflow; return set({ stage: 4, finished: true, done: old, exams: Object.fromEntries(G.stages.map((s, i) => [i, 90])) });
       }
       is(/do it for real/.test(q("#home").textContent) && q("#hmGo").textContent === "See your career", "after the last exam"); is(q('#home [data-job="mailflow"]') && /New in earlier stages/.test(q("#home").textContent), "a job that was added later is pointed out"); q("#hmGo").click(); is(q(".cert") && !home(), "the career page opens");
@@ -192,8 +199,7 @@ addEventListener("load", async () => {
       }
       if (!save().finished || !(save().exams[G.stages.length - 1] >= 70) || !/Full administrator/.test(q("#rank").textContent)) throw new Error("the career did not finish");
       for (const j of jobs) for (let n = 0; n < 12; n++) {
-        q(`.st[data-st="${G.stages.findIndex(s => s.jobs.includes(j))}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        q(`.jb[data-job="${j.id}"]`).click(); await PLAY[j.kind](j); expect(j.title + " again", 95);
+        await pickJob(G.stages.findIndex(s => s.jobs.includes(j)), `[data-job="${j.id}"]`); await PLAY[j.kind](j); expect(j.title + " again", 95);
       }
       await go(); q("#dailyGo").click(); await PLAY.shift(); log.push("Daily shift: " + expect("Daily shift", 95));
       q(".jb[data-job]").click(); await w(3000); // leaving right after a shift must not bring its result back
@@ -209,7 +215,8 @@ addEventListener("load", async () => {
       if (!sessionStorage.again) { sessionStorage.again = 1; location.reload(); return "reload"; }
       const cmds = ["ls", "cat", "cat nope", "cd ..", "grep x", "find", "head", "wc", "check", "ping", "nslookup", "tracert", "netsh", "arp -a", "route", "curl", "systemctl", "systemctl restart x", "kill 1", "journalctl", "sed -i s/a/b/ x", "openssl", "certbot", "hint", "help", "submit x", "Get-Service", "Get-ADUser -Filter *", "Get-ADUser x", "Get-Service | Stop-Service", "Search-ADAccount -LockedOut -WhatIf | Unlock-ADAccount", "x | y", "Where-Object {", "Get-ChildItem D:\\\\Shares -Recurse | Remove-Item", "Import-Csv x", "ForEach-Object", "answer x", "Get-WinEvent"];
       for (const s of G.stages.keys()) for (const what of [...G.stages[s].jobs.map(j => `[data-job="${j.id}"]`), "#dailyGo"]) {
-        q(`.st[data-st="${s}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })); if (what[0] === "#") await go(); q((what[0] === "#" ? "" : ".jb") + what).click();
+        if (what[0] === "#") { await go(); q(what).click(); await yes(); } else await pickJob(s, what);
+        if (home() || q("#ask").open || q("#sheet").open) throw new Error("did not open: " + what);
         for (let n = 0; n < 250; n++) {
           if (q("#scT") && !q("#scT").readOnly && n % 7 === 0) q("#scT").value = ["", "{", "foreach ($x in 1..5) { $x", "while ($true) { $a += 1 }", "$a = 'x'; while ($true) { $a += $a }", "dir", "Get-ChildItem D:\\ -Recurse", "while ($true) { 1..50000 }", "while ($true) { 'x' * 1000000 }", "$null = 5", "'" + "a".repeat(40) + "!' -match '^(a+)+$'", ":a while ($true) { break a }", "function f { f }; f", "Get-ADUser -Filter * | Remove-Item", "throw 'x'", "1/0", "Invoke-Command -ComputerName NOPE { hostname }"][n / 7 % 10];
           if (q("#tIn")) send(cmds[Math.floor(Math.random() * cmds.length)]);
@@ -219,6 +226,44 @@ addEventListener("load", async () => {
         log.push(what + " ok");
       }
     },
+    // What you need stays on screen, and nothing is lost without a question. Once at phone size, once on a laptop.
+    phone: async () => {
+      const is = (x, what) => { if (!x) throw new Error(what); log.push(what + ": ok"); }, all = i => Object.fromEntries(G.stages.slice(0, i).flatMap(s => s.jobs).map((j, k) => [j.id, 70 + k]));
+      if (!sessionStorage.again) { sessionStorage.again = 1; localStorage.setItem(KEY, JSON.stringify({ v: 1, gen: 0, stage: 2, done: all(3), exams: { 0: 90, 1: 80 }, xp: 1, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null })); location.reload(); return "reload"; }
+      const phone = q("#jobbar").offsetWidth > 0, foot = () => phone ? q("#jobbar").getBoundingClientRect().top : innerHeight, seen = e => { const r = must(e, "element to see").getBoundingClientRect(); return r.top >= 0 && r.top < foot() && r.bottom <= foot() + 1; };
+      const title = () => q(".wsh h2") && q(".wsh h2").textContent, stage = id => G.stages.findIndex(s => s.jobs.some(j => j.id === id)), open = (id, lose) => pickJob(stage(id), `[data-job="${id}"]`, lose);
+      is(phone === (window.MODE === "phone"), "the window has the right size");
+      const map = i => q(`.st[data-st="${i}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })), list = () => phone ? q("#sheet") : q("#side");
+      map(4); is(home() && /Locked\. Pass the .+ exam first/.test(list().textContent), "a locked stage says how to open it"); if (phone) q("#shX").click(); await w(60);
+      // the first job: every message and question is in view
+      await open("build"); await w(30); const fits = (x, what) => { if (!seen(x)) throw new Error(what + " is out of sight"); };
+      q('.part[data-id="power"]').click(); fits(q(".blog p"), "why it's the wrong part");
+      for (const done = new Set(); done.size < G.buildParts.length;) { const p = G.buildParts.find(x => !done.has(x.id) && x.needs.every(n => done.has(n))); q(`.part[data-id="${p.id}"]`).click(); if (p.choice) { fits(q(".choice .fb"), "the question about " + p.label); q(".choice .opt").click(); } if (p.id !== "power") fits(q(".blog p"), "the message about " + p.label); done.add(p.id); }
+      fits(q(".choice h3.q"), "the fault question"); fits(qa(".choice .opt").pop(), "its last answer"); log.push("every message in the first job in view: ok");
+      // repairs: every answer is in view, also of the lowest button on screen
+      await open("bench"); await w(30); const bench = title(), job = q(".cs");
+      map(1); is(title() === bench && q(".cs") === job && !q("#ask").open, "looking at another stage leaves the job alone"); if (phone) q("#shX").click(); await w(60);
+      for (let m = 0; m < 3; m++) {
+        for (let n = qa(".act[data-c]").length; n--;) { const a = q(`.act[data-c="${n}"]`); scrollBy(0, a.getBoundingClientRect().bottom - foot() + 2); a.click(); if (!seen(q(`.ans[data-k="c${n}"]`)) || q(`.act[data-c="${n}"]`).nextElementSibling !== q(`.ans[data-k="c${n}"]`)) throw new Error("answer out of sight, machine " + m); }
+        fix(document, G.stages.flatMap(s => s.jobs).find(j => j.id === "bench").cases.find(c => c.title === q(".cs .note b").textContent)); if (!seen(q("#cn"))) throw new Error("next button out of sight"); if (m < 2) { q("#cn").click(); if (!seen(q(".cs .note b"))) throw new Error("new machine starts out of sight"); }
+      }
+      log.push("answers, next button and new machine in view: ok");
+      // leaving
+      await open("parts", false); is(q("#ask").open && title() === bench, "asks before a job is lost"); q("#askY").click(); is(q("#ask").open, "a double tap is not an answer"); q("#askN").click(); is(title() === bench && q("#cn"), "staying keeps the job"); if (phone && q("#sheet").open) q("#shX").click(); await w(60);
+      await open("parts"); await w(30); is(title() && title() !== bench, "leaving opens the other job"); await open("bench", false); is(!q("#ask").open && title() === bench, "no question when nothing was done yet"); await w(60);
+      // a failed quiz and exam
+      const wrong = async () => { while (!over()) { const t = q("h3.q").textContent, o = qa(".opt"); (o.find(b => b.textContent !== QS.find(x => x.q === t && x.a.every(a => o.some(b => b.textContent === a))).a[0])).click(); if (!seen(q("#qn"))) throw new Error("Next is out of sight"); q("#qn").click(); await w(5); } };
+      await open("parts"); await w(60); await wrong(); is(qa(".rev li").length === 8 && seen(q("#rsLesson")), "a failed quiz shows what to look at again"); q("#rsLesson").click(); is(q("#brGo") && qa(".lesson dt").length > 2, "and opens the lesson");
+      await pickJob(2, "[data-exam]"); await w(60); await wrong(); const low = qa("#ws [data-job]").map(b => b.dataset.job); is(low.length === 3 && low[0] === G.stages[2].jobs[0].id, "a failed exam points to the lowest scores");
+      // empty work
+      await open("ad"); await w(60); q("#adSub").click(); is(q("#ask").open && !over(), "asks before empty work is handed in"); q("#askN").click(); q("[data-dec]").click(); q("#adSub").click(); is(over() && qa(".rev li").length === 6 && /of 6 requests/.test(q(".res").parentNode.textContent), "every request is explained");
+      // live shift: the desk comes into view, a new ticket doesn't move it
+      await open("shift"); await w(50); scrollTo(0, 0); qa(".qt")[1].click(); is(seen(q(".pill[data-p=P4]")), "a tapped ticket shows its desk"); q(".pill[data-p=P2]").click(); const a = q(".act[data-c]"); a.scrollIntoView({ block: "center" }); const y = a.getBoundingClientRect().top; for (let n = 0; n < 60 && qa(".qt").length < 3; n++) await w(1000); is(qa(".qt").length === 3 && Math.abs(a.getBoundingClientRect().top - y) < 2, "a new ticket doesn't move the desk");
+      const t = q("#shClock").textContent; await open("parts", false); await w(5000); is(q("#shClock").textContent === t, "the clock waits for the question"); await yes(); await w(60);
+      await go(); is([...q("#home").querySelectorAll("section")].length === 4 && q("#dailyGo") && q("#readyGo") && q("#reset").offsetWidth && !(phone && q("#side [data-job]").offsetWidth), "the main screen is short");
+      q("#readyGo").click(); is(qa("details.labs[open]").length === 1 && qa("details.labs").length === 6, "one stage of the checklist is open");
+    },
+    laptop: () => MODES.phone(),
     reset: async () => { // that save arrives while a job is already open behind the main screen
       q("#hmGo").click(); const t = q(".wsh h2").textContent; q("#jbHome").click(); await w(1000);
       if (!/0of 37 jobs/.test(q("#home").textContent) || q("#home .note b").textContent !== t || !/halfway/.test(q("#home .note").textContent)) throw new Error("the open job got mixed up: " + q("#home .note").textContent);

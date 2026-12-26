@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- **Your first job, repairs and the live shift stay on screen.** Building a PC now always shows what it says or asks. The answer to a check appears right under the check you tapped, every new machine starts at its complaint, and a ticket you tap brings its desk into view. On a phone, waiting tickets are now one short line each.
+- **The map shows a stage, the list opens a job.** Tapping the map no longer ends the job you're in. A locked stage tells you which exam opens it.
+- **A question before you lose something.** The game asks before you leave a job halfway, and before you hand in work without doing anything.
+- **Learn from a fail.** You see which questions or requests went wrong and what was right, with a button to the lesson. After a failed exam you see which jobs to play again first.
+- **A shorter main screen.** Your next job, your goal and what you achieved, then one line each for the daily shift, your real tasks and the job worth another try. Reset progress is at the very bottom.
+- **More room for the work.** The header is smaller while you're in a job.
+- **One name for each stage and rank,** and the list with real tasks folds per stage, with your next real task on top.
+
 ## 0.8.1
 
 - **One name for the highest rank.** It's now "Full administrator" everywhere.

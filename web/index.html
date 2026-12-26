@@ -19,6 +19,7 @@
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
+html{overflow-anchor:none}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;overflow-wrap:break-word}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -35,11 +36,10 @@ h1{font-size:clamp(36px,5.4vw,52px);line-height:1;letter-spacing:-.03em;margin:0
 .rank{font-weight:800;font-size:20px;line-height:1.1}
 .xp{height:10px;background:rgba(255,255,255,.22);border-radius:5px;overflow:hidden}
 .xp i{display:block;height:100%;background:var(--note);transition:width .6s}
-.meta{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#dfe6ff}
-.route{max-width:1240px;margin:10px auto 0;height:118px;position:relative}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;font-size:13px;color:#dfe6ff}
+.route{max-width:1240px;margin:10px auto 0;height:96px;position:relative}
 .route svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .route .st{cursor:pointer}
-.route .st.lock{cursor:not-allowed}
 .route text{font:600 14px "Schibsted Grotesk",system-ui,sans-serif;fill:#fff}
 main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:24px;align-items:start}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
@@ -49,6 +49,9 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
 .side{display:grid;gap:16px}
 .side h2{font-size:28px;overflow-wrap:anywhere}
+/* after a result: what to look at again */
+.rev{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.rev h4{margin:0 0 8px;font-size:16px}
+.rev ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}.rev b,.rev span{display:block}.rev span{color:var(--mut)}.rev .y{color:var(--ok)}.rev .n{color:var(--red)}
 .role{color:var(--mut);margin:0 0 4px;font-weight:600}
 .jobs{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
 .jb{display:flex;flex-wrap:wrap;gap:10px;align-items:center;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px}
@@ -115,17 +118,16 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 .blog .bad{background:var(--redbg)}
 .choice{margin-top:12px}
 .case{display:grid;gap:14px}
-.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11em),1fr));gap:14px}
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:14px}
 .acts h4{margin:0 0 8px;font-size:15px}
 .act{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;min-height:44px}
 .act:hover:not(:disabled){border-color:var(--blueink)}
 .act small{color:var(--mut);white-space:nowrap;flex:none}
 .act:disabled{opacity:.55;cursor:default}
 .act.fix{border-style:dashed}
-.clog{display:grid;gap:6px}
-.clog p{margin:0;padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:15px}
-.clog p.good{background:var(--okbg);border-color:var(--ok)}
-.clog p.bad{background:var(--redbg);border-color:var(--red)}
+.ans{margin:-4px 0 10px;padding:8px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:15px}
+.ans.good{background:var(--okbg);border-color:var(--ok)}
+.ans.bad{background:var(--redbg);border-color:var(--red)}
 .shift{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:16px}
 @media(max-width:640px){.shift{grid-template-columns:minmax(0,1fr)}}
 .shbar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:12px;font-weight:600}
@@ -134,6 +136,11 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 .qt{text-align:left;border:0;width:100%;min-height:44px}
 .qt.sel{outline:3px solid var(--blueink);outline-offset:2px}
 .qt.closed{opacity:.5}
+.qt .row{margin-top:6px;justify-content:space-between}
+@media(max-width:640px){ /* one line per ticket, so the desk stays on screen */
+  .queue{gap:6px}.qt.note{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:8px 12px}
+  .qt b{flex:1 1 8em;font-size:15px;line-height:1.25}.qt .who{display:none}.qt .row{margin:0;flex:none}.qt .bar{flex:0 0 100%;margin-top:4px}
+}
 .qt .bar{height:5px;background:rgba(0,0,0,.15);border-radius:3px;margin-top:8px;overflow:hidden}
 .qt .bar i{display:block;height:100%;background:var(--noteink)}
 .qt .bar i.late{background:var(--red)}
@@ -223,14 +230,29 @@ body.athome #jbHome{color:var(--blueink)}
 .home .note .btn{margin-top:14px}
 .home .note p{max-width:68ch}
 .home .jobs{margin-top:10px}
-.certs{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(8.5em,30%)),1fr));gap:8px}
-.certs li{align-content:start;line-height:1.35;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;display:grid;font-size:14px;color:var(--mut)}
+.certs{list-style:none;margin:0;padding:0;font-size:13px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(8.2em,30%)),1fr));gap:6px}
+.certs li{align-content:start;line-height:1.3;border:1px dashed var(--line);border-radius:10px;padding:8px 6px;display:grid;color:var(--mut)}
 .certs li.got{background:var(--note);color:var(--noteink);border:1px solid transparent}
-.certs b{font-size:16px;line-height:1.25}
+.certs b{line-height:1.25}
+body:not(.athome) #reset{display:none}
+#reset{display:block;margin-top:16px}
+dialog.ask{border:0;border-radius:16px;padding:22px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}
+dialog.ask::backdrop{background:rgba(10,14,25,.55)}
+details.labs summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-top:1px solid var(--line)}details.labs summary h3{margin:0}details.labs summary h3::before{content:"+ ";color:var(--blueink)}details.labs[open] summary h3::before{content:"\2212\20"}
+/* during a job the header makes room for the work */
+@media(min-width:901px){
+  body:not(.athome) .top{padding-top:12px}body:not(.athome) .toprow{align-items:center}body:not(.athome) .sub{display:none}
+  body:not(.athome) h1{font-size:30px;display:inline-block;line-height:44px}body:not(.athome) .homebtn{margin-top:0}body:not(.athome) .route{margin-top:4px;height:84px}
+}
 /* phone and narrow windows: job bar at the bottom, job list as a bottom sheet */
 .jobbar{display:none}
 @media(max-width:900px){
+  html{scroll-padding-bottom:92px}
   body{padding-bottom:76px}
+  .side .stg{display:none} /* the job list is one tap away in the bar, the practice links are in the checklist */
+  body:not(.athome) .top{padding:8px 16px}
+  body:not(.athome) .toprow>div:first-child,body:not(.athome) .route,body:not(.athome) #xptext{display:none}
+  body:not(.athome) .me{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;flex:1}body:not(.athome) .me .xp{flex:1 1 60px}
   .jobbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:12px;align-items:center;justify-content:space-between;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(10,14,25,.08)}
   .jobbar div{display:grid;min-width:0;flex:1}
   .jobbar .xbtn{margin:0 -4px 0 -10px}
@@ -254,7 +276,7 @@ dialog.sheet::backdrop{background:rgba(10,14,25,.55)}
 .stabs button{flex:1 1 30%;min-width:min-content;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:4px 2px;font-size:13px;font-weight:600;display:grid;line-height:1.2}
 .stabs button small{font-weight:400;color:var(--mut);font-size:11px}
 .stabs button.sel{border-color:var(--blueink);box-shadow:inset 0 -3px 0 var(--blueink)}
-.stabs button:disabled{opacity:.45}
+.stabs button.lock{opacity:.55}
 .sheet .role{margin:12px 0 2px}
 /* phone header: one row for title and rank, no tagline, shorter route */
 @media(max-width:600px){
@@ -312,7 +334,7 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
 .talk{display:grid;gap:8px;margin-bottom:14px}
 .talk p{margin:0;padding:10px 14px;border-radius:14px 14px 14px 4px;background:var(--panel);max-width:85%;justify-self:start;font-size:15px}
 .talk .me2{border-radius:14px 14px 4px 14px;background:var(--blue);color:#fff;justify-self:end}
-.labs{margin-bottom:22px}
+.labs{margin-bottom:0}.labs>h4{margin:18px 0 4px;font-size:16px}.labs .real{margin-bottom:22px}
 .lab{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .lab input{width:24px;height:24px;margin:2px 0;accent-color:var(--blue)}
 .lab label{font-weight:700;display:block;padding:1px 0}
@@ -329,7 +351,7 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
       <p class="sub">From your first PC to running the whole network.</p>
     </div>
     <div class="me" aria-live="polite">
-      <div class="rank" id="rank">Trainee bench tech</div>
+      <div class="rank" id="rank">Trainee</div>
       <div class="xp" role="progressbar" aria-label="Stage progress" id="xpbar"><i id="xpfill" style="width:0%"></i></div>
       <div class="meta"><span id="xptext">0 XP</span><span id="save">Saved in this browser</span></div>
     </div>
@@ -341,9 +363,10 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
   <section class="ws" id="ws" aria-live="polite" hidden><p class="muted">Loading the help desk…</p></section>
   <aside class="side" id="side"></aside>
 </main>
-<p class="foot">Every person, company, domain and address in this game is made up. Contoso is Microsoft's own sample company name. The certificates are game certificates. The linked real-world names show where to practise each skill next.<span id="ver"></span></p>
+<p class="foot">Every person, company, domain and address in this game is made up. Contoso is Microsoft's own sample company name. The certificates are game certificates. The linked real-world names show where to practise each skill next.<span id="ver"></span><button class="mini" id="reset">Reset progress</button></p>
 <nav class="jobbar" id="jobbar" aria-label="Home and jobs"><button class="xbtn" id="jbHome" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button><div><small id="jbStage"></small><b id="jbJob"></b></div><button class="btn" id="jbOpen" aria-haspopup="dialog">Jobs</button></nav>
 <dialog class="sheet" id="sheet" aria-labelledby="shTitle"></dialog>
+<dialog class="ask" id="ask" aria-labelledby="askT"></dialog>
 <script src="data.js"></script>
 <script src="ps.js"></script>
 <script src="scripts.js"></script>

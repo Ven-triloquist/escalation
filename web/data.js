@@ -2,7 +2,7 @@
 // (Contoso is Microsoft's own sample company name).
 window.GAME = (() => {
 
-const ranks = ["Trainee bench tech", "Helpdesk analyst (L1)", "Desktop support (L2)", "Junior systems admin (L3)", "Support lead", "Infrastructure admin", "Full administrator"];
+const ranks = ["Trainee", "Helpdesk analyst (L1)", "Desktop support (L2)", "Junior admin (L3)", "Support lead", "Administrator", "Full administrator"];
 
 /* ---------- Stage 0: Foundations ---------- */
 const buildParts = [
@@ -942,7 +942,7 @@ const changes = [
 ];
 
 const stages = [
-  { name: "Foundations", role: "Bench tech", blurb: "Learn what's inside the box. Build a PC, know every part, fix dead machines on the bench.",
+  { name: "Basics", blurb: "Learn what's inside the box. Build a PC, know every part, fix dead machines on the bench.",
     cert: "Bench Cert", realCert: "CompTIA A+ (Core 1)",
     real: [{ t: "PC Building Simulator 2", d: "relaxed hardware practice" }, { t: "Professor Messer A+ videos", d: "free course", u: "https://www.professormesser.com" }, { t: "Take apart an old PC", d: "nothing beats real screws" }],
     jobs: [
@@ -951,7 +951,7 @@ const stages = [
       { id: "bench", kind: "trouble", title: "Bench repairs", intro: "Three broken machines on your bench. Investigate before you replace anything. Every minute and every wrong part counts.", cases: benchCases, ask: 3 },
       { id: "interview", kind: "story", chat: "Interviewer", title: "The job interview", intro: "You want to move from the bench to the helpdesk. Seven questions that real interviewers ask. Pick what you would say.", items: interviewQs, ask: 7, end: "Think out loud, use real examples, and show how you treat people." }
     ], exam: exam0 },
-  { name: "Helpdesk", role: "L1 analyst", blurb: "Tickets, priorities and people. Triage fast, fix what L1 can fix, escalate what it can't.",
+  { name: "Helpdesk", blurb: "Tickets, priorities and people. Triage fast, fix what L1 can fix, escalate what it can't.",
     cert: "Service Desk Cert", realCert: "CompTIA A+ (Core 2)",
     real: [{ t: "IT Specialist Simulator", d: "tickets, SLAs, career path", u: "https://store.steampowered.com/app/3266090/" }, { t: "Service Desk Sim", d: "ticket triage under pressure", u: "https://store.steampowered.com/app/4851960" }],
     jobs: [
@@ -961,7 +961,7 @@ const stages = [
       { id: "write", kind: "write", title: "Write it down", intro: "Notes, mails and articles, in your own words. The check looks for the facts someone else needs.", items: writing, ask: 3 },
       { id: "shift", kind: "shift", title: "Live shift", intro: "Your first real shift. Tickets arrive while you work and each SLA clock is ticking. Set the priority, investigate, fix or escalate, then write the note." }
     ], exam: exam1 },
-  { name: "Desktop support", role: "L2 technician", blurb: "The command line, networks and the directory. The work L1 can't finish lands with you.",
+  { name: "Desktop support", blurb: "The command line, networks and the directory. The work L1 can't finish lands with you.",
     cert: "Network Cert", realCert: "CompTIA Network+",
     real: [{ t: "OverTheWire Bandit", d: "free Linux command-line wargame", u: "https://overthewire.org/wargames/bandit/" }, { t: "Cisco Packet Tracer", d: "network simulator", u: "https://www.netacad.com/cisco-packet-tracer" }, { t: "Windows Server evaluation", d: "free for 180 days: build your own Active Directory", u: "https://www.microsoft.com/evalcenter/evaluate-windows-server-2025" }, { t: "Microsoft Learn", d: "free courses on Microsoft 365, Entra ID and Intune", u: "https://learn.microsoft.com/training/" }],
     jobs: [
@@ -971,7 +971,7 @@ const stages = [
       { id: "m365", kind: "m365", title: "Cloud admin", intro: "Microsoft 365, Entra ID and Intune in one screen. Six tickets about licences, lost phones, hacked accounts and devices. One of them you should decline." },
       { id: "devices", kind: "trouble", title: "Windows and phone repairs", intro: "Three devices that start but don't do what they should: Windows, Mac, iPhone or Android. Look before you change anything.", cases: deviceCases, ask: 3 }
     ], exam: exam2 },
-  { name: "Systems admin", role: "L3 engineer", blurb: "Broken servers, no playbook. Read the logs, find the cause, fix it under time pressure.",
+  { name: "Junior admin", blurb: "Broken servers, no playbook. Read the logs, find the cause, fix it under time pressure.",
     cert: "Systems Cert", realCert: "CCNA or Microsoft Azure Administrator",
     real: [{ t: "SadServers", d: "fix real broken Linux servers", u: "https://sadservers.com" }, { t: "SysAdmin Odyssey", d: "sysadmin sandbox (upcoming)", u: "https://store.steampowered.com/app/1794240" }, { t: "Grow the home lab", d: "backups, monitoring and scripts" }],
     jobs: [
@@ -980,7 +980,7 @@ const stages = [
       { id: "srv-perm", kind: "shell", mode: "srv", pool: ["perm", "conf"], title: "Service won't start", intro: "A service fails right after it starts. Read the logs, fix the cause safely. Par time 5 to 6 minutes." },
       { id: "powershell", kind: "shell", mode: "ps", title: "PowerShell at work", intro: "Four jobs, picked from six, that take all morning by hand and one line in PowerShell. Look first, then change.", scen: psLab, ask: 4 }
     ], exam: exam3 },
-  { name: "Support lead", role: "Team lead", blurb: "Now you run the desk: who works on what, what happens when everything breaks, and keeping the company safe.",
+  { name: "Support lead", blurb: "Now you run the desk: who works on what, what happens when everything breaks, and keeping the company safe.",
     cert: "Service Management Cert", realCert: "ITIL 4 Foundation",
     real: [{ t: "TryHackMe", d: "security basics, hands-on", u: "https://tryhackme.com" }, { t: "ITIL 4 Foundation", d: "service management framework" }, { t: "Coach someone", d: "teaching locks in what you know" }],
     jobs: [

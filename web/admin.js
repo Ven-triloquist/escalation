@@ -674,8 +674,8 @@ G.stages[2].jobs.push(J("mailflow", "portal", "Mail and sharing", "Four faults i
 G.stages[3].jobs.push(
   J("endpoints", "portal", "Devices and sign-in rules", "Manage laptops and sign-ins for a whole company: rules, apps, updates and admin roles. Four assignments. Test before you hand in: a wrong rule hits everybody at once.", { items: endpoints, ask: 4 }),
   J("psscript", "script", "Write a script", "No more single commands: write and repair small scripts. Yours runs on two made-up companies you haven't seen, so it has to be right, not just look right.", { items: S.basics, ask: 3 }));
-Object.assign(G.stages[3], { name: "Junior admin", role: "L3 engineer", blurb: "Your first job as an administrator: broken servers, laptops for the whole company and your first scripts.", realCert: "CCNA or Endpoint Administrator (MD-102)" });
-G.stages.push({ name: "Full administrator", role: "Infrastructure admin", blurb: "You no longer repair what others built. You design it, secure it, automate it and get it back when everything is down.", cert: "Infrastructure Administrator", realCert: "Azure Administrator (AZ-104) or Windows Server Administrator (AZ-802)", ask: 12,
+Object.assign(G.stages[3], { blurb: "Your first job as an administrator: broken servers, laptops for the whole company and your first scripts.", realCert: "CCNA or Endpoint Administrator (MD-102)" });
+G.stages.push({ name: "Administrator", blurb: "You no longer repair what others built. You design it, secure it, automate it and get it back when everything is down.", cert: "Administrator Cert", realCert: "Azure Administrator (AZ-104) or Windows Server Administrator (AZ-802)", ask: 12,
   real: [
     { t: "Microsoft Learn: AZ-104", d: "Free course and practice exam for Azure administrators", u: "https://learn.microsoft.com/en-us/credentials/certifications/azure-administrator/" },
     { t: "Microsoft Learn: AZ-802", d: "What the Windows Server exam asks", u: "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-802" },

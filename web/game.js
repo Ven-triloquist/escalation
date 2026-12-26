@@ -8,7 +8,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.8.1"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.9.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -17,7 +17,7 @@ let cleanup = null;
 let view = 0;
 // Every start opens on the main screen. A job that is open stays as it is behind it ("live"), and its clock stands still.
 let atHome = true, live = false, left = Date.now(), away = 0, wsY = 0;
-const clock = () => (atHome ? left : Date.now()) - away;
+const clock = () => (atHome || askBox.open ? left : Date.now()) - away;
 const ws = $("#ws"), homeEl = $("#home"), side = $("#side"), routeSvg = $("#route");
 const allJobs = G.stages.flatMap((s, i) => s.jobs.map((j, k) => ({ ...j, stage: i, idx: k })));
 const jobById = id => allJobs.find(j => j.id === id);
@@ -194,6 +194,7 @@ function drawRoute() {
   const m = Math.max(34, Math.min(80, W * 0.08)), y = 40;
   const x = i => m + i * (W - 2 * m) / (N - 1);
   const narrow = matchMedia("(max-width:600px)").matches;
+  const f = routeSvg.contains(document.activeElement) && document.activeElement.matches(":focus-visible") && document.activeElement.dataset.st;
   let h = "";
   for (let i = 0; i < N - 1; i++) {
     const lit = i < curStage();
@@ -214,29 +215,25 @@ function drawRoute() {
       <rect x="${x(i) - w / 2}" y="${y - hh / 2}" width="${w}" height="${hh}" rx="6" fill="${fill}" stroke="${lock ? "rgba(255,255,255,.45)" : "none"}" stroke-dasharray="${lock ? "4 4" : ""}"/>
       ${ports}<circle cx="${x(i) + w / 2 - 7}" cy="${y - hh / 2 + 6}" r="2.6" fill="${led}"/>
       <text x="${x(i)}" y="${y + hh / 2 + (narrow ? 18 : 22)}" text-anchor="middle" opacity="${lock ? .7 : 1}"${narrow && (seen || cur) ? ' style="font-weight:800"' : ""}>${esc(label)}</text>
-      ${!narrow ? `<text x="${x(i)}" y="${y + hh / 2 + 40}" text-anchor="middle" style="font-size:13px;font-weight:400" opacity=".75">${esc(G.stages[i].role)}</text>` : ""}
     </g>`;
   }
   routeSvg.innerHTML = h;
+  if (f) $(`[data-st="${f}"]`, routeSvg).focus({ preventScroll: true });
   // large text or a narrow screen: when names run into each other, only the selected stage keeps its name
-  const names = [...routeSvg.querySelectorAll(".st")].map(s => [...s.querySelectorAll("text")]), wide = t => t.getComputedTextLength() / 2;
-  if (names.some((t, i) => i && t.some((e, k) => wide(e) + wide(names[i - 1][k]) > x(1) - x(0)))) names.forEach((t, i) => i !== view && t.forEach(e => e.remove()));
+  const names = $$("text", routeSvg), wide = t => t.getComputedTextLength() / 2;
+  if (names.some((t, i) => i && wide(t) + wide(names[i - 1]) > x(1) - x(0))) names.forEach((t, i) => i !== view && t.remove());
 }
 const routeRO = new ResizeObserver(drawRoute);
 routeRO.observe(routeSvg);
 document.fonts.ready.then(drawRoute); // the real font is wider
 routeSvg.addEventListener("click", e => { const g = e.target.closest(".st"); if (g) pickStage(+g.dataset.st); });
 routeSvg.addEventListener("keydown", e => { const g = e.target.closest(".st"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickStage(+g.dataset.st); } });
+// The map shows a stage, the list opens a job: a tap here never ends the job that is open.
 function pickStage(i) {
-  view = i;
-  if (unlocked(i)) {
-    const j = G.stages[i].jobs.find(j => !passed(j.id));
-    if (j) return openJob(j.id);
-    if (jobsPassed(i) && !examPassed(i)) return openExam(i);
-    return openJob(G.stages[i].jobs[0].id);
-  }
-  renderSide(); drawRoute();
+  if ($("#jobbar").offsetWidth) return openSheet(i); // phone: the list is the bottom sheet
+  view = i; renderSide(); drawRoute();
 }
+const lockText = v => `Locked. Pass the ${G.stages[v - 1].cert} exam first.`;
 
 /* The job list of one stage: used in the side panel and in the phone's bottom sheet. */
 function jobList(v) {
@@ -251,22 +248,22 @@ function jobList(v) {
   return `<ol class="jobs">${jobs}${exam}</ol>`;
 }
 function bindJobs(box, after) {
-  $$(".jb[data-job]", box).forEach(b => b.onclick = () => { after && after(); openJob(b.dataset.job); });
-  $$(".jb[data-exam]", box).forEach(b => b.onclick = () => { after && after(); openExam(+b.dataset.exam); });
+  $$(".jb[data-job]", box).forEach(b => b.onclick = () => leaveFor({ t: "job", id: b.dataset.job }, () => openJob(b.dataset.job), after));
+  $$(".jb[data-exam]", box).forEach(b => b.onclick = () => leaveFor({ t: "exam", st: +b.dataset.exam }, () => openExam(+b.dataset.exam), after));
 }
+const realList = st => `<ul class="real">${st.real.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : `<strong>${esc(r.t)}</strong>`}<span>${esc(r.d)}</span></li>`).join("")}</ul>`;
 function renderSide() {
-  const st = G.stages[view], lock = !unlocked(view);
-  const real = st.real.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : `<strong>${esc(r.t)}</strong>`}<span>${esc(r.d)}</span></li>`).join("");
+  const st = G.stages[view];
   side.innerHTML = `
-    <section class="card">
-      <p class="role">Stage ${view + 1} of ${N}: ${esc(st.role)}</p>
+    <section class="card stg">
+      <p class="role">Stage ${view + 1} of ${N}</p>
       <h2>${esc(st.name)}</h2>
-      <p class="muted">${lock ? "Locked. Pass the previous certification exam to get promoted here." : esc(st.blurb)}</p>
+      <p class="muted">${unlocked(view) ? esc(st.blurb) : lockText(view)}</p>
       ${jobList(view)}
     </section>${IN_APP ? '<section class="card" id="syncCard"></section>' : ""}
-    <section class="card">
+    <section class="card stg">
       <h3>Practise this for real</h3>
-      <ul class="real">${real}</ul>
+      ${realList(st)}
     </section>`;
   renderSync();
   renderBar();
@@ -283,44 +280,38 @@ function continueTo() {
 }
 const jobRow = j => `<li><button class="jb" data-job="${j.id}"><i class="led ${S.done[j.id] == null ? "" : passed(j.id) ? "ok" : "bad"}"></i><span>${esc(j.title)}</span><small>${S.done[j.id] == null ? "Not started" : "Best " + S.done[j.id]}</small></button></li>`;
 function renderHome() {
-  if ($("#rsYes", homeEl)) return; // a sync must not wipe the question
   const f = homeEl.contains(document.activeElement) && document.activeElement, was = f && (f.id ? "#" + f.id : f.dataset.job ? `[data-job="${f.dataset.job}"]` : "");
   const c = continueTo(), j = c.t === "job" && jobById(c.id), st = curStage(), s = G.stages[st], isNew = !Object.keys(S.done).length;
   const nJobs = allJobs.filter(j => passed(j.id)).length, nEx = G.stages.filter((s, i) => examPassed(i)).length;
   const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, tk = S.stats.tickets;
-  const weak = allJobs.filter(j => passed(j.id) && S.done[j.id] < 90).sort((a, b) => S.done[a.id] - S.done[b.id]).slice(0, 3);
+  const weak = allJobs.filter(j => passed(j.id) && S.done[j.id] < 90).sort((a, b) => S.done[a.id] - S.done[b.id])[0];
   const missed = allJobs.filter(j => j.stage < st && !passed(j.id)); // jobs that a later version added to a stage you had finished
   const best = c.t === "job" ? S.done[c.id] : c.t === "exam" ? S.exams[c.st] : null;
   const label = live ? "Still open on your desk" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : isNew ? "Your first job" : "Next on your desk";
   const text = live ? "You left this halfway. It waits here with its clock stopped, until you open something else or close the game."
-    : best != null && j ? `Your best is ${best}, you need ${PASS}. Open "Read the lesson again" first, then try once more.`
+    : best != null && j ? `Your best is ${best}, you need ${PASS}. Read the lesson first, then try once more.`
     : best != null ? `Your best is ${best}%, you need ${EXAM_PASS}%. Play the jobs with your lowest scores again first.`
     : isNew ? "You start at the repair bench. Pass the jobs of a stage, then its exam, and you get promoted. Every job starts with a short lesson."
     : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS}% or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
   homeEl.className = "home";
   homeEl.innerHTML = `<h2 tabindex="-1">${isNew ? "Your career starts here" : "Your career so far"}</h2>
-    <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Go back to it" : c.t === "end" ? "See your career" : best != null ? "Try again" : "Start"}</button></section>
+    <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Go back to it" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>
     <section class="card wide">${allDone() ? `<h3>Your goal: do it for real</h3><p>You're a full administrator in the game. What counts now is what you can show outside it.</p><p class="muted">${labCount()} of ${allJobs.length * 3} real tasks done.</p>`
-      : `<h3>Your goal: ${esc(G.ranks[st + 1])}</h3><div class="meter" role="progressbar" aria-label="Progress to your next promotion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(inStage / (s.jobs.length + 1) * 100)}"><i style="width:${inStage / (s.jobs.length + 1) * 100}%"></i></div><p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"} in ${esc(s.name)}, then the ${esc(s.cert)} exam.` : `All jobs in ${esc(s.name)} passed. Only the ${esc(s.cert)} exam is left.`}</p><p class="muted">The whole way to full administrator: ${nJobs + nEx} of ${allJobs.length + N} steps done (${allJobs.length} jobs and ${N} exams).</p>`}</section>
+      : `<h3>Your goal: ${esc(G.ranks[st + 1])}</h3><div class="meter" role="progressbar" aria-label="Progress to your next promotion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(inStage / (s.jobs.length + 1) * 100)}"><i style="width:${inStage / (s.jobs.length + 1) * 100}%"></i></div><p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"} in stage ${st + 1} (${esc(s.name)}), then the ${esc(s.cert)} exam.` : `All jobs in stage ${st + 1} (${esc(s.name)}) passed. Only the ${esc(s.cert)} exam is left.`}</p><p class="muted">The whole way to full administrator: ${nJobs + nEx} of ${allJobs.length + N} steps done (${allJobs.length} jobs and ${N} exams).</p>`}</section>
     ${missed.length ? `<section class="card wide"><h3>New in earlier stages</h3><p class="muted">These jobs were added after you passed the exam. They count for the whole way.</p><ol class="jobs">${missed.map(jobRow).join("")}</ol></section>` : ""}
     <section class="card wide"><h3>What you've achieved</h3>
-      <div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP: your best scores added up, exams count double</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>
-      <ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed, best " + S.exams[i] : S.exams[i] != null ? `Not passed, best ${S.exams[i]}` : `Stage ${i + 1}, not yet`}</span></li>`).join("")}</ul>
-      <div id="resetBox"><button class="mini" id="reset">Reset progress</button></div></section>
-    ${dailyCard()}
-    ${readyCard()}
-    ${weak.length ? `<section class="card"><h3>Worth another try</h3><p class="muted">Jobs you passed with less than 90, lowest first. A new round often has other tasks.</p><ol class="jobs">${weak.map(jobRow).join("")}</ol></section>` : ""}`;
+      <div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP from your best scores</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>
+      <ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed: " + S.exams[i] : S.exams[i] != null ? `Best ${S.exams[i]}, not passed` : "Not yet"}</span></li>`).join("")}</ul></section>
+    <section class="card wide"><h3>More to do</h3><ol class="jobs">${dailyRow("dailyGo")}${readyRow("readyGo")}${weak ? `<li><button class="jb" data-job="${weak.id}"><i class="led ok"></i><span>Worth another try<br><small>${esc(weak.title)}, your lowest score</small></span><small>Best ${S.done[weak.id]}</small></button></li>` : ""}</ol></section>`;
   if (was) { const b = $(was, homeEl); if (b) b.focus({ preventScroll: true }); }
-  $("#hmGo", homeEl).onclick = () => live ? resume() : go(c);
+  $("#hmGo", homeEl).onclick = () => live ? resume() : best != null && j ? openJob(j.id, "lesson") : go(c);
   bindJobs(homeEl);
-  const db = $("#dailyGo", homeEl); if (db) db.onclick = openDaily;
-  $("#readyGo", homeEl).onclick = openReady;
-  $("#reset", homeEl).onclick = () => {
-    $("#resetBox", homeEl).innerHTML = `<p>Erase all progress and start again as a trainee?${sync.code ? " This also resets your other synced devices." : ""}</p><div class="row"><button class="btn warn" id="rsYes">Yes, reset</button><button class="btn ghost" id="rsNo">Cancel</button></div>`;
-    $("#rsNo", homeEl).onclick = () => { $("#resetBox", homeEl).innerHTML = ""; renderHome(); $("#reset", homeEl).focus(); };
-    $("#rsYes", homeEl).onclick = () => { const g = (S.gen || 0) + 1; stop(); live = false; ws.innerHTML = ""; S = fresh(); S.gen = g; persist(); $("#resetBox", homeEl).innerHTML = ""; openHome(true); };
-  };
+  $("#dailyGo", homeEl).onclick = () => leaveFor({ t: "daily" }, openDaily);
+  $("#readyGo", homeEl).onclick = () => leaveFor({ t: "ready" }, openReady);
 }
+$("#reset").onclick = () => ask("Erase all progress?", "You start again as a trainee." + (sync.code ? " This also resets your other synced devices." : ""), "Keep it", "Erase it", () => {
+  const g = (S.gen || 0) + 1; stop(); live = false; ws.innerHTML = ""; S = fresh(); S.gen = g; persist(); openHome(true);
+});
 function openHome(focus) {
   if (!atHome) { left = Date.now(); wsY = scrollY; }
   atHome = true; view = curStage();
@@ -356,28 +347,28 @@ function titleOf(c) {
   return "Pick a job";
 }
 function renderBar() {
-  const st = curStage();
+  const c = curNow(), st = c.t === "job" && jobById(c.id) ? jobById(c.id).stage : c.t === "exam" ? c.st : curStage(); // the stage of the open job
   const n = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
-  $("#jbStage").textContent = allDone() ? `All ${N} stages passed` : `Stage ${st + 1} of ${N} · ${n} of ${G.stages[st].jobs.length + 1} passed`;
+  $("#jbStage").textContent = allDone() && st === N - 1 ? `All ${N} stages passed` : `Stage ${st + 1} of ${N} · ${n} of ${G.stages[st].jobs.length + 1} passed`;
   $("#jbJob").textContent = atHome ? "Home" : titleOf(S.cur || {});
   if (sheet.open) drawSheet();
 }
 function drawSheet() {
   const v = sheetView, st = G.stages[v];
   sheet.innerHTML = `<div class="grip"></div><div class="shhead"><h3 id="shTitle">Jobs</h3><button class="xbtn" id="shX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
-    <div class="stabs" role="group" aria-label="Stages">${G.stages.map((s, i) => `<button data-sv="${i}" class="${i === v ? "sel" : ""}" ${unlocked(i) ? "" : "disabled"} aria-pressed="${i === v}">${esc(SHORT[i])}<small>${examPassed(i) ? "passed" : unlocked(i) ? "stage " + (i + 1) : "locked"}</small></button>`).join("")}</div>
-    <p class="role">Stage ${v + 1} of ${N}: ${esc(st.role)}</p><h3>${esc(st.name)}</h3>
+    <div class="stabs" role="group" aria-label="Stages">${G.stages.map((s, i) => `<button data-sv="${i}" class="${i === v ? "sel" : ""}${unlocked(i) ? "" : " lock"}" aria-pressed="${i === v}">${esc(SHORT[i])}<small>${examPassed(i) ? "passed" : unlocked(i) ? "stage " + (i + 1) : "locked"}</small></button>`).join("")}</div>
+    <p class="role">Stage ${v + 1} of ${N}</p><h3>${esc(st.name)}</h3>${unlocked(v) ? "" : `<p class="muted">${lockText(v)}</p>`}
     ${jobList(v)}
-    ${dailyOpen() ? `<ol class="jobs"><li><button class="jb${curNow().t === "daily" ? " cur" : ""}" id="shDaily"><i class="led ${S.daily && S.daily[today()] != null ? "ok" : ""}"></i><span>Daily shift<br><small>Six tickets, new every day</small></span><small>${S.daily && S.daily[today()] != null ? "Today " + S.daily[today()] : "Not played today"}</small></button></li></ol>` : ""}
-    <ol class="jobs"><li><button class="jb${curNow().t === "ready" ? " cur" : ""}" id="shReady"><i class="led"></i><span>Ready for real work<br><small>Your checklist and CV lines</small></span><small>${labCount()} of ${allJobs.length * 3}</small></button></li></ol>`;
-  $("#shReady", sheet).onclick = () => { closeSheet("go"); openReady(); };
+    <ol class="jobs">${dailyRow("shDaily")}${readyRow("shReady")}</ol>`;
+  const shut = () => closeSheet("go");
+  $("#shReady", sheet).onclick = () => leaveFor({ t: "ready" }, openReady, shut);
   $("#shX", sheet).onclick = closeSheet;
-  const sd = $("#shDaily", sheet); if (sd) sd.onclick = () => { closeSheet("go"); openDaily(); };
+  const sd = $("#shDaily", sheet); if (sd) sd.onclick = () => leaveFor({ t: "daily" }, openDaily, shut);
   $$("[data-sv]", sheet).forEach(b => b.onclick = () => { sheetView = +b.dataset.sv; drawSheet(); });
-  bindJobs(sheet, () => closeSheet("go"));
+  bindJobs(sheet, shut);
 }
-function openSheet() {
-  sheetView = view;
+function openSheet(v) {
+  sheetView = v;
   drawSheet();
   sheet.showModal();
   // A history entry, so the phone's back gesture closes the sheet instead of the app.
@@ -395,13 +386,14 @@ function closeSheet(how) {
 try { history.scrollRestoration = "manual"; } catch (e) { /* not supported */ }
 sheet.addEventListener("cancel", e => { e.preventDefault(); closeSheet(); });
 window.addEventListener("popstate", () => {
+  askShut();
   if (sheet.open) return closeSheet(true);
   const on = history.state && history.state.page;
   if (!atHome && !on) openHome(true);
   else if (atHome && on) { if (live) resume(); else history.back(); } // the browser's forward button
 });
 sheet.addEventListener("click", e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && e.clientY < r.top) closeSheet(); });
-$("#jbOpen").onclick = openSheet;
+$("#jbOpen").onclick = () => openSheet(view);
 
 /* The on-screen keyboard: hide the job bar and keep the terminal prompt in view. */
 let maxH = innerHeight, lastW = innerWidth;
@@ -433,6 +425,32 @@ if (IN_APP) {
 $("#ver").innerHTML = ` Escalation ${VERSION}` + (IN_APP ? ` · <a href="https://github.com/Ven-triloquist/escalation/releases/latest" target="_blank" rel="noopener">Check for updates</a>` : "");
 
 /* ---------- navigation ---------- */
+const see = e => e.scrollIntoView({ block: "nearest" }); // as little as needed; the bottom bar counts, see scroll-padding in index.html
+const atTop = e => { if (e.getBoundingClientRect().top < 0) e.scrollIntoView(); }; // the next task starts at its beginning
+const each = (list, scores) => list.length > 1 ? list.map((x, k) => `${esc(x.title)}: ${scores[k]}`).join("; ") : `Score: ${scores[0]}`;
+const review = list => list.length ? `<div class="rev"><h4>What to look at again</h4><ul>${list.map(([q, a]) => `<li><b>${esc(q)}</b><span>${esc(a)}</span></li>`).join("")}</ul></div>` : "";
+// One question before something is lost. The safe answer comes first.
+const askBox = $("#ask");
+function ask(title, text, no, yes, fn) {
+  askBox.innerHTML = `<h3 id="askT">${esc(title)}</h3><p>${esc(text)}</p><div class="row"><button class="btn" id="askN">${esc(no)}</button><button class="btn ghost" id="askY">${esc(yes)}</button></div>`;
+  const t = Date.now();
+  $("#askN").onclick = () => { askShut(); if (sheet.open) closeSheet(); };
+  $("#askY").onclick = () => { if (Date.now() - t < 400) return; askShut(); fn(); }; // the second half of a double tap is not an answer
+  if (!atHome) left = t; // the clocks wait for the answer
+  askBox.showModal();
+}
+function askShut() { if (askBox.open) { askBox.close(); if (!atHome) away += Date.now() - left; } }
+askBox.oncancel = e => { e.preventDefault(); askShut(); };
+const askEmpty = fn => ask("Hand in without doing anything?", "You haven't changed anything or declined a request yet. This counts as your score.", "Keep working", "Hand in", fn);
+// Opening something else ends the open job. Ask first, but only when the player already did something in it.
+let touched = false;
+for (const e of ["click", "input"]) ws.addEventListener(e, x => { if (x.target.closest(".eng :is(button,input,select,textarea)")) touched = true; }, true);
+function leaveFor(cur, fn, after) {
+  const same = live && Object.keys(cur).every(k => cur[k] === S.cur[k]), yes = () => { after && after(); fn(); };
+  if (same && atHome) { after && after(); return resume(); }
+  if (!live || !touched) return yes();
+  ask(same ? "Start again?" : `Leave ${titleOf(S.cur)}?`, "You're not finished. What you did in it so far is lost.", "Stay in it", same ? "Start again" : "Leave it", yes);
+}
 function stop() { if (cleanup) { cleanup(); cleanup = null; } }
 function frame(title, intro) {
   ws.innerHTML = `<header class="wsh"><h2>${esc(title)}</h2><p>${esc(intro)}</p></header><div class="eng"></div>`;
@@ -449,17 +467,17 @@ function nextTarget() {
 function go(n) { if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
 function goNext() { go(nextTarget()); }
 function page(cur) { // every page except the main screen starts here
-  stop(); S.cur = cur; live = /^(job|exam|daily)$/.test(cur.t); leaveHome();
+  stop(); S.cur = cur; touched = false; live = /^(job|exam|daily)$/.test(cur.t); leaveHome();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ }
 }
 
-function openJob(id, briefed) {
+function openJob(id, mode) { // mode: true = start now, "lesson" = the lesson first
   page({ t: "job", id });
   const j = jobById(id);
   view = j.stage;
   const el = frame(j.title, j.intro);
   const L = G.lessons[id];
-  if (S.done[id] == null && !briefed) { // first time: the lesson comes before the job, so no clock runs while you read
+  if (mode === "lesson" || (S.done[id] == null && !mode)) { // first time: the lesson comes before the job, so no clock runs while you read
     el.innerHTML = `<div class="card lesson">${briefing(L)}<button class="btn" id="brGo">Start the job</button></div>`;
     $("#brGo", el).onclick = () => openJob(id, true);
     renderSide(); drawRoute(); return;
@@ -478,14 +496,17 @@ function openExam(st) {
   quiz(el, pick(s.exam, n), (sc, det) => finishExam(st, sc, det));
   renderSide(); drawRoute();
 }
-function result(score, pass, title, det, retry) {
+function result(score, pass, title, det, retry, lesson) {
   live = false;
   const n = nextTarget();
   const nextLabel = n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "exam" ? "Next: " + G.stages[n.st].cert + " exam" : "See your career";
-  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `<button class="btn" id="rsRetry">Try again</button>`}</div></div>`;
+  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? '<button class="btn" id="rsLesson">Read the lesson</button>' : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}</div></div>`;
+  $$(".rev", ws).forEach(r => ws.firstElementChild.append(r)); // the buttons come before the long list
+  bindJobs(ws);
+  const lb = $("#rsLesson", ws); if (lb) lb.onclick = () => openJob(lesson, "lesson");
   $("#rsRetry", ws).onclick = retry;
   const nb = $("#rsNext", ws); if (nb) nb.onclick = goNext;
-  (nb || $("#rsRetry", ws)).focus();
+  (nb || lb || $("#rsRetry", ws)).focus({ preventScroll: true }); atTop(ws);
 }
 function finishJob(j, sc, det) {
   stop();
@@ -493,7 +514,7 @@ function finishJob(j, sc, det) {
   const prev = S.done[j.id];
   if (prev == null || sc > prev) { S.xp += sc - (prev || 0); S.done[j.id] = sc; }
   persist(); renderAll();
-  result(sc, sc >= PASS, j.title, det + (sc >= PASS ? `<p class="todo"><strong>Now do it for real:</strong> ${labTasks(G.lessons[j.id])[0]}</p>` : ""), () => openJob(j.id));
+  result(sc, sc >= PASS, j.title, det + (sc >= PASS ? `<p class="todo"><strong>Now do it for real:</strong> ${labTasks(G.lessons[j.id])[0]}</p>` : ""), () => openJob(j.id), j.id);
 }
 function finishExam(st, sc, det) {
   sc = clamp(sc);
@@ -506,18 +527,15 @@ function finishExam(st, sc, det) {
     promo = `<p><strong>Promoted: ${esc(G.ranks[st + 1])}.</strong> Stage ${st + 2}, ${esc(G.stages[st + 1].name)}, is open.</p>`;
   }
   persist(); renderAll();
-  result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", promo + det, () => openExam(st));
+  result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", promo + det + (sc >= EXAM_PASS ? "" : `<p class="todo"><strong>Play these again first.</strong> They're your lowest scores in this stage.</p><ol class="jobs">${[...G.stages[st].jobs].sort((a, b) => (S.done[a.id] || 0) - (S.done[b.id] || 0)).slice(0, 3).map(jobRow).join("")}</ol>`), () => openExam(st));
 }
 /* ---------- daily shift: the same six tickets for everyone on one day, best score per day ---------- */
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const dailyOpen = () => S.stage >= 2 || S.finished; // after the Helpdesk exam, where the live shift is learned
 const daySeed = d => { let h = 2166136261; for (const ch of "escalation " + d) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
-function dailyCard() {
-  const D = S.daily || {}, d = today(), days = Object.keys(D).length, best = days ? Math.max(...Object.values(D)) : null;
-  if (!dailyOpen()) return `<section class="card"><h3>Daily shift</h3><p class="muted">Six live tickets, a new set every day. Opens after the Service Desk exam.</p></section>`;
-  return `<section class="card"><h3>Daily shift</h3><p class="muted">Six live tickets, a new set every day. Play as often as you like: your best score counts.</p>
-    <div class="stats"><div><b>${D[d] ?? "–"}</b><span>today's best</span></div><div><b>${best ?? "–"}</b><span>best score</span></div><div><b>${days}</b><span>${days === 1 ? "day" : "days"} played${days > 59 ? " (last 60)" : ""}</span></div></div>
-    <button class="btn" id="dailyGo">${D[d] != null ? "Play today's shift again" : "Play today's shift"}</button></section>`;
+function dailyRow(id) {
+  const D = S.daily || {}, d = today(), days = Object.keys(D).length, open = dailyOpen();
+  return `<li><button class="jb${curNow().t === "daily" ? " cur" : ""}" id="${id}" ${open ? "" : "disabled"}><i class="led ${D[d] != null ? "ok" : ""}"></i><span>Daily shift<br><small>Six live tickets, new every day${days ? `. Best ${Math.max(...Object.values(D))}, ${days} ${days === 1 ? "day" : "days"} played${days > 59 ? " (last 60)" : ""}` : ""}</small></span><small>${!open ? "After the Service Desk exam" : D[d] != null ? "Today " + D[d] : "Not played today"}</small></button></li>`;
 }
 function openDaily() {
   page({ t: "daily" }); const d = today();
@@ -542,14 +560,15 @@ function openEnd() {
   ws.innerHTML = `<div class="cert"><h2>${esc(G.ranks[N])}</h2><p class="muted">You went from your first screw to running everything: hardware, tickets, networks, the domain, Azure, scripts, backups, security and projects.</p>
     <div class="scroll"><table><thead><tr><th>Stage</th><th>Job scores</th><th>Exam</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p style="margin-top:14px"><strong>${S.xp.toLocaleString("en")} XP</strong> earned, ${S.stats.tickets} live tickets handled.</p>
-    <h3>Now do it for real</h3><p>Each stage's panel lists where to practise next. A common path is A+, then Network+, then Endpoint Administrator (MD-102) or CCNA, then Azure Administrator (AZ-104) or Windows Server Administrator (AZ-802). A home lab is your daily gym, and your checklist shows what to do in it.</p>
+    <h3>Now do it for real</h3><p>Your checklist shows where to practise each stage. A common path is A+, then Network+, then Endpoint Administrator (MD-102) or CCNA, then Azure Administrator (AZ-104) or Windows Server Administrator (AZ-802). A home lab is your daily gym.</p>
     <div class="row"><button class="btn" id="replay">Replay a stage</button></div></div>`;
-  $("#replay", ws).onclick = () => pickStage(0);
+  $("#replay", ws).onclick = () => { pickStage(0); if (!sheet.open) $("[data-job]", side).focus(); };
   renderSide(); drawRoute();
 }
 
 /* ---------- engine: quiz ---------- */
 function quiz(el, items, done, keepOrder) {
+  const miss = [];
   const qs = (keepOrder ? items : shuffle(items)).map(it => ({ ...it, opts: shuffle(it.a.map((t, i) => ({ t, ok: i === 0 }))) }));
   let i = 0, right = 0;
   const show = () => {
@@ -558,14 +577,14 @@ function quiz(el, items, done, keepOrder) {
       <h3 class="q">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fb" hidden></div>`;
     $$(".opt", el).forEach(b => b.onclick = () => {
       const o = it.opts[+b.dataset.k];
-      if (o.ok) right++;
+      if (o.ok) right++; else miss.push([it.q, it.a[0]]);
       $$(".opt", el).forEach((x, k) => { x.disabled = true; if (it.opts[k].ok) x.classList.add("right"); });
       if (!o.ok) b.classList.add("wrong");
       const fb = $(".fb", el);
       fb.hidden = false; fb.className = "fb " + (o.ok ? "good" : "bad");
       fb.innerHTML = `<strong>${o.ok ? "Correct." : "Not quite."}</strong> ${esc(it.why)}<div class="row"><button class="btn" id="qn">${i + 1 < qs.length ? "Next question" : "Finish"}</button></div>`;
       const n = $("#qn", el); n.focus();
-      n.onclick = () => { i++; if (i < qs.length) show(); else done(right / qs.length * 100, `${right} of ${qs.length} correct.`, right); };
+      n.onclick = () => { i++; if (i < qs.length) { show(); atTop(el); } else done(right / qs.length * 100, `${right} of ${qs.length} correct.` + review(miss), right, review(miss)); };
     });
   };
   show();
@@ -602,7 +621,7 @@ function build(el, done) {
   const parts = shuffle(G.buildParts), inst = new Set();
   let mistakes = 0, busy = false;
   el.innerHTML = `<div class="bench"><div class="benchfig">${pcSvg()}</div><div><h3>Parts tray</h3><p class="muted">Pick the next part to fit. Order matters.</p><div class="parts"></div><div class="choice"></div><div class="blog" aria-live="polite"></div></div></div>`;
-  const say = (t, cls) => { const b = $(".blog", el); b.insertAdjacentHTML("afterbegin", `<p class="${cls}">${esc(t)}</p>`); while (b.children.length > 4) b.lastChild.remove(); };
+  const say = (t, cls) => { const b = $(".blog", el); b.insertAdjacentHTML("afterbegin", `<p class="${cls}">${esc(t)}</p>`); while (b.children.length > 4) b.lastChild.remove(); see(b.firstChild); };
   const draw = () => {
     $(".parts", el).innerHTML = parts.map(p => `<button class="part${inst.has(p.id) ? " in" : ""}" data-id="${p.id}" ${inst.has(p.id) || busy ? "disabled" : ""}>${esc(p.label)}</button>`).join("");
     $$(".part", el).forEach(b => b.onclick = () => fit(b.dataset.id));
@@ -622,6 +641,7 @@ function build(el, done) {
     const opts = shuffle(p.choice.a.map((t, i) => ({ t, ok: i === 0 })));
     const c = $(".choice", el);
     c.innerHTML = `<div class="fb"><strong>${esc(p.choice.q)}</strong><div class="opts" style="margin-top:8px">${opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div></div>`;
+    see(c);
     $$(".opt", c).forEach(b => b.onclick = () => {
       const ok = opts[+b.dataset.k].ok;
       if (!ok) { mistakes++; say(p.choice.why, "bad"); } else say(p.choice.why, "good");
@@ -631,35 +651,38 @@ function build(el, done) {
   const after = () => {
     const c = $(".choice", el), sc0 = pick(G.buildAfter, 1)[0];
     c.innerHTML = `<div class="fb bad"><strong>${esc(sc0.sym)}</strong></div><div class="sub2" style="margin-top:12px"></div>`;
-    quiz($(".sub2", c), sc0.qs, (sc, det, right) => {
+    quiz($(".sub2", c), sc0.qs, (sc, det, right, rev) => {
       const wrong = sc0.qs.length - right;
-      done(100 - 6 * mistakes - 15 * wrong, `${mistakes} assembly mistake${mistakes === 1 ? "" : "s"} and ${wrong} wrong diagnos${wrong === 1 ? "is" : "es"}. Each wrong part order costs 6 points.`);
+      done(100 - 6 * mistakes - 15 * wrong, `${mistakes} assembly mistake${mistakes === 1 ? "" : "s"} and ${wrong} wrong diagnos${wrong === 1 ? "is" : "es"}. Each wrong part order costs 6 points.` + rev);
     }, true);
+    see(c);
   };
   draw();
 }
 
 /* ---------- engine: troubleshooting case ---------- */
 function runCase(el, c, onEnd, o = {}) {
-  const s = o.state || (o.state = { used: [], bad: [], log: [], time: 0, wrong: 0, viol: false, over: false });
+  const s = o.state || (o.state = { used: [], bad: [], log: {}, time: 0, wrong: 0, viol: false, over: false });
   const checks = c.checks, fixes = c.fixesOrder || (c.fixesOrder = shuffle(c.fixes.map((f, i) => i)));
+  const say = (k, t, cls) => { (s.log[k] = s.log[k] || []).push([t, cls]); };
+  const ans = k => (s.log[k] || []).map(l => `<p class="ans ${l[1]}" data-k="${k}">${esc(l[0])}</p>`).join(""); // right under the button you tapped
   const draw = () => {
     el.innerHTML = `<div class="case">
       ${o.noNote ? "" : `<div class="note"><b>${esc(c.title)}</b><span class="who">${esc(c.who)}</span><p>"${esc(c.report)}"</p></div>`}
-      <div class="acts"><div><h4>Investigate</h4>${checks.map((k, i) => `<button class="act" data-c="${i}" ${s.used.includes(i) || s.over ? "disabled" : ""}><span>${esc(k.t)}</span><small>${k.cost} min</small></button>`).join("")}</div>
-      <div><h4>Fix or escalate</h4>${fixes.map(i => `<button class="act fix" data-f="${i}" ${s.bad.includes(i) || s.over ? "disabled" : ""}><span>${esc(c.fixes[i].t)}</span><small>${c.fixes[i].cost} min</small></button>`).join("")}</div></div>
-      <p class="muted" style="margin:0">Time on this job: <strong>${s.time} min</strong>${c.par ? ` (par ${c.par})` : ""}</p>
-      <div class="clog">${s.log.map(l => `<p class="${l[1]}">${esc(l[0])}</p>`).join("")}</div></div>`;
-    $$(".act[data-c]", el).forEach(b => b.onclick = () => { const k = checks[+b.dataset.c]; s.used.push(+b.dataset.c); s.time += k.cost; o.onCost && o.onCost(k.cost); s.log.unshift([k.r, ""]); draw(); });
+      <div class="acts"><div><h4>Investigate</h4>${checks.map((k, i) => `<button class="act" data-c="${i}" ${s.used.includes(i) || s.over ? "disabled" : ""}><span>${esc(k.t)}</span><small>${k.cost} min</small></button>${ans("c" + i)}`).join("")}</div>
+      <div><h4>Fix or escalate</h4>${fixes.map(i => `<button class="act fix" data-f="${i}" ${s.bad.includes(i) || s.over ? "disabled" : ""}><span>${esc(c.fixes[i].t)}</span><small>${c.fixes[i].cost} min</small></button>${ans("f" + i)}`).join("")}</div></div>
+      <p class="muted" style="margin:0">Time on this job: <strong>${s.time} min</strong>${c.par ? ` (par ${c.par})` : ""}</p></div>`;
+    $$(".act[data-c]", el).forEach(b => b.onclick = () => { const i = +b.dataset.c, k = checks[i]; s.used.push(i); s.time += k.cost; o.onCost && o.onCost(k.cost); say("c" + i, k.r, ""); show("c" + i); });
     $$(".act[data-f]", el).forEach(b => b.onclick = () => {
       const i = +b.dataset.f, f = c.fixes[i];
       s.time += f.cost; o.onCost && o.onCost(f.cost);
-      if (!f.ok) { s.wrong++; s.bad.push(i); s.log.unshift([f.r, "bad"]); return draw(); }
-      if (f.needs && f.needs.some(n => !s.used.includes(n))) { s.viol = true; s.log.unshift([f.needMsg, "bad"]); }
-      s.log.unshift([f.r, "good"]); s.over = true; draw();
+      if (!f.ok) { s.wrong++; s.bad.push(i); say("f" + i, f.r, "bad"); return show("f" + i); }
+      if (f.needs && f.needs.some(n => !s.used.includes(n))) { s.viol = true; say("f" + i, f.needMsg, "bad"); }
+      say("f" + i, f.r, "good"); s.over = true; show("f" + i);
       onEnd(s);
     });
   };
+  const show = k => { draw(); see($$(`[data-k="${k}"]`, el).pop()); };
   draw();
 }
 function trouble(el, cases, done) {
@@ -672,7 +695,7 @@ function trouble(el, cases, done) {
       scores.push(sc);
       $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? s.wrong + " wrong fix" + (s.wrong > 1 ? "es" : "") + " cost you parts and time." : "No wasted parts."}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next machine" : "Finish"}</button></div></div>`;
       $("#cn", el).focus();
-      $("#cn", el).onclick = () => { i++; if (i < cases.length) next(); else done(scores.reduce((a, b) => a + b, 0) / scores.length, `Scores per machine: ${scores.join(", ")}. Investigate first: checks are cheap, wrong parts are not.`); };
+      $("#cn", el).onclick = () => { i++; if (i < cases.length) { next(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(cases, scores)}. Investigate first: checks are cheap, wrong parts are not.`); };
     });
   };
   next();
@@ -685,14 +708,19 @@ function shift(el, done, rnd) {
   const q = []; let sel = null, t = 0, next = 22, paused = false, results = [];
   el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">SLA met 0</span><button class="mini" id="shPause">Pause</button></div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
   const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-  const spawn = () => { if (q.length < pool.length) { q.push({ ...pool[q.length], n: q.length + 1, age: 0, extra: 0, st: "new", fixesOrder: null }); drawQueue(); } };
+  const spawn = () => {
+    if (q.length === pool.length) return;
+    const d = $(".desk", el), y = d.getBoundingClientRect().top;
+    q.push({ ...pool[q.length], n: q.length + 1, age: 0, extra: 0, st: "new", fixesOrder: null }); drawQueue();
+    if (sel != null) scrollBy(0, d.getBoundingClientRect().top - y); // a new ticket must not push the button away you are about to tap
+  };
   const used = k => k.age + k.extra;
   const drawQueue = () => {
     $(".queue", el).innerHTML = q.map((k, i) => `<button class="qt note${sel === i ? " sel" : ""}${k.st === "closed" ? " closed" : ""}" data-i="${i}">
       <b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span>
-      <div class="row" style="margin-top:6px;justify-content:space-between"><span class="tag ${k.st !== "new" && k.p === "P1" ? "p1" : ""}">${k.st === "new" ? "New" : k.p}</span><span class="tm">${k.st === "closed" ? (k.met ? "Closed in SLA" : "Closed late") : "open " + fmt(used(k))}</span></div>
+      <div class="row"><span class="tag ${k.st !== "new" && k.p === "P1" ? "p1" : ""}">${k.st === "new" ? "New" : k.p}</span><span class="tm">${k.st === "closed" ? (k.met ? "Closed in SLA" : "Closed late") : "open " + fmt(used(k))}</span></div>
       ${k.st !== "new" ? `<div class="bar"><i style="width:${Math.min(100, used(k) / SLA[k.p] * 100)}%" class="${used(k) > SLA[k.p] ? "late" : ""}"></i></div>` : ""}</button>`).join("");
-    $$(".qt", el).forEach(b => b.onclick = () => { sel = +b.dataset.i; drawQueue(); drawDesk(); });
+    $$(".qt", el).forEach(b => b.onclick = () => { sel = +b.dataset.i; drawQueue(); drawDesk(); see($(".desk", el)); });
   };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
@@ -703,7 +731,7 @@ function shift(el, done, rnd) {
     });
   };
   const timer = setInterval(() => {
-    if (paused || document.hidden || atHome) return;
+    if (paused || document.hidden || atHome || askBox.open) return;
     t++; q.forEach(k => { if (k.st !== "closed") k.age++; });
     if ((t >= next || q.every(k => k.st === "closed")) && q.length < pool.length) { spawn(); next = t + 20; }
     tick();
@@ -718,18 +746,19 @@ function shift(el, done, rnd) {
       $$(".pill", d).forEach(b => b.onclick = () => {
         const gap = Math.abs(PR.indexOf(b.dataset.p) - PR.indexOf(k.p));
         k.prioPts = gap === 0 ? 20 : gap === 1 ? 10 : 0; k.prioMsg = gap === 0 ? `Priority ${k.p}: correct.` : `You said ${b.dataset.p}. The right call is ${k.p}.`;
-        k.st = "work"; drawQueue(); drawDesk();
+        k.st = "work"; drawQueue(); drawDesk(); see(d);
       });
       return;
     }
     if (k.st === "work") {
       d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><p class="muted" style="margin:10px 0">${esc(k.prioMsg)} Each action adds work time to the SLA clock.</p><div class="cw"></div>`;
-      runCase($(".cw", d), k, s => { k.cs = s; k.st = "note"; setTimeout(() => { drawQueue(); drawDesk(); }, 700); }, { state: k.cs || (k.cs = { used: [], bad: [], log: [], time: 0, wrong: 0, viol: false, over: false }), noNote: true, onCost: c => { k.extra += c * 4; tick(); } });
+      runCase($(".cw", d), k, s => { k.cs = s; k.st = "note"; setTimeout(() => { drawQueue(); drawDesk(); if (q[sel] === k) see(d); }, 700); }, { state: k.cs || (k.cs = { used: [], bad: [], log: {}, time: 0, wrong: 0, viol: false, over: false }), noNote: true, onCost: c => { k.extra += c * 4; tick(); } });
       return;
     }
     if (k.st === "note") {
+      const fixed = Object.values(k.cs.log).find(l => l.some(x => x[1] === "good")); // what the fix did, you need it for the note
       const notes = k.noteOrder || (k.noteOrder = shuffle(k.notes.map((n, i) => i)));
-      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span></div><div class="field"><h4>Pick the ticket note to close it with</h4><div class="opts">${notes.map(i => `<button class="opt" data-n="${i}">${esc(k.notes[i])}</button>`).join("")}</div></div>`;
+      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span></div>${fixed.map(l => `<p class="ans ${l[1]}" style="margin-top:12px">${esc(l[0])}</p>`).join("")}<div class="field"><h4>Pick the ticket note to close it with</h4><div class="opts">${notes.map(i => `<button class="opt" data-n="${i}">${esc(k.notes[i])}</button>`).join("")}</div></div>`;
       $$(".opt", d).forEach(b => b.onclick = () => {
         const s = k.cs, best = +b.dataset.n === 0;
         k.met = used(k) <= SLA[k.p];
@@ -738,7 +767,7 @@ function shift(el, done, rnd) {
         $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
         $("#shSla", el).textContent = "SLA met " + results.filter(r => r.met).length;
         const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Inside SLA." : "SLA breached."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
-        sel = null; drawQueue();
+        sel = null; drawQueue(); atTop(el); // back to the queue
         if (results.length === pool.length) {
           cleanup && cleanup(); cleanup = null;
           const met = results.filter(r => r.met).length;
@@ -753,7 +782,7 @@ function shift(el, done, rnd) {
 
 /* ---------- engine: classify (triage, phishing) ---------- */
 function classify(el, job, done) {
-  const items = pick(job.items, job.ask || job.items.length); let i = 0, total = 0;
+  const items = pick(job.items, job.ask || job.items.length), miss = []; let i = 0, total = 0;
   const show = () => {
     const it = items[i], pick = {};
     const card = job.render === "mail"
@@ -776,10 +805,10 @@ function classify(el, job, done) {
         pts += got === right ? 1 : f.near && gap === 1 ? .5 : 0;
         $$(".pill", g).forEach(x => { x.classList.remove("sel"); if (x.dataset.v === right) x.classList.add("right"); else if (x.dataset.v === got) x.classList.add("wrong"); x.disabled = true; });
       });
-      pts /= job.fields.length; total += pts;
+      pts /= job.fields.length; total += pts; if (pts < 1) miss.push([it.subj || it.text, it.why]);
       $(".fbx", el).innerHTML = `<div class="fb ${pts === 1 ? "good" : "bad"}"><strong>${pts === 1 ? "Spot on." : pts > 0 ? "Partly right." : "Not this time."}</strong> ${esc(it.why)}<div class="row"><button class="btn" id="clN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       $("#clN", el).focus();
-      $("#clN", el).onclick = () => { i++; if (i < items.length) show(); else done(total / items.length * 100, `${Math.round(total * 10) / 10} of ${items.length} points.`); };
+      $("#clN", el).onclick = () => { i++; if (i < items.length) { show(); atTop(el); } else done(total / items.length * 100, `${Math.round(total * 10) / 10} of ${items.length} points.` + review(miss)); };
     };
   };
   show();
@@ -1230,7 +1259,7 @@ function shell(el, job, done) {
       const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
       $(".nx", el).innerHTML = `<div class="fb good"><strong>Solved${job.mode === "srv" ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}. Score ${s}.</strong> Hints used: ${c.hints}.${notes}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
       $("#tNext", el).focus();
-      $("#tNext", el).onclick = () => { i++; if (i < list.length) run(); else done(scores.reduce((x, y) => x + y, 0) / scores.length, `Scores: ${scores.join(", ")}. ${job.mode === "srv" ? "Time, hints, failed checks and risky commands cost points." : "Hints and wrong answers cost points."}`); };
+      $("#tNext", el).onclick = () => { i++; if (i < list.length) { run(); atTop(el); } else done(scores.reduce((x, y) => x + y, 0) / scores.length, `${each(list, scores)}. ${job.mode === "srv" ? "Time, hints, failed checks and risky commands cost points." : "Hints and wrong answers cost points."}`); };
     };
     const exec = line => {
       print(prompt() + " " + line, "cmd");
@@ -1349,13 +1378,14 @@ function adGame(el, done) {
   };
   $$("[data-dec]", el).forEach(b => b.onclick = () => { const i = +b.dataset.dec; if (declined.has(i)) declined.delete(i); else declined.add(i); b.classList.toggle("on", declined.has(i)); b.textContent = declined.has(i) ? "Declined" : "Decline"; audit(`${declined.has(i) ? "Declined" : "Reopened"} request ${i + 1}.`); });
   $("#adNew", el).onclick = () => { newForm = true; drawDet(); };
-  $("#adSub", el).onclick = () => {
+  const handIn = () => {
     const ok = tasks.map((t, i) => !!t.ok() && (t.decline ? declined.has(i) : !declined.has(i)));
     const dels = users.filter(x => x.deleted).length, admins = users.filter(x => !x.deleted && x.groups.includes("Domain Admins")).length;
     const score = ok.filter(Boolean).length / tasks.length * 100 - 15 * dels - 25 * admins;
     $("#adSub", el).disabled = true;
-    done(score, `<ol style="margin:0;padding-left:1.3em">${ok.map((v, i) => `<li><strong>${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</li>`).join("")}</ol>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
+    done(score, `<p>${ok.filter(Boolean).length} of ${tasks.length} requests done right.</p><div class="rev"><h4>Request by request</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
   };
+  $("#adSub", el).onclick = () => log.length ? handIn() : askEmpty(handIn);
   drawTable(); drawDet();
 }
 
@@ -1397,7 +1427,7 @@ function portal(el, items, done) {
       const sc = clamp(100 - 10 * fails - 15 * hints - 20 * unsafe.size); scores.push(sc);
       $$("[data-k],[data-t],#poGo,#poHint", el).forEach(b => { b.disabled = true; });
       box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong> ${esc(t.why)}<div class="row"><button class="btn" id="poN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
-      $("#poN", el).focus(); $("#poN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `Scores: ${scores.join(", ")}. Handing in too early, hints and unsafe settings cost points. Testing is free.`); };
+      $("#poN", el).focus(); $("#poN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Handing in too early, hints and unsafe settings cost points. Testing is free.`); };
     };
     draw();
   };
@@ -1432,7 +1462,7 @@ function scripting(el, items, done) {
     const finish = (sc, head) => {
       scores.push(sc); delete drafts[t.title]; $$("#scRun,#scGo,#scHint,#scShow,#scNew,[data-ins]", el).forEach(b => { b.disabled = true; }); ta.readOnly = true;
       box.innerHTML = `<div class="fb good"><strong>${head}</strong> ${esc(t.learn)}<details${sc > 40 ? "" : " open"}><summary>One good script</summary><pre class="code">${esc(t.good)}</pre></details><div class="row"><button class="btn" id="scN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
-      $("#scN", el).focus(); $("#scN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `Scores: ${scores.join(", ")}. Run is free. A wrong check costs 10, a hint 15, and a script that works is always worth 45 or more.`); };
+      $("#scN", el).focus(); $("#scN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Run is free. A wrong check costs 10, a hint 15, and a script that works is always worth 45 or more.`); };
     };
     $("#scShow", el).onclick = () => finish(40, "This one counts as 40.");
     $("#scGo", el).onclick = () => {
@@ -1515,11 +1545,12 @@ function m365(el, done) {
     });
   };
   $$("[data-dec]", el).forEach(x => x.onclick = () => { const i = +x.dataset.dec, on = !declined.has(i); if (on) declined.add(i); else declined.delete(i); x.classList.toggle("on", on); x.textContent = on ? "Declined" : "Decline"; audit(`${on ? "Declined" : "Reopened"} ticket ${i + 1}.`); });
-  $("#cdSub", el).onclick = () => {
+  const handIn = () => {
     const ok = tasks.map((t, i) => !!t.ok() && !!t.decline === declined.has(i));
     const lost = users.flatMap(u => u.dev).filter(d => d.state === "Wiped").length - tasks.filter((t, i) => ok[i] && /on the train/.test(t.text)).length, holes = users.filter(u => u.ca).length;
-    done(ok.filter(Boolean).length / tasks.length * 100 - 20 * Math.max(0, lost) - 20 * holes, `<ol style="margin:0;padding-left:1.3em">${ok.map((v, i) => `<li><strong>${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</li>`).join("")}</ol>${lost > 0 ? `<p style="margin-top:8px">${lost} device(s) wiped that shouldn't be: −${20 * lost}.</p>` : ""}${holes ? `<p>${holes} exception(s) left in the sign-in rules: −${20 * holes}.</p>` : ""}`);
+    done(ok.filter(Boolean).length / tasks.length * 100 - 20 * Math.max(0, lost) - 20 * holes, `<p>${ok.filter(Boolean).length} of ${tasks.length} requests done right.</p><div class="rev"><h4>Request by request</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${lost > 0 ? `<p style="margin-top:8px">${lost} device(s) wiped that shouldn't be: −${20 * lost}.</p>` : ""}${holes ? `<p>${holes} exception(s) left in the sign-in rules: −${20 * holes}.</p>` : ""}`);
   };
+  $("#cdSub", el).onclick = () => log.length ? handIn() : askEmpty(handIn);
   draw();
 }
 
@@ -1539,7 +1570,7 @@ function writeJob(el, items, done) {
       $("#wrT", el).disabled = true; $("#wrGo", el).hidden = true; $("#wrMsg", el).textContent = "";
       $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
       $("#wrN", el).focus();
-      $("#wrN", el).onclick = () => { i++; if (i < items.length) show(); else done(scores.reduce((a, b) => a + b, 0) / scores.length, `Scores: ${scores.join(", ")}. Facts first, short sentences, and always say what happens next.`); };
+      $("#wrN", el).onclick = () => { i++; if (i < items.length) { show(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Facts first, short sentences, and always say what happens next.`); };
     };
   };
   show();
@@ -1553,19 +1584,24 @@ const labKeys = id => [id, id + ":2", id + ":3"], LABS = ["Try it", "Build it", 
 const labTasks = L => [link(L.lab.t, L.lab.u), esc(L.more[0]), esc(L.more[1])];
 const ticked = k => (S.labs || {})[k] > 0, labDone = id => labKeys(id).every(ticked), labCount = () => allJobs.reduce((n, j) => n + labKeys(j.id).filter(ticked).length, 0);
 const ROLES = ["repair or bench technician", "first-line service desk", "desktop or second-line support", "junior system administrator", "support team lead", "system administrator"];
-function readyCard() {
-  const p = allJobs.filter(j => passed(j.id)), j = p.find(j => !labDone(j.id)), cv = allJobs.filter(j => labDone(j.id) && G.lessons[j.id].cv).length, x = j ? labKeys(j.id).findIndex(k => !ticked(k)) : -1;
-  return `<section class="card"><h3>Ready for real work</h3><div class="stats"><div><b>${labCount()}</b><span>of ${allJobs.length * 3} real tasks done</span></div><div><b>${cv}</b><span>${cv === 1 ? "line" : "lines"} for your CV</span></div></div>${j ? `<p><strong>Next real task (${esc(G.lessons[j.id].skill)}):</strong> ${labTasks(G.lessons[j.id])[x]}</p>` : `<p class="muted">${p.length ? "You did every real task of the jobs you passed." : "Pass a job, and your first task outside the game shows up here."}</p>`}<button class="btn" id="readyGo">Open my checklist</button></section>`;
+const nextReal = () => allJobs.find(j => passed(j.id) && !labDone(j.id)); // the first skill you have in the game and not yet for real
+function readyRow(id) {
+  const j = nextReal();
+  return `<li><button class="jb${curNow().t === "ready" ? " cur" : ""}" id="${id}"><i class="led"></i><span>Ready for real work<br><small>${j ? "Next: " + esc(G.lessons[j.id].skill) : "Your checklist and CV lines"}</small></span><small>${labCount()} of ${allJobs.length * 3}</small></button></li>`;
 }
 function openReady() {
   page({ t: "ready" });
   const el = frame("Ready for real work", "The game gives you practice. A real job also asks for proof. Each skill has three tasks outside the game: try it, build it, prove it. Tick off all three, and it becomes a line for your CV.");
+  const n0 = nextReal(), open = new Set([n0 ? n0.stage : curStage()]); // the stages that are unfolded
   const draw = () => {
+    const nj = nextReal(), nx = nj && labKeys(nj.id).findIndex(k => !ticked(k));
     let lvl = -1; for (let i = 0; i < N; i++) if (jobsPassed(i) && examPassed(i) && G.stages[i].jobs.every(j => labDone(j.id))) lvl = i; else break;
     const cv = allJobs.filter(j => labDone(j.id) && G.lessons[j.id].cv).map(j => G.lessons[j.id].cv);
-    el.innerHTML = `<div class="fb ${lvl >= 0 ? "good" : ""}" style="margin:0 0 16px"><strong>${lvl >= 0 ? `You have a good base to apply for: ${ROLES[lvl]}.` : "Not there yet, and that's fine."}</strong> ${lvl < N - 1 ? `Next: finish stage ${lvl + 2} in the game and its real tasks, for ${ROLES[lvl + 1]}.` : ""} This is practice, not a diploma or work experience. Employers also look at certificates and work experience, for an administrator most of all.</div>
-      ${G.stages.map((s, i) => `<section class="labs"><h3>${i + 1}. ${esc(s.name)}</h3>${s.jobs.map(j => { const L = G.lessons[j.id], sc = S.done[j.id], n = labKeys(j.id).filter(ticked).length; return `<div class="skill" role="group" aria-label="${esc(L.skill)}"><h4>${esc(L.skill)} <small class="muted">${n} of 3 · in the game: ${sc == null ? "not played yet" : (sc >= PASS ? "passed, best " : "not passed, best ") + sc}</small></h4>${labKeys(j.id).map((k, x) => `<div class="lab"><input type="checkbox" id="lab-${k.replace(":", "-")}" data-lab="${k}" aria-describedby="labd-${k.replace(":", "-")}" ${ticked(k) ? "checked" : ""}><div><label for="lab-${k.replace(":", "-")}">${LABS[x]}</label><p id="labd-${k.replace(":", "-")}">${labTasks(L)[x]}</p></div></div>`).join("")}</div>`; }).join("")}</section>`).join("")}
+    el.innerHTML = `<div class="fb ${lvl >= 0 ? "good" : ""}" style="margin:0 0 16px"><strong>${lvl >= 0 ? `You have a good base to apply for: ${ROLES[lvl]}.` : "Not there yet, and that's fine."}</strong> ${lvl < N - 1 ? `Next: ${jobsPassed(lvl + 1) && examPassed(lvl + 1) ? "do the real tasks of stage " + (lvl + 2) : `finish stage ${lvl + 2} in the game and its real tasks`}, for ${ROLES[lvl + 1]}.` : ""} This is practice, not a diploma or work experience. Employers also look at certificates and work experience, for an administrator most of all.</div>
+      ${nj ? `<div class="note" style="margin:0 0 16px"><span class="who">Your next real task</span><b>${esc(G.lessons[nj.id].skill)}: ${LABS[nx].toLowerCase()}</b><p>${labTasks(G.lessons[nj.id])[nx]}</p></div>` : ""}
+      ${G.stages.map((s, i) => `<details class="labs" data-s="${i}" ${open.has(i) ? "open" : ""}><summary><h3>${i + 1}. ${esc(s.name)}</h3><small class="muted">${s.jobs.reduce((n, j) => n + labKeys(j.id).filter(ticked).length, 0)} of ${s.jobs.length * 3}</small></summary>${s.jobs.map(j => { const L = G.lessons[j.id], sc = S.done[j.id], n = labKeys(j.id).filter(ticked).length; return `<div class="skill" role="group" aria-label="${esc(L.skill)}"><h4>${esc(L.skill)} <small class="muted">${n} of 3 · in the game: ${sc == null ? "not played yet" : (sc >= PASS ? "passed, best " : "not passed, best ") + sc}</small></h4>${labKeys(j.id).map((k, x) => `<div class="lab"><input type="checkbox" id="lab-${k.replace(":", "-")}" data-lab="${k}" aria-describedby="labd-${k.replace(":", "-")}" ${ticked(k) ? "checked" : ""}><div><label for="lab-${k.replace(":", "-")}">${LABS[x]}</label><p id="labd-${k.replace(":", "-")}">${labTasks(L)[x]}</p></div></div>`).join("")}</div>`; }).join("")}<h4>More practice</h4>${realList(s)}</details>`).join("")}
       <section class="card"><h3>Lines for your CV</h3>${cv.length ? `<ul id="cvL">${cv.map(l => `<li>${esc(l)}</li>`).join("")}</ul><p class="muted">Only use a line you can explain and show: a photo, notes or a screenshot of what you did.</p><button class="btn" id="cvC">Copy the lines</button>` : `<p class="muted">Finish all three tasks of a skill, and its line appears here.</p>`}</section>`;
+    $$("details[data-s]", el).forEach(d => d.ontoggle = () => { open[d.open ? "add" : "delete"](+d.dataset.s); });
     // The time decides which device was last, so unticking also syncs. Negative means unticked.
     $$("[data-lab]", el).forEach(x => x.onchange = () => { const id = x.dataset.lab; S.labs = { ...S.labs, [id]: x.checked ? Date.now() : -Date.now() }; persist(); renderSide(); draw(); $("#lab-" + id.replace(":", "-"), el).focus({ preventScroll: true }); });
     const c = $("#cvC", el); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(cv.map(l => "- " + l).join("\n")); c.textContent = "Copied"; } catch (e) { c.textContent = "Select the text and copy it yourself"; } };
@@ -1577,7 +1613,7 @@ function openReady() {
 function dispatch(el, n, done) {
   // A new board every run: tickets from the pool, and the team starts with a random workload.
   const D = { ...G.dispatch, tickets: pick(G.dispatch.tickets, n) }, techs = D.techs.map(t => ({ ...t, sk: { ...t.sk }, load: Math.floor(Math.random() * 3) }));
-  let i = 0, total = 0, last = "";
+  let i = 0, total = 0, last = ""; const miss = [];
   const value = (t, k) => { const s = t.sk[k.s]; const hi = k.p === "P1" || k.p === "P2"; const fit = hi ? (s === 3 ? 60 : s === 2 ? 30 : 0) : k.train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40); return fit + Math.max(0, 40 - 15 * t.load); };
   const draw = () => {
     const k = D.tickets[i];
@@ -1593,11 +1629,12 @@ function dispatch(el, n, done) {
         else if (k.train && t.sk[k.s] === 3) why = "a low-priority job is the moment to let someone less experienced learn";
         else if (t.load > bt.load) why = `${t.n} already had ${t.load} open ticket${t.load > 1 ? "s" : ""}`;
         else why = "a better skill match was free";
+        miss.push([k.t, `Better: ${bt.n}, because ${why}.`]);
       }
       last = `<div class="fb ${v === best ? "good" : "bad"}" style="margin-bottom:12px">${v === best ? `<strong>Good call:</strong> ${esc(t.n)} takes "${esc(k.t)}".` : `<strong>${esc(t.n)} took it.</strong> Better: ${esc(bt.n)}, because ${esc(why)}.`}</div>`;
       t.load++; i++;
       if (i % 2 === 0) techs.forEach(x => x.load = Math.max(0, x.load - 1));
-      if (i < D.tickets.length) draw(); else done(total / D.tickets.length, "Skill match on urgent work, spread load, and let juniors grow on low-risk tickets.");
+      if (i < D.tickets.length) { draw(); atTop(el); } else done(total / D.tickets.length, "Skill match on urgent work, spread load, and let juniors grow on low-risk tickets." + review(miss));
     });
   };
   draw();
@@ -1605,7 +1642,7 @@ function dispatch(el, n, done) {
 
 /* ---------- engine: story (major incident, phone call, interview) ---------- */
 function story(el, nodes, done, job) {
-  let i = 0, pts = 0; const who = job.chat && (nodes[0].who || job.chat), said = []; // a conversation keeps what was said on screen
+  let i = 0, pts = 0; const who = job.chat && (nodes[0].who || job.chat), said = [], miss = []; // a conversation keeps what was said on screen
   const max = nodes.reduce((a, n) => a + Math.max(...n.c.map(c => c.p)), 0);
   const draw = () => {
     const n = nodes[i], ch = shuffle(n.c);
@@ -1616,10 +1653,10 @@ function story(el, nodes, done, job) {
       const best = n.c.find(x => x.p === top).t, call = job.stories && who; // the caller's next line answers the best reply
       if (call) said.push(`<p>${esc(n.s)}</p><p class="me2">${esc(best)}</p>`);
       $$(".opt", el).forEach((x, k) => { x.disabled = true; if (ch[k].p === top) x.classList.add("right"); });
-      if (c.p < top) b.classList.add("wrong");
+      if (c.p < top) { b.classList.add("wrong"); miss.push([n.s, best]); }
       $(".fbx", el).innerHTML = `<div class="fb ${c.p === top ? "good" : "bad"}">${esc(c.f)}${call && c.p < top && i + 1 < nodes.length ? `<p class="muted" style="margin:8px 0 0">The call goes on as if you gave the best answer.</p>` : ""}<div class="row"><button class="btn" id="stN">${i + 1 < nodes.length ? "Next" : "Finish"}</button></div></div>`;
       $("#stN", el).focus();
-      $("#stN", el).onclick = () => { i++; if (i < nodes.length) draw(); else done(pts / max * 100, `${pts} of ${max} points. ${job.end || "Coordinate, communicate, restore, verify, learn."}`); };
+      $("#stN", el).onclick = () => { i++; if (i < nodes.length) { draw(); atTop(el); } else done(pts / max * 100, `${pts} of ${max} points. ${job.end || "Coordinate, communicate, restore, verify, learn."}` + review(miss)); };
     });
   };
   draw();
