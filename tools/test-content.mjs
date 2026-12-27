@@ -1,6 +1,6 @@
 // Checks the content without a browser: every scripting task must fail as given and pass with its own good answer.
 globalThis.window = globalThis;
-for (const f of ["data", "ps", "scripts", "admin", "lessons"]) await import(new URL(`../web/${f}.js`, import.meta.url));
+for (const f of ["data", "ps", "scripts", "admin", "lessons", "linux", "linuxjobs", "netbuild", "trace", "extra"]) await import(new URL(`../web/${f}.js`, import.meta.url));
 let bad = 0; const no = m => { bad++; console.log("WRONG " + m); };
 for (const [job, list] of Object.entries(GAME.scripts)) for (const t of list) {
   const g = GAME.tryScript(t, t.good), s = GAME.tryScript(t, t.start);
@@ -20,6 +20,16 @@ for (const j of GAME.stages.flatMap(s => s.jobs).filter(j => j.kind === "portal"
   for (const s of all) for (const [l, run] of t.tests) if (typeof run(s) !== "string" || /undefined|NaN|\[object/.test(run(s))) { no(`${name}: test "${l}" gives ${run(s)}`); break; }
   const w = all.filter(ok); if (process.argv.includes("-v")) console.log(`${name}: ${w.length} of ${all.length} accepted${w.slice(0, 8).map(s => "\n    " + Object.keys(F).filter(k => s[k] !== good[k]).map(k => k + "=" + s[k]).join(", ")).join("")}`);
 }
+for (const j of GAME.stages.flatMap(s => s.jobs).filter(j => j.kind === "quiz")) { if (j.items.length < (j.ask || 0)) no("too few questions: " + j.id); for (const q of j.items) if (q.a.length !== 4 || new Set(q.a).size !== 4 || !q.why) no(`question in ${j.id}: ${q.q}`); if (new Set(j.items.map(q => q.q)).size !== j.items.length) no("double question in " + j.id); }
+// A player who always takes the longest answer must not get far.
+const longest = q => q.a.slice(1).every(x => x.length < q.a[0].length);
+for (const [n, l] of [...GAME.stages.flatMap(s => s.jobs).filter(j => j.kind === "quiz").map(j => [j.id, j.items]), ...GAME.stages.map(s => ["the exam of " + s.name, s.exam])]) {
+  if (l.filter(longest).length > l.length / 2) no("the right answer is too often the longest in " + n);
+  for (const q of l) if (q.a.slice(1).every(x => x.length * 1.4 + 6 < q.a[0].length)) no(`the right answer stands out in ${n}: ${q.q}`);
+}
+// The attacks: every question has a line that proves it, nothing is left empty, and there are right and wrong decisions with a reason.
+for (let n = 0; n < 200; n++) for (const f of TRACE.cases) { const c = f(), r = c.src.flatMap(s => s[1]); for (const a of c.ask) if (!r.some(x => x.k === a.key) || !a.hint || !a.why) no(`${c.title}: no proof for ${a.key}`); if (/undefined|NaN/.test(JSON.stringify(c)) || r.some(x => isNaN(x.t)) || c.act.filter(x => x[1]).length < 3 || !c.act.some(x => !x[1]) || c.act.some(x => !x[1] && !x[2])) { no("attack case: " + c.title); break; } }
+if (new Set(GAME.stages.flatMap(s => s.jobs).map(j => j.id)).size !== GAME.stages.flatMap(s => s.jobs).length) no("double job id");
 for (const s of GAME.stages) { for (const q of s.exam) if (q.a.length !== 4 || new Set(q.a).size !== 4 || !q.why) no("exam question: " + q.q); if (new Set(s.exam.map(q => q.q)).size !== s.exam.length) no("double question in " + s.name); }
 for (const j of GAME.stages.flatMap(s => s.jobs)) {
   const L = GAME.lessons[j.id]; if (!L) { no("no lesson for " + j.id); continue; }

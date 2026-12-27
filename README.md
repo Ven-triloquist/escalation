@@ -27,12 +27,18 @@ build the installer, the portable zip and the signed APK, and create release `v<
 To ship a change: bump `<Version>`, add a `## x.y.z` section to `CHANGELOG.md`, push.
 
 `node tools/playtest/run.mjs` plays the whole game in headless Chrome (about a minute). The build runs it too, and a job
-that can't be finished stops the release. A new job needs a lesson in `web/lessons.js` and a player in `tools/playtest/bot.js`.
+that can't be finished stops the release. A new job needs a lesson and a player in `tools/playtest/bot.js`.
 
 - `web/admin.js` holds the administrator jobs. A portal scenario is data: settings, tests that use them, and what counts as solved.
 - `web/ps.js` is the practice PowerShell, `web/scripts.js` the script tasks. `node tools/test-ps.mjs` compares it with stored answers of
   the real Windows PowerShell 5.1 (`--record` asks the real one again, Windows only).
-- `node tools/test-content.mjs` checks every task: the good answer passes, doing nothing fails, no part of a fix can be left out.
+- `web/linux.js` is the practice Linux, `web/linuxjobs.js` its levels and servers. `node tools/test-linux.mjs` solves them all with
+  `tools/linux-answers.mjs` and compares commands with stored answers of a real bash.
+- `web/netbuild.js` is the network builder (devices, VLANs, routing, DHCP, DNS). `node tools/test-net.mjs` checks every assignment.
+- `web/trace.js` makes the attack cases, new names and times on every play. `web/extra.js` holds quizzes, setups and lessons of 0.14.0,
+  and puts every new job in its place in the career.
+- `node tools/test-content.mjs` checks every task: the good answer passes, doing nothing fails, no part of a fix can be left out, and
+  the right answer to a question isn't recognisable by its length.
 - The save's `finished` means "first five stages passed", so versions before 0.7.0 can share a save. Stage 6 is derived from it.
 
 Save games live in `%LOCALAPPDATA%\Escalation\WebView2` and survive updates and uninstall.

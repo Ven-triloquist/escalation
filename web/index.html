@@ -299,6 +299,26 @@ summary:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outl
 .polog{margin-top:12px;max-height:46dvh;overflow:auto}.polog div{border-top:1px solid var(--line);padding:8px 0}
 .code{font:15px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto;tab-size:4}
 textarea.code{font-size:16px}
+/* the network builder */
+.nbmap{position:relative;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;margin:10px -10px 0}
+.nbmap>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.nbmap line{stroke:var(--mut);stroke-width:3}
+.nbmap text{font:700 14px "Schibsted Grotesk",system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:5px}
+.nbcell{position:relative;margin:5px;min-height:80px;border:1px dashed var(--line);border-radius:10px;background:none;padding:4px 6px;font-size:13px;line-height:1.25;text-align:center}
+.nbcell.on{display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--edge);background:var(--bg);overflow-wrap:anywhere}
+button.nbcell:not(.on){border-color:var(--blueink);border-width:2px}.nbcell.pick{border-color:var(--blueink);box-shadow:inset 0 0 0 2px var(--blueink)}
+.nbcell svg{width:26px;height:26px;flex:none;fill:none;stroke:var(--blueink);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}.nbcell small{font-size:12px;color:var(--mut)}
+.nbsay{margin:10px 0 0}.nbset h4{margin:16px 0 4px}.nbtest{margin-top:16px}.nbset[hidden]+.nbtest{margin-top:0}.sw.nbok{border-color:var(--ok)}
+.nbf{display:grid;gap:4px;margin-top:10px}.nbf label{font-weight:600}.nbf input,.nbf select{width:100%;border:1px solid var(--edge);background:var(--bg);border-radius:8px;padding:8px 10px;min-height:48px;font-size:16px}
+.nbk{display:flex;gap:12px;align-items:center;min-height:48px;margin-top:6px}.nbk input{width:22px;height:22px;flex:none;accent-color:var(--blueink)}
+.nbd{border-top:1px solid var(--line);margin-top:8px}.nbd summary{min-height:48px;padding:8px 0;font-weight:700;cursor:pointer}.nbd[open]{padding-bottom:12px}
+.nw{white-space:nowrap}.nbv{display:block;font-weight:400;font-size:14px;color:var(--mut)}.nbc{list-style:none;margin:0;padding:0}.nbc li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:4px 0}
+/* trace the attack */
+.trf{margin:12px 0;padding-left:2em;display:grid;gap:8px}.trf:empty{display:none}.trl{margin-top:16px}.trl[hidden]{display:none}
+.trows{margin-top:10px;max-height:clamp(260px,56dvh,520px);overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.trows>p{padding:12px;margin:0}
+.trow{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 12px;min-height:48px;font:14px/1.45 "JetBrains Mono",ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.trow:focus-visible{outline-offset:-3px}.trow[aria-pressed=true]{background:var(--selbg);box-shadow:inset 4px 0 0 var(--blueink)}
+.trac{background:var(--selbg);box-shadow:inset 4px 0 0 var(--blueink);border-bottom:1px solid var(--line);padding:4px 12px 12px}.trac p{margin:0;font-weight:700}.trac .trm{margin-top:8px;color:var(--red)}
+.ted{margin-top:12px}.edno{margin:6px 0;color:var(--red);font-weight:600}.ted[hidden],.ted:not([hidden])~*{display:none}
 .keys{display:grid;grid-template-columns:repeat(8,minmax(0,64px));gap:4px}.keys .sw{padding:8px 0;text-align:center;font-family:"JetBrains Mono",ui-monospace,monospace}
 .mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:14px;overflow-wrap:anywhere}
 .fbx+.term{margin-top:16px}.term .tb{align-items:center}
@@ -347,6 +367,11 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
 <script src="scripts.js"></script>
 <script src="admin.js"></script>
 <script src="lessons.js"></script>
+<script src="linux.js"></script>
+<script src="linuxjobs.js"></script>
+<script src="netbuild.js"></script>
+<script src="trace.js"></script>
+<script src="extra.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

@@ -31,6 +31,7 @@ if (window.MODE === "sync") { // the apps: a stand-in for the sync server, share
 
 addEventListener("load", async () => {
   const G = window.GAME, jobs = G.stages.flatMap(s => s.jobs), byTitle = Object.fromEntries(jobs.map(j => [j.title, j]));
+  for (const list of [NB.basic, NB.adv, TRACE.cases]) list.forEach((f, k) => { list[k] = () => window.ITEM = f(); }); // what's on screen right now
   const QS = [...G.stages.flatMap(s => [...s.exam, ...s.jobs.filter(j => j.kind === "quiz").flatMap(j => j.items)]), ...G.buildAfter.flatMap(s => s.qs)];
   const quiz = async () => { while (!over()) { const t = must(q("h3.q"), "question").textContent, o = qa(".opt").map(b => b.textContent); btn(".opt", must(QS.find(x => x.q === t && x.a.every(a => o.includes(a))), "answer to " + t).a[0]).click(); q("#qn").click(); await w(5); } };
   const fix = (root, c) => { const f = c.fixes.find(f => f.ok); (f.needs || []).forEach(n => root.querySelector(`.act[data-c="${n}"]`).click()); root.querySelector(`.act[data-f="${c.fixes.indexOf(f)}"]`).click(); };
@@ -97,7 +98,11 @@ addEventListener("load", async () => {
     shell: async j => {
       const words = new RegExp("\\b(" + G.wargameWords.join("|") + ")\\d\\d\\b");
       while (!over()) {
-        if (j.mode === "linux") {
+        if (j.mode === "lab") { // the answers come from linux-answers.mjs
+          const L = G.linux, lev = !q("#tCheck"), t = q(".qhead span").textContent, k = (lev ? [...L.next, ...L.last].flat() : [...L.more, ...L.build]).findIndex(f => f("x").title === t); let o = "";
+          for (const c of must(window.LXA[lev ? "WAY" : "FIX"][k], "answer to " + t)) if (Array.isArray(c)) { send(c[0]); must(q("#tEd"), "the editor").value = c[1]; ck("tSave"); if (!/^Saved/.test(q("#tOut").lastChild.textContent)) throw new Error("not saved: " + c[0]); } else o = send(c);
+          if (lev) send("submit " + must(o.match(words), "password in " + t)[0]); else ck("tCheck");
+        } else if (j.mode === "linux") {
           let m = null; for (const c of LOOK) if ((m = send(c).match(words))) break;
           if (!m) m = send("cat " + send('find projects -name "*.key"').trim()).match(words);
           send("submit " + must(m, "password in " + q(".qhead").textContent)[0]);
@@ -140,6 +145,25 @@ addEventListener("load", async () => {
         for (const [k, v] of Object.entries(t.fix)) btn(`[data-k="${k}"]`, v).click();
         qa("[data-t]").forEach(b => b.click()); if (qa(".polog div").length !== t.tests.length) throw new Error("tests did not run: " + t.title);
         q("#poGo").click(); must(q("#poN"), "solved: " + t.title).click(); await w(5);
+      }
+    },
+    netbuild: async () => {
+      while (!over()) {
+        const t = window.ITEM, tap = n => must(qa(".nbmap [data-d]").find(b => b.dataset.d === n), n + " on the plan").click(), mode = m => q(`[data-m="${m}"]`).click();
+        for (const [k, a, b] of t.solve) {
+          if (k === "put") must(qa("[data-put]").find(x => x.dataset.put === a), a + " to place").click();
+          else if (k === "cable") { mode("cable"); tap(a); tap(b); if (!/^Connected/.test(q(".nbsay").textContent)) throw new Error(q(".nbsay").textContent); mode("look"); }
+          else { tap(a); for (const [f, v] of Object.entries(b)) { const x = must(f.startsWith("vlan:") ? qa(".nbset .nbf").find(l => l.textContent.includes("to " + f.slice(5)))?.querySelector("select") : q(`.nbset [data-f="${f}"]`), `field ${f} of ${a}`); if (x.type === "checkbox") { if (x.checked !== v) x.click(); } else { x.value = v; x.dispatchEvent(new Event("input")); x.dispatchEvent(new Event("change")); } } }
+        }
+        qa("[data-g]").forEach(b => b.click()); if (qa(".polog div").length !== t.goals.length || qa("[data-g]:not(.nbok)").length) throw new Error("a test says no in " + t.title);
+        q("#nbGo").click(); must(q("#nbN"), "solved: " + t.title + " " + q(".fbx").textContent).click(); await w(5);
+      }
+    },
+    trace: async () => {
+      while (!over()) {
+        const c = window.ITEM;
+        for (const a of c.ask) { const s = c.src.findIndex(x => x[1].some(r => r.k === a.key)), r = c.src[s][1].find(x => x.k === a.key); q(`.trl [data-s="${s}"]`).click(); must(qa(".trow").find(b => b.textContent.includes(r.x)), "line for " + a.key).click(); ck("trGo"); }
+        qa("[data-a]").forEach(x => { const t = x.parentNode.textContent.trim(); if (c.act.find(a => a[0] === t)[1]) x.click(); }); ck("trEnd"); must(q("#trNx"), "case closed").click(); await w(5);
       }
     },
     script: async j => {
@@ -205,7 +229,7 @@ addEventListener("load", async () => {
         is(/Pass \d+ more jobs/.test(q("#page").textContent), "the goal");
         q("#hmGo").click(); return set({ done: { [J[0].id]: 70, [J[2].id]: 41 }, exams: { 0: 55 }, xp: 111, cur: { t: "job", id: J[2].id } });
       }
-      if (step === 2) { is(!q("#tipOk") && q("#page .note b").textContent === J[2].title && /best is 41, you need 60/.test(q("#page .note").textContent), "the job you left comes first, with its score"); await tab("jobs"); is(q("#page section h2").textContent === "Try again" && q("#page section").querySelectorAll(".jb").length === 1 && /Best 41, you need 60/.test(q("#page section").textContent) && /Passed, best 70/.test(q("#page").textContent) && /Pass all 4 jobs first/.test(q("#page").textContent), "failed, passed and locked can be told apart"); q("#page section .jb").click(); is(title() === J[2].title && q("#brGo"), "Try again opens the lesson first"); await tab("jobs"); await w(60); return set({ stage: 0, done: all(1), exams: { 0: 55 }, cur: { t: "job", id: J[0].id } }); }
+      if (step === 2) { is(!q("#tipOk") && q("#page .note b").textContent === J[2].title && /best is 41, you need 60/.test(q("#page .note").textContent), "the job you left comes first, with its score"); await tab("jobs"); is(q("#page section h2").textContent === "Try again" && q("#page section").querySelectorAll(".jb").length === 1 && /Best 41, you need 60/.test(q("#page section").textContent) && /Passed, best 70/.test(q("#page").textContent) && q("#page").textContent.includes(`Pass all ${J.length} jobs first`), "failed, passed and locked can be told apart"); q("#page section .jb").click(); is(title() === J[2].title && q("#brGo"), "Try again opens the lesson first"); await tab("jobs"); await w(60); return set({ stage: 0, done: all(1), exams: { 0: 55 }, cur: { t: "job", id: J[0].id } }); }
       if (step === 3) { let pops = 0; addEventListener("popstate", () => pops++); await w(60); history.forward(); await w(60); is(pops === 1, "a reload in Jobs steps back to Home"); history.back(); await w(60); is(/Only the/.test(q("#page").textContent) && /exam/.test(q("#page .note b").textContent), "the exam is next"); is(/Play these again first/.test(q("#page").textContent) && qa("#page [data-job]").length === 3, "a failed exam names the jobs to play again"); await tab("jobs"); q("#page section .jb[data-exam]").click(); is(/exam/.test(title()), "a failed exam is two taps away"); return set({ stage: 3, done: all(3), exams: { 0: 90, 1: 80, 2: 75 } }); }
       if (step === 4) {
         await tab("progress"); is(qa(".certs .got").length === 3, "three certificates"); await tab("jobs"); is(!/New in earlier/.test(q("#page").textContent), "nothing new in earlier stages"); await go(); q("#dailyGo").click(); await w(3500); const t = q("#shClock").textContent; q("#back").click(); await w(20000);
@@ -218,7 +242,7 @@ addEventListener("load", async () => {
         const s = () => { const [m, x] = q("#tTime").textContent.split(" ")[0].split(":"); return m * 60 + +x; }, a0 = s(); q("#tHelp").click(); await pickJob(0, `[data-job="${J[0].id}"]`, false); await w(20000); q("#askN").click(); await w(1500); is(s() - a0 < 5, "the server clock waits for the question"); const a = s(); await go(); await w(60000); q("#hmGo").click(); await w(2000); is(s() - a < 8, "the server clock stands still");
         const old = all(6); delete old.mailflow; return set({ stage: 4, finished: true, done: old, exams: Object.fromEntries(G.stages.map((s, i) => [i, 90])) });
       }
-      is(/You reached the top/.test(q("#page").textContent) && q("#hmGo").textContent === "See your career" && /1 new job/.test(q("#page").textContent), "after the last exam"); await tab("jobs"); is(q('#page section [data-job="mailflow"]') && /New in earlier stages/.test(q("#page").textContent), "a job that was added later is pointed out"); await go(); q("#hmGo").click(); is(q(".cert") && !home(), "the career page opens"); q("#replay").click(); await w(60); is(at() === "jobs" && q('details[data-s="0"]').open, "and replay opens the first stage");
+      is(/You reached the top/.test(q("#page").textContent) && q("#hmGo").textContent === "See your career" && /1 new job/.test(q("#page").textContent), "after the last exam"); await tab("jobs"); is(q('#page section [data-job="mailflow"]') && /New jobs/.test(q("#page").textContent), "a job that was added later is pointed out"); await go(); q("#hmGo").click(); is(q(".cert") && !home(), "the career page opens"); q("#replay").click(); await w(60); is(at() === "jobs" && q('details[data-s="0"]').open, "and replay opens the first stage");
     },
     career: async () => { // a new player, start to finish, then every job again for the other random sets
       q("#wlGo").click();
@@ -244,7 +268,7 @@ addEventListener("load", async () => {
     monkey: async () => { // random clicks and typing everywhere: wrong answers must not break anything either
       localStorage.setItem(KEY, JSON.stringify({ ...save(), v: 1, stage: 4, finished: true }));
       if (!sessionStorage.again) { sessionStorage.again = 1; location.reload(); return "reload"; }
-      const cmds = ["ls", "cat", "cat nope", "cd ..", "grep x", "find", "head", "wc", "check", "ping", "nslookup", "tracert", "netsh", "arp -a", "route", "curl", "systemctl", "systemctl restart x", "kill 1", "journalctl", "sed -i s/a/b/ x", "openssl", "certbot", "hint", "help", "submit x", "Get-Service", "Get-ADUser -Filter *", "Get-ADUser x", "Get-Service | Stop-Service", "Search-ADAccount -LockedOut -WhatIf | Unlock-ADAccount", "x | y", "Where-Object {", "Get-ChildItem D:\\\\Shares -Recurse | Remove-Item", "Import-Csv x", "ForEach-Object", "answer x", "Get-WinEvent"];
+      const cmds = ["ls", "cat", "cat nope", "cd ..", "grep x", "find", "head", "wc", "check", "ping", "nslookup", "tracert", "netsh", "arp -a", "route", "curl", "systemctl", "systemctl restart x", "kill 1", "journalctl", "sed -i s/a/b/ x", "openssl", "certbot", "hint", "help", "submit x", "ls -la | grep x > y", "cat < nope", "sudo -i", "exit", "nano x", "sudo nano /etc/hosts", "rm -r *", "sort | uniq -c", "echo $(ls) \"", "sudo ufw enable", "sudo reboot", "find / -name *", "cd / && ls -R", "Get-Service", "Get-ADUser -Filter *", "Get-ADUser x", "Get-Service | Stop-Service", "Search-ADAccount -LockedOut -WhatIf | Unlock-ADAccount", "x | y", "Where-Object {", "Get-ChildItem D:\\\\Shares -Recurse | Remove-Item", "Import-Csv x", "ForEach-Object", "answer x", "Get-WinEvent"];
       for (const s of G.stages.keys()) for (const what of [...G.stages[s].jobs.map(j => `[data-job="${j.id}"]`), "#dailyGo"]) {
         if (q("#ask").open) q("#askN").click(); // a player has to answer first too
         if (what[0] === "#") { await go(); q(what).click(); await yes(); } else await pickJob(s, what);
@@ -332,7 +356,7 @@ addEventListener("load", async () => {
     },
     reset: async () => { // that save arrives while a job is already open behind the main screen
       q("#hmGo").click(); const t = title(); q("#brGo").click(); q("#back").click(); await w(1000);
-      await tab("progress"); const none = /0 of 43 steps/.test(q("#page").textContent); await tab("home"); if (!none || q("#page .note b").textContent !== t || !/halfway/.test(q("#page .note").textContent)) throw new Error("the open job got mixed up: " + q("#page .note").textContent);
+      await tab("progress"); const none = q("#page").textContent.includes(`0 of ${jobs.length + G.stages.length} steps`); await tab("home"); if (!none || q("#page .note b").textContent !== t || !/halfway/.test(q("#page .note").textContent)) throw new Error("the open job got mixed up: " + q("#page .note").textContent);
       q("#hmGo").click(); if (home() || title() !== t) throw new Error("can't go back to the open job"); log.push("the open job survives a save from elsewhere");
     },
     // The welcome page, a second device, the cloud and what it says. No score may get lost on the way.
@@ -386,7 +410,7 @@ addEventListener("load", async () => {
     },
     wait: async () => { // Claude, a browser that never saw the game: the save is only in the account
       if (at() !== "wait" || q("#wlGo")) throw new Error("the welcome page shows before the account is checked"); await w(1000);
-      if (!home() || !/Pass 3 more jobs/.test(q("#page").textContent)) throw new Error("the account save did not come in"); log.push("someone who plays elsewhere doesn't get the welcome page");
+      if (!home() || !q("#page").textContent.includes(`Pass ${G.stages[0].jobs.length - 1} more jobs`)) throw new Error("the account save did not come in"); log.push("someone who plays elsewhere doesn't get the welcome page");
     },
     account: async () => {
       await w(1000); const s = save(), c = window.CLOUD;

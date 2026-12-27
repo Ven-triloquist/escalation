@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+
+- **Everything you need is in the game.** 14 new jobs, each with its own lesson. The page "Practise outside the game" is now only for those who like to work with real equipment.
+- **Build a network.** Put routers, switches and PCs on a plan, connect the cables and give out addresses. Every test tells you step by step where a message goes and where it stops. Later you build VLANs, branches and a network for guests.
+- **Ten more Linux levels,** 15 in total, on a practice server that understands far more commands. On a phone there's a row of keys for characters such as | and ~.
+- **Set up and repair servers.** Start with an empty Linux server, or find the fault in one of six broken ones. You can now also edit files.
+- **Trace the attack.** Find the lines in the logs that prove how somebody got in, then decide what to do. Names, times and addresses are different every time.
+- **Install Windows and build a domain.** From the USB stick to a PC that's ready for a new colleague, and from an empty server to an office where everyone can sign in.
+- **Five new quizzes:** printers and phones, Windows, networks, running a service desk, and how attackers get in.
+- **Fairer questions.** In the exams the right answer was often the longest one. Not any more.
+- **Your progress stays.** Passed stages stay passed, and their new jobs are extra. In the stage you're in now, the new jobs do count for the exam.
+
 ## 0.13.0
 
 - **Separate screens.** Home shows your next job, your goal and the daily shift. All jobs are under Jobs and your scores and certificates are under Progress. On a phone the buttons are at the bottom, on a PC in the blue bar.

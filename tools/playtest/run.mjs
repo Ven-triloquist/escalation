@@ -1,6 +1,7 @@
 // Plays the whole game in headless Chrome and fails if any job can't be finished or throws.
 //   node tools/playtest/run.mjs [modes, such as monkey,monkey]        (CHROME=<path> to pick a browser)
 import { execFile } from "node:child_process";
+import { WAY, FIX } from "../linux-answers.mjs";
 import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,7 +18,7 @@ const play = async mode => {
   cpSync(join(here, "../../web"), dir, { recursive: true });
   cpSync(join(here, "bot.js"), join(dir, "bot.js"));
   writeFileSync(join(dir, "index.html"), html
-    .replace('<script src="data.js">', `<script>window.MODE="${mode}"</script><script src="bot.js"></script><script src="data.js">`));
+    .replace('<script src="data.js">', `<script>window.MODE="${mode}"</script><script>window.LXA=${JSON.stringify({ WAY, FIX }).replace(/</g, "\\u003c")}</script><script src="bot.js"></script><script src="data.js">`));
   const run = promisify(execFile)(chrome, ["--headless=new", ...(mode === "view" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-gpu"]), "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", `--window-size=${mode === "phone" ? "500,880" : "1280,900"}`, `--user-data-dir=${join(dir, "profile")}`,
     "--virtual-time-budget=3000000", "--dump-dom", pathToFileURL(join(dir, "index.html")).href], { encoding: "utf8", maxBuffer: 64e6 });
   // Windows only stops the main process: a page stuck in a loop would keep running for hours

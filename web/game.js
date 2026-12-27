@@ -10,7 +10,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.13.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.14.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -387,7 +387,9 @@ const HOW = `<ol class="steps"><li>Read a short lesson.</li><li>Do the job. A sc
 const stepsDone = () => allJobs.filter(j => passed(j.id)).length + G.stages.filter((s, i) => examPassed(i)).length;
 const meter = (n, of, label) => `<div class="meter" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(n / of * 100)}"><i style="width:${n / of * 100}%"></i></div>`;
 // Jobs that a later version added to a stage you had finished.
-const lateJobs = () => allJobs.filter(j => j.stage < curStage() && S.done[j.id] == null);
+const lateJobs = () => allJobs.filter(j => (j.stage < curStage() || allDone()) && S.done[j.id] == null);
+// Jobs that came with an update in the stage you're in, when you had already passed all the others.
+const newHere = s => { const l = s.jobs.filter(j => !passed(j.id)); return l.length && l.length < s.jobs.length && l.every(j => j.since) ? l.length : 0; };
 
 const PAGES = {
   welcome: () => `<section class="wel"><h2>Learn IT support from zero</h2><p>You start with your first PC and can work up to administrator.</p>${HOW}<p class="muted">Something goes wrong? You can always try again.</p>
@@ -406,8 +408,8 @@ const PAGES = {
       <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Continue" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>
       ${!live && best != null && !j ? `<section class="card"><h2>Play these again first</h2><ol class="jobs">${lowest(c.st)}</ol></section>` : ""}
       <section class="card">${allDone() ? `<h2>You reached the top</h2><p>You're a full administrator in the game. Want to use it outside the game too? There are ideas for every skill you learned.</p>${outBtn}`
-        : `<h2>Your goal: ${esc(G.ranks[st + 1])}</h2>${meter(inStage, s.jobs.length + 1, "Progress to your next promotion")}<p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"}, then the ${esc(s.cert)} exam.` : `All jobs passed. Only the ${esc(s.cert)} exam is left.`}</p>`}
-        ${late ? `<p class="muted newer">There ${late === 1 ? "is 1 new job in an earlier stage. You find it" : `are ${late} new jobs in earlier stages. You find them`} under Jobs.</p>` : ""}</section>
+        : `<h2>Your goal: ${esc(G.ranks[st + 1])}</h2>${meter(inStage, s.jobs.length + 1, "Progress to your next promotion")}<p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"}, then the ${esc(s.cert)} exam.${newHere(s) ? ` ${newHere(s) === 1 ? "It's" : "They're"} new in this stage and count${newHere(s) === 1 ? "s" : ""} for the exam.` : ""}` : `All jobs passed. Only the ${esc(s.cert)} exam is left.`}</p>`}
+        ${late ? `<p class="muted newer">There ${late === 1 ? "is 1 new job" : `are ${late} new jobs`}${allDone() ? "" : late === 1 ? " in an earlier stage" : " in earlier stages"}. You find ${late === 1 ? "it" : "them"} under Jobs.</p>` : ""}</section>
       ${dailyOpen() ? `<section class="card"><h2>Something extra</h2><ol class="jobs">${dailyRow()}</ol></section>` : ""}
       ${IN_APP && !sync.code && stepsDone() && !tipShut("offer") && tipShut("moved") ? `<section class="card"><h2>Also play on your ${DEVICE === "this PC" ? "phone" : "PC"}?</h2><p>With sync, both keep the same progress.</p><div class="row"><button class="btn ghost" id="ofGo">Set up sync</button><button class="btn ghost" id="ofNo">Not now</button></div></section>` : ""}`;
   },
@@ -418,17 +420,17 @@ const PAGES = {
     return `${hasProgress(S) ? `<p class="muted lead">Play anything again. Your best score stays.</p>` : ""}
       ${box("Paused", "It's gone when you start something else or close the game.", live ? [openRow(S.cur, 1)] : [])}
       ${box("Try again", "", again.map(c => openRow(c, 1)))}
-      ${box("New in earlier stages", "These jobs were added after you passed the exam.", late.map(j => jobRow(j)))}
+      ${box(allDone() ? "New jobs" : "New in earlier stages", "These jobs were added after you passed the exam.", late.map(j => jobRow(j)))}
       <section><h2>All stages</h2>${G.stages.map((s, i) => {
         const n = s.jobs.filter(j => passed(j.id)).length, lock = !unlocked(i);
         return `<details class="labs" data-s="${i}" ${open.has(i) ? "open" : ""}><summary><h3>${i + 1}. ${esc(s.name)}</h3><small>${lock ? "Locked" : `${n} of ${s.jobs.length} jobs${examPassed(i) ? ", exam " + S.exams[i] : S.exams[i] != null ? ", exam not passed" : ""}`}</small></summary><p class="muted">${lock ? lockText(i) : esc(s.blurb)}</p><ol class="jobs">${allJobs.filter(j => j.stage === i).map(j => jobRow(j)).join("")}${examRow(i)}</ol></details>`; }).join("")}</section>`;
   },
   progress: () => {
     const nJobs = allJobs.filter(j => passed(j.id)).length, nEx = G.stages.filter((s, i) => examPassed(i)).length, tk = S.stats.tickets;
-    return `<section class="card"><h2>${esc(G.ranks[allDone() ? N : curStage()])}</h2>${meter(nJobs + nEx, allJobs.length + N, "The whole way to full administrator")}<p>${nJobs + nEx} of ${allJobs.length + N} steps to full administrator.</p>
+    return `<section class="card"><h2>${esc(G.ranks[allDone() ? N : curStage()])}</h2>${meter(nJobs + nEx, allJobs.length + N, "The whole way to full administrator")}<p>${allDone() ? nJobs < allJobs.length ? `${nJobs} of ${allJobs.length} jobs passed. The new ones are extra.` : "Every job and every exam passed." : `${nJobs + nEx} of ${allJobs.length + N} steps to full administrator.`}</p>
         ${nJobs || nEx || tk ? `<div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP from your best scores</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>` : `<p class="muted">Your scores appear here after your first job.</p>`}</section>
       <section class="card"><h2>Certificates</h2><ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed: " + S.exams[i] : S.exams[i] != null ? `Best ${S.exams[i]}, not passed` : "Not yet"}</span></li>`).join("")}</ul></section>
-      ${examPassed(0) || labCount() ? `<section class="card"><h2>${OUTSIDE}</h2><p class="muted">Optional. It doesn't change your score or your promotion.${labCount() ? ` You did ${labCount()} so far.` : ""}</p>${outBtn}</section>` : ""}`;
+      ${examPassed(0) || labCount() ? `<section class="card"><h2>${OUTSIDE}</h2><p class="muted">You don't need this: everything you have to know is in the game. It's for those who also like to work with real equipment.${labCount() ? ` You did ${labCount()} so far.` : ""}</p>${outBtn}</section>` : ""}`;
   },
   sync: syncPage,
   settings: () => `${IN_APP ? `<section class="card"><h2>Sync</h2><p>${{ off: `Off. Your progress is saved on ${DEVICE}.`, ok: "Your progress is up to date on all your devices.", busy: "Syncing…", err: `Not synced yet. Your progress is safe on ${DEVICE}.` }[syncState()]}</p><button class="btn ghost" id="stSync">${sync.code ? "Open sync" : "Set up sync"}</button></section>`
@@ -476,7 +478,7 @@ function kbCheck() {
   const open = vh < maxH * 0.75, was = document.body.classList.contains("kb");
   document.body.classList.toggle("kb", open);
   const a = document.activeElement;
-  if (open && !was && a && a.id === "tIn") setTimeout(() => a.closest(".term").scrollIntoView({ block: "end" }), 50);
+  if (open && !was && a && a.id === "tIn") setTimeout(() => { const t = a.closest(".term"), k = t.nextElementSibling; (k && k.matches(".tkeys") ? k : t).scrollIntoView({ block: "end" }); }, 50);
 }
 addEventListener("resize", kbCheck);
 if (window.visualViewport) visualViewport.addEventListener("resize", kbCheck);
@@ -528,6 +530,7 @@ function page(cur, open = true) { // jobs, exams and the other full pages start 
   saveLocal();
 }
 
+const UI = { $, $$, esc, clamp, see, atTop, each, shuffle, PASS }; // for the screens in netbuild.js and trace.js
 function openJob(id, now) { // the lesson comes first, so no clock runs while you read. now: start right away
   page({ t: "job", id }, !!now);
   const j = jobById(id), L = G.lessons[id], el = frame(j.intro);
@@ -539,7 +542,7 @@ function openJob(id, now) { // the lesson comes first, so no clock runs while yo
   el.insertAdjacentHTML("beforebegin", `<details class="lesson"><summary>Read the lesson again</summary>${briefing(L)}</details>`);
   const fin = (sc, det) => finishJob(j, sc, det);
   ({ quiz: () => quiz(el, pickQs(j.items, j.ask || j.items.length), fin), build: () => build(el, fin), trouble: () => trouble(el, pick(j.cases, j.ask || j.cases.length), fin), shift: () => shift(el, fin),
-     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? pick(j.items, j.ask) : pick(j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, pick(j.items, j.ask), fin), portal: () => portal(el, pick(j.items, j.ask), fin), script: () => scripting(el, pick(j.items, j.ask), fin) })[j.kind]();
+     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? pick(j.items, j.ask) : pick(j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, pick(j.items, j.ask), fin), portal: () => portal(el, pick(j.items, j.ask), fin), script: () => scripting(el, pick(j.items, j.ask), fin), netbuild: () => netbuild(el, pick(j.items, j.ask), fin, UI), trace: () => traceGame(el, pick(j.items, j.ask), fin, UI) })[j.kind]();
 }
 function openExam(st) {
   page({ t: "exam", st });
@@ -578,7 +581,7 @@ function finishExam(st, sc, det) {
     if (st === N - 2) S.finished = true; else S.stage = st + 1;
     openSt = null;
     promo = promoCard(G.ranks[st + 1], `Stage ${st + 2}, ${G.stages[st + 1].name}, is open.`);
-    if (!st) det += `<p class="todo">Want to try this on real equipment? See <strong>${OUTSIDE}</strong> under Progress. It's optional.</p>`;
+    if (!st) det += `<p class="todo">Everything you need is in the game. Do you also like to work with real equipment? See <strong>${OUTSIDE}</strong> under Progress.</p>`;
   }
   persist(); renderAll();
   result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", det + (sc >= EXAM_PASS ? "" : `<p class="todo"><strong>Play these again first.</strong> They're your lowest scores in this stage.</p><ol class="jobs">${lowest(st)}</ol>`), () => openExam(st), "", promo);
@@ -1361,25 +1364,37 @@ const SRV = {
   }
 };
 
+const LAB_HELP = `This is a small Linux. Pipes and redirection work: ls -la | grep log, echo hi > file.
+Look:   ls -la, cd, pwd, cat, less, head, tail, file, stat, find, grep, history
+Text:   sort, uniq, cut, tr, sed, awk, wc, diff, base64, strings, tee
+Files:  nano, mkdir, touch, cp, mv, rm, tar, gzip, zcat, chmod, chown, chgrp
+People: whoami, id, sudo, adduser, usermod, groupadd, ssh
+System: systemctl, journalctl, ps, kill, ss, curl, ping, df, du, lsblk, mount, apt, ufw, crontab, env, reboot
+man <command> explains one of them.
+`;
 function shell(el, job, done) {
   // A fresh set every run: one server from the job's pool, three of the six network faults,
   // or one wargame level per tier with a made-up password.
+  const word = () => pick(G.wargameWords, 1)[0] + (10 + Math.floor(Math.random() * 90));
   const list = job.mode === "srv" ? [SRV[pick(job.pool, 1)[0]]]
+    : job.mode === "lab" ? (Array.isArray(job.scen[0]) ? job.scen.map(tier => pick(tier, 1)[0]) : pick(job.scen, job.ask)).map(make => { const pw = word(); return { ...make(pw), pw }; }) // machines from linuxjobs.js
     : job.mode !== "linux" ? pick(job.scen, job.ask || 3)
-    : job.scen.map(tier => { const t = pick(tier, 1)[0], pw = pick(G.wargameWords, 1)[0] + (10 + Math.floor(Math.random() * 90)); return { ...t, pw, files: t.files(pw), hints: t.hints(pw) }; });
+    : job.scen.map(tier => { const t = pick(tier, 1)[0], pw = word(); return { ...t, pw, files: t.files(pw), hints: t.hints(pw) }; });
   let i = 0; const scores = [];
   const run = () => {
     const sc = list[i], win = job.mode === "win", ps = job.mode === "ps";
-    const c = { sc, fs: new Map(Object.entries(sc.files || {})), dirs: sc.dirs || [], meta: { ...(sc.meta || {}) }, home: sc.home || "/", cwd: sc.home || "/", user: sc.user || "admin", host: sc.host || "wargame", st: ps ? sc.state() : JSON.parse(JSON.stringify(sc.state || {})), pen: 0, notes: [], solved: false, hints: 0, fails: 0 };
+    const lab = job.mode === "lab", srv = job.mode === "srv" || (lab && !!sc.check);
+    const c = lab ? Object.assign(LX.open(sc), { hints: 0, fails: 0 }) : { sc, fs: new Map(Object.entries(sc.files || {})), dirs: sc.dirs || [], meta: { ...(sc.meta || {}) }, home: sc.home || "/", cwd: sc.home || "/", user: sc.user || "admin", host: sc.host || "wargame", st: ps ? sc.state() : JSON.parse(JSON.stringify(sc.state || {})), pen: 0, notes: [], solved: false, hints: 0, fails: 0 };
     const runner = ps ? runPS : win ? WIN[sc.id] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { if (a[0] === sc.pw) { cx.solved = true; return "Correct. Level complete."; } cx.fails++; return "Wrong password."; } };
-    const help = ps ? PS_LAB_HELP : win ? WIN_HELP : sc.help || "Commands: ls [-a] [-l], cd, pwd, cat, grep [-r] [-i], find -name, head, tail, wc -l, clear, hint, submit <password>";
-    const prompt = () => ps ? "PS C:\\>" : win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
+    const help = ps ? PS_LAB_HELP : win ? WIN_HELP : lab ? LAB_HELP + (sc.check ? "Is it done? Type check, or tap Check my work." : "Found it? submit <password>") : sc.help || "Commands: ls [-a] [-l], cd, pwd, cat, grep [-r] [-i], find -name, head, tail, wc -l, clear, hint, submit <password>";
+    const prompt = () => lab ? c.prompt() : ps ? "PS C:\\>" : win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
     const t0 = clock(), hist = []; let hp = 0;
     el.innerHTML = `${list.length > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1} of ${list.length}</span></div><div class="meter"><i style="width:${i / list.length * 100}%"></i></div>` : ""}
       <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p></div>
       <div class="term"><div class="tb"><span>${esc(ps ? "Windows PowerShell" : win ? "Command Prompt" : c.user + "@" + c.host)}</span>${sc.par ? `<b id="tTime">0:00 / par ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
       <div class="out" id="tOut"></div><form class="inrow" id="tForm" autocomplete="off"><span class="pr" id="tPr"></span><input id="tIn" aria-label="Command" spellcheck="false" autocapitalize="off" autocorrect="off"></form></div>
-      <div class="row"><button class="btn ghost" id="tHint">Hint (−${sc.par ? 12 : 15})</button><button class="btn ghost" id="tHelp">Commands</button></div><div class="nx"></div>`;
+      ${lab ? `<div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"].map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div><div class="ted" hidden></div>` : ""}
+      <div class="row">${lab && sc.check ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint (−${srv ? 12 : 15})</button><button class="btn ghost" id="tHelp">Commands</button></div><div class="nx"></div>`;
     const out = $("#tOut", el), inp = $("#tIn", el);
     const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = t; out.appendChild(d); out.scrollTop = out.scrollHeight; };
     const setPr = () => { $("#tPr", el).textContent = prompt(); };
@@ -1392,12 +1407,12 @@ function shell(el, job, done) {
       if (tm) clearInterval(tm); cleanup = null;
       inp.disabled = true;
       const secs = Math.round((clock() - t0) / 1000);
-      const s = job.mode === "srv" ? clamp(100 - 12 * c.hints - 10 * c.fails - c.pen - Math.max(0, (secs - sc.par) / 6)) : clamp(100 - 15 * c.hints - (job.mode === "linux" ? 5 : 10) * c.fails - c.pen);
+      const s = srv ? clamp(100 - 12 * c.hints - 10 * c.fails - c.pen - (sc.par ? Math.max(0, (secs - sc.par) / 6) : 0)) : clamp(100 - 15 * c.hints - (job.mode === "linux" ? 5 : 10) * c.fails - c.pen);
       scores.push(s);
       const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
-      $(".nx", el).innerHTML = `<div class="fb good"><strong>Solved${job.mode === "srv" ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}. Score ${s}.</strong> Hints used: ${c.hints}.${notes}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>Solved${sc.par ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}. Score ${s}.</strong> Hints used: ${c.hints}.${notes}${lab && sc.why ? " " + esc(sc.why) : ""}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
       $("#tNext", el).focus();
-      $("#tNext", el).onclick = () => { i++; if (i < list.length) { run(); atTop(el); } else done(scores.reduce((x, y) => x + y, 0) / scores.length, `${each(list, scores)}. ${job.mode === "srv" ? "Time, hints, failed checks and risky commands cost points." : "Hints and wrong answers cost points."}`); };
+      $("#tNext", el).onclick = () => { i++; if (i < list.length) { run(); atTop(el); } else done(scores.reduce((x, y) => x + y, 0) / scores.length, `${each(list, scores)}. ${srv ? `${sc.par ? "Time, hints" : "Hints"}, failed checks and risky commands cost points.` : "Hints and wrong answers cost points."}`); };
     };
     const exec = line => {
       print(prompt() + " " + line, "cmd");
@@ -1408,6 +1423,12 @@ function shell(el, job, done) {
       if (cmd === "clear" || cmd === "cls") { out.innerHTML = ""; return; }
       if (cmd === "hint") return hint();
       if (cmd === "help") return print(help);
+      if (lab) try {
+        if (cmd === "check" && sc.check) { const m = sc.check(c); if (m) { c.fails++; print("Not yet: " + m, "err"); } else { c.solved = true; print("Everything works.", "okl"); } }
+        else if (cmd === "submit" && !sc.check) { if (a[0] === sc.pw) { c.solved = true; print("Correct. Level complete.", "okl"); } else { c.fails++; print("Wrong password.", "err"); } }
+        else { const l = c.run(raw); if (c.clear) out.innerHTML = ""; l.forEach(x => print(x.t, x.c)); if (c.edit) edit(c.edit); }
+        setPr(); if (c.solved) finish(); return;
+      } catch (x) { console.error(x); print("Something in this lab went wrong with that command. Your work is still here. Try it another way.", "err"); setPr(); return; }
       let r = runner(c, cmd, a, rawNoSudo);
       if (r === undefined && win && cmd === "hostname") r = "PC-" + sc.prompt.split("\\")[2].replace(">", "").toUpperCase();
       if (r === undefined && win && cmd === "whoami") r = "contoso\\" + sc.prompt.split("\\")[2].replace(">", "");
@@ -1418,13 +1439,27 @@ function shell(el, job, done) {
       setPr();
       if (c.solved) finish();
     };
+    const edit = e => { // nano: the file in a text box
+      const ed = $(".ted", el), shut = t => { ed.hidden = true; ed.innerHTML = ""; print(t, "sys"); inp.disabled = false; inp.focus(); };
+      ed.hidden = false; inp.disabled = true;
+      ed.innerHTML = `<label for="tEd">${esc(e.name)}</label>${e.ro ? '<p class="edno">You can\'t save here. Close this and use sudo nano.</p>' : ""}<textarea id="tEd" class="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" rows="9"></textarea><div class="row"><button class="btn" id="tSave">Save</button><button class="btn ghost" id="tNo">Close without saving</button></div>`;
+      const ta = $("#tEd", ed); ta.value = e.text; ta.focus({ preventScroll: true }); see(ed);
+      $("#tSave", ed).onclick = () => { try { c.save(e, ta.value); shut(`Saved ${e.name}`); } catch (x) { let m = $(".edno", ed); if (!m) { m = document.createElement("p"); m.className = "edno"; ta.after(m); } m.setAttribute("role", "alert"); m.textContent = `Not saved: ${x.message.split(": ").pop()}. Your text is still here. Copy it, close this and use sudo nano.`; see(m); } };
+      $("#tNo", ed).onclick = () => shut("Closed without saving");
+    };
+    $$(".tkeys button", el).forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { // the keyboard stays open
+      const ed = $("#tEd", el), f = ed || inp; if (f.disabled) return;
+      if (b.dataset.k === "up") { if (!ed && hist.length) { hp = Math.max(0, hp - 1); inp.value = hist[hp]; } } else f.setRangeText(b.dataset.k, f.selectionStart, f.selectionEnd, "end");
+      f.focus({ preventScroll: true });
+    }; });
+    const ck = $("#tCheck", el); if (ck) ck.onclick = () => { if (!c.solved && !inp.disabled) exec("check"); };
     $("#tForm", el).onsubmit = e => { e.preventDefault(); const v = inp.value; inp.value = ""; exec(v); };
     inp.onkeydown = e => {
       if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); hp = Math.max(0, hp - 1); inp.value = hist[hp]; }
       if (e.key === "ArrowDown") { e.preventDefault(); hp = Math.min(hist.length, hp + 1); inp.value = hist[hp] || ""; }
     };
     out.onclick = () => inp.focus();
-    $("#tHint", el).onclick = () => { hint(); inp.focus(); };
+    $("#tHint", el).onclick = () => { if (c.solved) return; hint(); inp.focus(); };
     $("#tHelp", el).onclick = () => { print(help); inp.focus(); };
     inp.focus({ preventScroll: true });
   };
@@ -1741,7 +1776,8 @@ function writeJob(el, items, done) {
 }
 
 /* ---------- lessons, and the optional page with things to do outside the game ---------- */
-const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4><dl>${L.know.map(([w, m]) => `<div><dt>${esc(w)}</dt><dd>${esc(m)}</dd></div>`).join("")}</dl><h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`;
+const cmdText = s => esc(s).replace(/(^|\s)(-{1,2}\w[\w-]{0,14})/g, '$1<span class="nw">$2</span>'); // an option such as -aG never breaks after its hyphen
+const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4><dl>${L.know.map(([w, m]) => `<div><dt>${esc(w)}</dt><dd>${cmdText(m)}</dd></div>`).join("")}</dl><h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`;
 const link = (t, u) => esc(t) + (u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace("www.", ""))}</a>` : "");
 // Three real tasks per skill. Their keys in the save: id, id:2 and id:3 (the first one existed before the other two).
 const labKeys = id => [id, id + ":2", id + ":3"], LABS = ["Try it", "Build it", "Show it"], OUTSIDE = "Practise outside the game", outBtn = `<button class="btn ghost" id="readyGo">See the ideas</button>`;
@@ -1752,7 +1788,7 @@ const ROLES = ["repair or bench technician", "first-line service desk", "desktop
 const nextReal = () => allJobs.filter(j => passed(j.id) && !labDone(j.id)).sort((a, b) => (a.id === "build") - (b.id === "build"))[0];
 function openReady() {
   page({ t: "ready" }, false);
-  const el = frame("Optional: it doesn't change your score or your promotion. Every skill has three ideas to try on real equipment. Tick what you did yourself. Did you do all three? Then you get a line for your CV.");
+  const el = frame("You don't need this page: everything you have to know is in the game, and nothing here changes your score. Do you like to work with real equipment? Every skill has three ideas. Tick what you did yourself. Did you do all three? Then you get a line for your CV.");
   const n0 = nextReal(), open = new Set([n0 ? n0.stage : curStage()]); // the stages that are unfolded
   const draw = () => {
     const nj = nextReal(), nx = nj && labKeys(nj.id).findIndex(k => !ticked(k));

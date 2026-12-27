@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: node tools/test-ps.mjs
       - run: node tools/test-content.mjs
+      - run: node tools/test-linux.mjs
+      - run: node tools/test-net.mjs
       - run: node tools/playtest/run.mjs
 
   windows:
