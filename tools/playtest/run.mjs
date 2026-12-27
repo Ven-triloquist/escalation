@@ -18,7 +18,7 @@ const play = async mode => {
   cpSync(join(here, "bot.js"), join(dir, "bot.js"));
   writeFileSync(join(dir, "index.html"), html
     .replace('<script src="data.js">', `<script>window.MODE="${mode}"</script><script src="bot.js"></script><script src="data.js">`));
-  const run = promisify(execFile)(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", `--window-size=${mode === "phone" ? "500,880" : "1280,900"}`, `--user-data-dir=${join(dir, "profile")}`,
+  const run = promisify(execFile)(chrome, ["--headless=new", ...(mode === "view" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-gpu"]), "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", `--window-size=${mode === "phone" ? "500,880" : "1280,900"}`, `--user-data-dir=${join(dir, "profile")}`,
     "--virtual-time-budget=3000000", "--dump-dom", pathToFileURL(join(dir, "index.html")).href], { encoding: "utf8", maxBuffer: 64e6 });
   // Windows only stops the main process: a page stuck in a loop would keep running for hours
   const stop = setTimeout(() => process.platform === "win32" ? execFile("taskkill", ["/pid", String(run.child.pid), "/T", "/F"]) : run.child.kill(), +process.env.LIMIT || 300000);
@@ -28,5 +28,5 @@ const play = async mode => {
   console.log(`== ${mode}\n${text}\n`);
   return /^PASS/.test(text);
 };
-const ok = await Promise.all((process.argv[2] ? process.argv[2].split(",") : ["home", "phone", "laptop", "career", "monkey", "account", "reset"]).map(play));
+const ok = await Promise.all((process.argv[2] ? process.argv[2].split(",") : ["home", "phone", "laptop", "career", "monkey", "account", "reset", "view"]).map(play));
 process.exit(ok.every(Boolean) ? 0 : 1);

@@ -10,7 +10,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.11.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.12.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -574,7 +574,7 @@ function quiz(el, items, done, keepOrder) {
   const show = () => {
     const it = qs[i];
     el.innerHTML = `<div class="qhead"><span>Question ${i + 1} of ${qs.length}</span><span>${right} correct</span></div><div class="meter"><i style="width:${i / qs.length * 100}%"></i></div>
-      <h3 class="q">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fb" hidden></div>`;
+      <h3 class="q" tabindex="-1">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fb" hidden></div>`;
     $$(".opt", el).forEach(b => b.onclick = () => {
       const o = it.opts[+b.dataset.k];
       if (o.ok) { right++; missedQ.delete(it.q); } else { miss.push([it.q, it.a[0]]); missedQ.add(it.q); }
@@ -584,15 +584,19 @@ function quiz(el, items, done, keepOrder) {
       fb.hidden = false; fb.className = "fb " + (o.ok ? "good" : "bad");
       fb.innerHTML = `<strong>${o.ok ? "Correct." : "Not quite."}</strong> ${esc(it.why)}<div class="row"><button class="btn" id="qn">${i + 1 < qs.length ? "Next question" : "Finish"}</button></div>`;
       const n = $("#qn", el); n.focus();
-      n.onclick = () => { i++; if (i < qs.length) { show(); atTop(el); } else done(right / qs.length * 100, `${right} of ${qs.length} correct.` + review(miss), right, review(miss)); };
+      n.onclick = () => { i++; if (i < qs.length) { show(); $(".q", el).focus({ preventScroll: true }); atTop(el); } else done(right / qs.length * 100, `${right} of ${qs.length} correct.` + review(miss), right, review(miss)); };
     });
   };
   show();
 }
 
-/* ---------- engine: PC build ---------- */
+/* ---------- engine: PC build. The same decisions in 3D (pc3d.js) and in a drawing (flatPc): both can show, turn and place parts. ---------- */
+const need = src => need[src] || (need[src] = new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { delete need[src]; no(new Error("can't load " + src)); }; document.head.append(s); }));
+const VIEWKEY = "escalation-view"; // "3d" or "2d": what the player chose on this device
 function pcSvg() {
-  return `<svg viewBox="0 0 440 330" role="img" aria-label="Open PC case on the bench">
+  const holes = (x, y, nx, ny) => Array.from({ length: nx * ny }, (_, i) => `<rect x="${x + 2 + (i % nx) * 5}" y="${y + 2 + Math.floor(i / nx) * 5}" width="3" height="3" fill="#07080a"/>`).join("");
+  const text = (x, y, t, a = "middle") => `<text x="${x}" y="${y}" text-anchor="${a}" fill="#b9c4da" style="font:600 9px sans-serif">${t}</text>`;
+  return `<svg viewBox="0 0 440 330" role="img" aria-label="Open PC case on the bench, seen from above">
   <defs><linearGradient id="cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d3648"/><stop offset="1" stop-color="#181d29"/></linearGradient>
   <linearGradient id="gp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4459"/><stop offset="1" stop-color="#232a39"/></linearGradient></defs>
   <rect x="4" y="4" width="432" height="322" rx="18" fill="url(#cs)"/>
@@ -601,63 +605,144 @@ function pcSvg() {
   <line x1="18" y1="236" x2="422" y2="236" stroke="#394358" stroke-width="2"/>
   <g data-p="standoffs" class="pt" fill="#d9b44a"><circle cx="50" cy="40" r="4"/><circle cx="278" cy="40" r="4"/><circle cx="50" cy="210" r="4"/><circle cx="278" cy="210" r="4"/><circle cx="164" cy="40" r="4"/><circle cx="164" cy="210" r="4"/></g>
   <rect data-p="board" class="board" x="40" y="30" width="250" height="190" rx="5"/>
-  <rect class="slot" x="116" y="56" width="60" height="60" rx="4"/>
+  <rect class="slot" x="116" y="56" width="60" height="60" rx="4"/><path d="M119 101v12h12z" fill="#ff5a45"/>
   <g class="slot-ram">${[204, 216, 228, 240].map(x => `<rect class="slot" x="${x}" y="44" width="8" height="104" rx="2"/>`).join("")}</g>
-  <rect class="slot" x="68" y="148" width="104" height="14" rx="2"/>
-  <rect class="slot" x="56" y="184" width="214" height="9" rx="2"/>
-  <rect data-p="cpu" class="pt" x="123" y="63" width="46" height="46" rx="3" fill="#c7cdd9"/>
-  <circle data-p="paste" class="pt" cx="146" cy="86" r="10" fill="#f1f3f7"/>
+  <rect class="slot" x="68" y="148" width="104" height="14" rx="2"/><rect class="slot" x="56" y="184" width="214" height="9" rx="2"/>
+  <rect class="slot" x="52" y="33" width="24" height="14" rx="2"/>${holes(53, 34, 4, 2)}<rect class="slot" x="272" y="66" width="14" height="66" rx="2"/>${holes(273, 67, 2, 12)}
+  <rect x="182" y="33" width="16" height="7" rx="1" fill="#e6e8ec"/><rect x="142" y="209" width="16" height="7" rx="1" fill="#e6e8ec"/><rect x="273" y="146" width="12" height="22" rx="1" fill="#2456c8"/>
+  <g fill="#dfe3e6">${[250, 257, 264].map((x, i) => `<rect data-led="${["cpu", "dram", "boot"][i]}" x="${x}" y="34" width="5" height="4" rx="1"/>`).join("")}</g>
+  <g fill="#fff" text-anchor="middle" style="font:700 2.2px sans-serif">${[252.5, 259.5, 266.5].map((x, i) => `<text x="${x}" y="42.4">${["CPU", "DRAM", "BOOT"][i]}</text>`).join("")}</g>
+  ${text(146, 52, "CPU")}${text(226, 158, "memory")}${text(120, 145, "M.2")}${text(226, 204, "graphics card")}${text(210, 318, "power supply", "start")}
+  <g data-p="cpu" class="pt"><g class="turn"><rect x="123" y="63" width="46" height="46" rx="3" fill="#2a6b50"/><rect x="129" y="69" width="34" height="34" rx="3" fill="#c7cdd9"/><path d="M124 98v10h10z" fill="#ffc928"/></g></g>
+  <circle data-p="paste" class="pt" cx="146" cy="86" r="8" fill="#f1f3f7"/>
   <g data-p="cooler" class="pt"><circle cx="146" cy="86" r="38" fill="#4c5873" stroke="#7a88a8" stroke-width="2"/>${Array.from({ length: 8 }, (_, k) => `<line x1="146" y1="86" x2="${146 + 32 * Math.cos(k * Math.PI / 4)}" y2="${86 + 32 * Math.sin(k * Math.PI / 4)}" stroke="#2c3447" stroke-width="5" stroke-linecap="round"/>`).join("")}<circle cx="146" cy="86" r="9" fill="#ffd84a"/></g>
-  <g data-p="ram" class="pt" fill="#5b7cff"><rect x="216" y="44" width="8" height="104" rx="2"/><rect x="240" y="44" width="8" height="104" rx="2"/></g>
+  <path data-p="cfan" class="pt" d="M170 60 Q184 52 190 38" fill="none" stroke="#cfd6e4" stroke-width="3"/>
+  ${[204, 216, 228, 240].map((x, i) => `<g data-p="ram${i + 1}" class="pt"><rect x="${x}" y="44" width="8" height="104" rx="2" fill="#4aa57f"/><rect x="${x + 2}" y="50" width="4" height="92" fill="#1d2a26"/></g>`).join("")}
   <rect data-p="m2" class="pt" x="70" y="150" width="92" height="10" rx="2" fill="#8fa0c4"/>
-  <g data-p="gpu" class="pt"><rect x="48" y="176" width="232" height="38" rx="5" fill="url(#gp)" stroke="#5d6a88"/><circle cx="110" cy="195" r="14" fill="#1a1f2b"/><circle cx="210" cy="195" r="14" fill="#1a1f2b"/><circle cx="110" cy="195" r="4" fill="#5d6a88"/><circle cx="210" cy="195" r="4" fill="#5d6a88"/></g>
+  <g data-p="gpu" class="pt"><rect x="48" y="176" width="232" height="38" rx="5" fill="url(#gp)" stroke="#5d6a88"/><circle cx="110" cy="195" r="14" fill="#1a1f2b"/><circle cx="190" cy="195" r="14" fill="#1a1f2b"/><circle cx="110" cy="195" r="4" fill="#5d6a88"/><circle cx="190" cy="195" r="4" fill="#5d6a88"/><rect x="238" y="177" width="24" height="14" rx="2" fill="#141a26" stroke="#8b98b5"/>${holes(239, 178, 4, 2)}</g>
   <g data-p="psu" class="pt"><rect x="30" y="248" width="170" height="54" rx="5" fill="#2b3245" stroke="#55617d"/><circle cx="115" cy="275" r="19" fill="#1a1f2b" stroke="#55617d"/><rect x="40" y="258" width="32" height="12" rx="2" fill="#ffd84a"/></g>
-  <g data-p="cables" class="pt" fill="none" stroke-linecap="round" stroke-width="5"><path d="M180 250 C 260 240, 300 200, 286 120" stroke="#e9edf5"/><path d="M150 250 C 160 160, 120 40, 130 46" stroke="#cfd6e4" stroke-width="3"/><path d="M200 262 C 300 262, 300 216, 260 212" stroke="#e9edf5" stroke-width="4"/></g>
+  <g fill="none" stroke-linecap="round" stroke-width="5"><path data-p="c24" class="pt" d="M196 254 C 280 250, 320 190, 280 100" stroke="#e9edf5"/><path data-p="c8" class="pt" d="M190 262 C 340 270, 350 22, 64 40" stroke="#cfd6e4" stroke-width="3"/><path data-p="cg" class="pt" d="M196 270 C 290 270, 290 210, 250 184" stroke="#e9edf5" stroke-width="4"/></g>
+  <g data-p="video" class="pt"><path d="M4 122H34" stroke="#e9edf5" stroke-width="6"/><rect x="30" y="114" width="18" height="16" rx="3" fill="#ffd84a"/><rect x="52" y="112" width="128" height="20" rx="4" fill="#0f1420"/>${text(58, 126, "monitor cable, in the board", "start")}</g>
   <circle data-p="power" class="pt" cx="404" cy="292" r="7" fill="#3cc9aa"/>
   <text x="404" y="318" text-anchor="middle" fill="#7d89a5" style="font:600 11px sans-serif">PWR</text>
+  <g class="side" visibility="hidden"><rect x="70" y="84" width="300" height="150" rx="10" fill="#0f1420" stroke="#62718f"/>${text(220, 104, "Seen from the side")}<g class="stick"><path d="M100 118h240v50h-108v-9h-10v9H100z" fill="#4aa57f"/>${Array.from({ length: 8 }, (_, i) => `<rect x="${110 + i * 28}" y="126" width="20" height="20" fill="#1d2a26"/>`).join("")}<path d="M104 163h115M236 163h100" stroke="#ffc928" stroke-width="7" stroke-dasharray="3 2"/></g><path d="M96 190h136v-9h-10v9h122v22H96z" fill="#39435a" stroke="#8b98b5"/>${text(220, 226, "the slot, with its key")}</g>
   </svg>`;
 }
+function flatPc(host) {
+  host.insertAdjacentHTML("afterbegin", pcSvg());
+  const svg = $("svg", host), all = id => $$(`[data-p="${id}"]`, svg), list = x => [].concat(x), on = (ids, cls, v) => list(ids).forEach(id => all(id).forEach(n => n.classList.toggle(cls, v)));
+  const VB = { ram: [150, 30, 150, 112.5], full: [0, 0, 440, 330], led: [228, 20, 60, 30], back: [0, 80, 200, 100] }, AT = { slot1: [208, 54], slot2: [220, 80], slot3: [232, 106], slot4: [244, 132], cpufan: [190, 36], sysfan: [150, 212], usb3: [279, 157], atx: [279, 99], eps: [64, 40], gpu: [250, 184] };
+  let vb = VB.full; const pins = [], place = () => pins.forEach(([el, w]) => { const [x, y] = AT[w]; el.style.left = (x - vb[0]) / vb[2] * 100 + "%"; el.style.top = (y - vb[1]) / vb[3] * 100 + "%"; });
+  const look = name => { vb = VB[name] || VB.full; svg.setAttribute("viewBox", vb.join(" ")); $(".side", svg).setAttribute("visibility", name === "notch" ? "visible" : "hidden"); place(); };
+  const turn = (ids, n) => { if (list(ids)[0] === "cpu") $(".turn", svg).style.transform = `rotate(${n * 90}deg)`; else $(".stick", svg).setAttribute("transform", n % 4 ? "translate(440 0) scale(-1 1)" : ""); };
+  return {
+    look, turn, hover(ids, name, n = 0) { look(name); if (name !== "notch") { on(ids, "on", true); on(ids, "held", true); } turn(ids, n); }, refuse() {}, reset() {},
+    drop(ids) { look("full"); on(ids, "held", false); on(ids, "on", true); if (list(ids)[0] === "cpu") turn("cpu", 0); }, show: id => on(id, "on", true), hold() {}, mount: () => { look("full"); on("board", "on", true); }, power: () => on("power", "on", true),
+    led: n => { const l = $(`[data-led="${n}"]`, svg); if (l) { l.setAttribute("fill", "#ff5a45"); l.setAttribute("stroke", "#ff5a45"); l.setAttribute("stroke-width", "1.5"); } }, pin: (el, w) => { pins.push([el, w]); place(); }, unpin: () => { pins.length = 0; }, dispose: () => svg.remove()
+  };
+}
 function build(el, done) {
-  const parts = shuffle(G.buildParts), inst = new Set();
-  let mistakes = 0, busy = false;
-  el.innerHTML = `<div class="bench"><div class="benchfig">${pcSvg()}</div><div><h3>Parts tray</h3><p class="muted">Pick the next part to fit. Order matters.</p><div class="parts"></div><div class="choice"></div><div class="blog" aria-live="polite"></div></div></div>`;
-  const say = (t, cls) => { const b = $(".blog", el); b.insertAdjacentHTML("afterbegin", `<p class="${cls}">${esc(t)}</p>`); while (b.children.length > 4) b.lastChild.remove(); see(b.firstChild); };
+  const parts = shuffle(G.buildParts), inst = new Set(), still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const IDS = { ram: ["ram2", "ram4"] }, WHERE = { paste: "cpu" }, ids = id => IDS[id] || [id];
+  let mistakes = 0, busy = false, view, mode = "2d", step = null, over = false; const shown = []; // shown: what is in place, so another view can catch up
+  el.innerHTML = `<div class="bench"><div><div class="vsw" role="group" aria-label="How you see the PC"><button class="pill" data-view="3d">3D</button><button class="pill" data-view="2d">Drawing</button><span class="muted"></span></div>
+    <div class="benchfig"><div class="pins"></div><button class="mini vreset" hidden>Reset view</button></div></div><div><div class="choice"></div><div class="blog" aria-live="polite"></div><h3 class="tray" tabindex="-1">Parts tray</h3><p class="muted">Pick the next part to fit. Order matters.</p><div class="parts"></div></div></div>`;
+  const fig = $(".benchfig", el), pins = $(".pins", el), c = $(".choice", el), back = $(".vreset", el);
+  const say = (t, cls) => { const b = $(".blog", el); b.innerHTML = `<p class="${cls}">${esc(t)}</p>`; if (!busy) see($(".parts", el)); see(b); if (busy) see(c); see(fig); };
+  const wrong = t => { mistakes++; say(t, "bad"); };
+  /* ----- 3D or drawing: the player chooses, and both ask the same ----- */
+  const use = (m, v) => {
+    if (view) view.dispose(); view = v; mode = m; back.hidden = true; clear();
+    for (const id of shown) id === "board" ? view.mount(0) : id === "power" ? view.power() : view.drop(id, 0);
+    $$("[data-view]", el).forEach(b => { b.classList.toggle("sel", b.dataset.view === m); b.setAttribute("aria-pressed", b.dataset.view === m); });
+    $(".vsw span", el).textContent = m === "3d" ? "Drag sideways to look around" : "";
+    if (step) step(); else if (!shown.length) view.look("board");
+  };
+  const to3d = chosen => need("three.js").then(() => need("pc3d.js")).then(() => {
+    if (over || pref === "2d" || mode === "3d" || !el.isConnected) return;
+    const v = PC3D.create(fig, { still, force: chosen, onLook: on => { back.hidden = !on; }, onSlow: ms => { if ((chosen && ms) || over || mode !== "3d") return; use("2d", flatPc(fig)); $(".vsw span", el).textContent = (ms ? "3D is slow on this device." : "The 3D picture stopped.") + " You can still choose it."; } });
+    use("3d", v);
+  }).catch(() => { $$("canvas", fig).forEach(x => mode === "2d" && x.remove()); if (chosen) $(".vsw span", el).textContent = "3D doesn't work on this device."; });
+  let pref = null; try { pref = localStorage.getItem(VIEWKEY); } catch (e) { /* storage may be blocked */ }
+  $$("[data-view]", el).forEach(b => b.onclick = () => { const m = pref = b.dataset.view; try { localStorage.setItem(VIEWKEY, m); } catch (e) { /* storage may be blocked */ } if (m === mode) return; if (m === "3d") to3d(true); else use("2d", flatPc(fig)); });
+  back.onclick = () => { view.reset(); back.hidden = true; };
+  cleanup = () => { over = true; view.dispose(); };
+
+  const clear = () => { pins.innerHTML = ""; if (view) view.unpin(); };
+  const focus = s => { const e = $(s, el); if (e) e.focus({ preventScroll: true }); }; // the keyboard and a screen reader follow the work
   const draw = () => {
+    $(".parts", el).classList.toggle("wait", busy);
     $(".parts", el).innerHTML = parts.map(p => `<button class="part${inst.has(p.id) ? " in" : ""}" data-id="${p.id}" ${inst.has(p.id) || busy ? "disabled" : ""}>${esc(p.label)}</button>`).join("");
     $$(".part", el).forEach(b => b.onclick = () => fit(b.dataset.id));
   };
-  const install = p => {
-    inst.add(p.id);
-    $$(`[data-p="${p.id}"]`, el).forEach(n => n.classList.add("on"));
-    say(p.label + ": " + p.tip, "good");
-    busy = false; draw();
-    if (p.id === "power") after();
+  const finish = p => { step = null; busy = false; c.innerHTML = ""; clear(); inst.add(p.id); draw(); say(`${p.label}: ${p.what} ${p.tip}`, "good"); if (p.id === "power") after(); else focus(".tray"); }; // not a part: a second Enter would pick it
+  // Turn the part until the marks match, then put it in. `how` says in words how it sits.
+  const askTurn = (list, name, n, by, text, how, why, ok) => {
+    step = first => {
+      view.hover(list, name, n);
+      c.innerHTML = `<div class="fb"><strong tabindex="-1">${esc(text)}</strong><span class="sr" aria-live="polite">${how(n)}</span><div class="row"><button class="btn ghost" id="bdTurn" data-n="${n}">Turn it</button><button class="btn" id="bdPut">Put it in</button></div></div>`;
+      $("#bdTurn", c).onclick = e => { n += by; e.target.dataset.n = n; $(".sr", c).textContent = how(n); view.turn(list, n); };
+      $("#bdPut", c).onclick = () => { if (n % 4) { view.refuse(list); return wrong(why); } view.drop(list); shown.push(...list); ok(); };
+      see($(".blog", el)); see(c); see(fig); if (first) focus(".choice strong");
+    };
+    step(true);
+  };
+  // Tap the right place in the picture. The buttons on it have names, for a screen reader.
+  const askSpot = (spots, text, name, held, pick) => {
+    const off = new Set(); if (!spots[0].t) spots = shuffle(spots);
+    step = first => {
+      clear(); pins.classList.add("wait"); Promise.resolve(view.look(name)).then(() => pins.classList.remove("wait")); if (held) view.hold(held);
+      c.innerHTML = `<div class="fb"><strong tabindex="-1">${esc(text)}</strong><span class="sr kb">The choices are in the picture, just before this text (Shift + Tab).</span></div>`;
+      spots.forEach((s, i) => { const b = document.createElement("button"); b.className = "pin"; b.innerHTML = `<span>${s.t || "ABC"[i]}</span>`; b.setAttribute("aria-label", s.name); b.disabled = off.has(i); b.onclick = () => { off.add(i); b.disabled = true; focus(".choice strong"); pick(s, b); }; pins.append(b); view.pin(b, s.at); });
+      see($(".blog", el)); see(c); see(fig); if (first) focus(".choice strong");
+    };
+    step(true);
+  };
+  const placed = (...list) => { view.drop(list); shown.push(...list); };
+  const SOCKET = { eps: { at: "eps", name: "A socket with 8 holes, in the corner of the board next to the CPU" }, atx: { at: "atx", name: "A long socket with 24 holes, on the side of the board" }, gpu: { at: "gpu", name: "A socket with 8 holes, on the graphics card" } };
+  const HANDS = {
+    cpu: p => askTurn(["cpu"], "cpu", 1 + Math.floor(Math.random() * 3), 1, "Turn the CPU until its gold corner sits above the red corner of the socket.", n => `Gold corner of the CPU: ${["bottom left", "top left", "top right", "bottom right"][n % 4]}. Red corner of the socket: bottom left.`, "It doesn't drop in. The gold corner of the CPU has to match the marked corner of the socket. Never push.", () => finish(p)),
+    ram: p => {
+      const got = [];
+      askSpot([1, 2, 3, 4].map(n => ({ t: n, at: "slot" + n, n, name: "Slot " + n + ", counted from the CPU" })), p.choice.q, "ram", null, s => {
+        got.push(s.n); if (got.length < 2) return;
+        got.sort().join() === "2,4" ? say(p.choice.why, "good") : wrong(p.choice.why);
+        clear(); askTurn(["ram2", "ram4"], "notch", 2 * Math.floor(Math.random() * 2), 2, "The memory fits one way. Does the gap at the bottom match the key in the slot? Turn it if it doesn't.", n => n % 4 ? "The gap is on the other side from the key." : "The gap is on the same side as the key.", "It doesn't go in. The gap in the memory has to sit above the key in the slot. Never push harder.", () => finish(p));
+      });
+    },
+    cooler: p => { placed("cooler"); view.look("fan"); askSpot([{ at: "sysfan", name: "4 small pins at the bottom of the board" }, { at: "cpufan", ok: 1, name: "4 small pins next to the CPU" }, { at: "usb3", name: "A blue connector on the side of the board" }], "The fan on the cooler has a small plug with 4 holes. Where does it go?", "fan", null, s => { if (!s.ok) return wrong("Not there. The fan goes on CPU_FAN, the 4 pins next to the CPU. Without it the PC warns you or switches off."); placed("cfan"); finish(p); }); },
+    cables: p => {
+      askSpot([SOCKET.atx, { ...SOCKET.eps, ok: 1 }, SOCKET.gpu], "This plug has 8 pins and says CPU. Where does it go?", "cables", "cpuplug", s => {
+        if (!s.ok) return wrong(s.at === "gpu" ? "They look alike, but this plug says CPU. The one for the graphics card says PCIe." : "That one is for the big plug with 24 pins. This plug has 8 pins and says CPU.");
+        view.hold("cpuplug", false); placed("c8"); $(".blog", el).innerHTML = "";
+        askSpot([SOCKET.atx, { ...SOCKET.gpu, ok: 1 }], "The next plug has 6+2 pins and says PCIe. Where does it go?", "cables", "gpuplug", t => { if (!t.ok) return wrong("That one is for the big plug with 24 pins. PCIe power goes to the graphics card."); view.hold("gpuplug", false); placed("cg", "c24"); finish(p); });
+      });
+    },
+    board: p => { view.mount(); shown.push("board"); finish(p); },
+    power: p => { view.power(); shown.push("power"); finish(p); }
   };
   const fit = id => {
     const p = G.buildParts.find(x => x.id === id);
-    if (p.needs.some(n => !inst.has(n))) { mistakes++; say(p.why || "Not yet.", "bad"); return; }
-    if (!p.choice) return install(p);
-    busy = true; draw();
-    const opts = shuffle(p.choice.a.map((t, i) => ({ t, ok: i === 0 })));
-    const c = $(".choice", el);
-    c.innerHTML = `<div class="fb"><strong>${esc(p.choice.q)}</strong><div class="opts" style="margin-top:8px">${opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div></div>`;
-    see(c);
-    $$(".opt", c).forEach(b => b.onclick = () => {
-      const ok = opts[+b.dataset.k].ok;
-      if (!ok) { mistakes++; say(p.choice.why, "bad"); } else say(p.choice.why, "good");
-      c.innerHTML = ""; install(p); if (p.id !== "power") $$(".blog p", el)[1].scrollIntoView({ block: "end" }); // back up as far as the explanation allows, so the PC stays in view
-    });
+    if (p.needs.some(n => !inst.has(n))) return wrong(p.why || "Not yet.");
+    if (/^(cpu|ram|cooler|cables)$/.test(id)) { busy = true; $(".blog", el).innerHTML = ""; draw(); return HANDS[id](p); }
+    if (HANDS[id]) return HANDS[id](p);
+    const v = view; shown.push(id); Promise.resolve(v.hover([id], WHERE[id] || id)).then(() => { if (v === view) v.drop([id]); });
+    finish(p);
   };
   const after = () => {
-    const c = $(".choice", el), sc0 = pick(G.buildAfter, 1)[0];
-    c.innerHTML = `<div class="fb bad"><strong>${esc(sc0.sym)}</strong></div><div class="sub2" style="margin-top:12px"></div>`;
+    const sc0 = pick(G.buildAfter, 1)[0];
+    step = () => { if (sc0.see === "video") { view.show("video"); view.look("back"); } else { view.led(sc0.see); view.look("led"); } };
+    fig.classList.add("wide"); step();
+    c.innerHTML = `<div class="fb bad"><strong tabindex="-1">${esc(sc0.sym)}</strong></div><div class="sub2" style="margin-top:12px"></div>`;
     quiz($(".sub2", c), sc0.qs, (sc, det, right, rev) => {
-      const wrong = sc0.qs.length - right;
-      done(100 - 6 * mistakes - 15 * wrong, `${mistakes} assembly mistake${mistakes === 1 ? "" : "s"} and ${wrong} wrong diagnos${wrong === 1 ? "is" : "es"}. Each wrong part order costs 6 points.` + rev);
+      const w = sc0.qs.length - right;
+      done(100 - 6 * mistakes - 15 * w, `${mistakes} assembly mistake${mistakes === 1 ? "" : "s"} and ${w} wrong diagnos${w === 1 ? "is" : "es"}. Each mistake while building costs 6 points.` + rev);
     }, true);
-    see(c);
+    see(c); see(fig); focus(".choice strong");
   };
-  draw();
+  use("2d", flatPc(fig)); // there is a picture at once; 3D takes over when it's loaded
+  if (pref !== "2d") to3d(pref === "3d");
+  draw(); say("Build this PC. Not sure where to start? Take the CPU.", "");
 }
 
 /* ---------- engine: troubleshooting case ---------- */

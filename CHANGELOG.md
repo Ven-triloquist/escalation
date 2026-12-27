@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- **Build a workstation in 3D.** You see a real board, case and parts. Turn the CPU until its corner matches, choose the memory slots and find the right socket for each power plug. Drag sideways to look around.
+- **3D or a drawing: you choose.** Two buttons above the picture switch between them at any moment. You keep your progress, and both ask the same and score the same. The game remembers your choice on that device. If 3D doesn't work or is slow, you get the drawing.
+- **See the fault.** After Power on, the picture shows what's wrong, such as the lit DRAM light or a monitor cable in the wrong port.
+- **Keyboard only works too.** Every hands-on step can be done with Tab and Enter, and for a screen reader the game says in words how a part sits.
+- **The lesson covers it first.** It now also explains the fan cable, the power plugs and how memory fits.
+
 ## 0.11.0
 
 - **The game stays a game.** Tasks for the real world no longer appear after every job or between the jobs. They have their own optional section at the bottom of the main screen, called Practise outside the game, which appears after your first exam. What you ticked is still there.

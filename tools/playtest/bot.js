@@ -47,13 +47,25 @@ addEventListener("load", async () => {
     for (let i = 0; i < qa("[data-rq]").length; i++) { q(`[data-rq="${i}"]`).click(); const no = await work(q(".rqt").textContent); await w(450); ck(no ? "rqDec" : "rqDone"); }
     ck("rqSub");
   };
+  // Building with your hands: turn a part until it fits, tap the right place in the picture.
+  const SPOT = [[/four slots/, /^Slot [24],/], [/fan on the cooler/, /4 small pins next to the CPU/], [/says CPU/, /in the corner of the board/], [/says PCIe/, /on the graphics card/]];
+  const hands = async fits => {
+    for (let n = 0; q("#bdPut") || q(".pin"); n++) {
+      if (n > 20) throw new Error("stuck at: " + q(".choice").textContent);
+      if (fits) { fits(q(".choice .fb"), "the question: " + q(".choice strong").textContent); fits(q(".benchfig"), "the picture at: " + q(".choice strong").textContent); }
+      if (fits && q("#bdPut") && q("#bdTurn").dataset.n % 4) { q("#bdPut").click(); fits(q(".blog .bad"), "why it doesn't fit"); fits(q(".benchfig"), "the picture after a wrong try"); }
+      if (q("#bdPut")) { while (q("#bdTurn").dataset.n % 4) q("#bdTurn").click(); q("#bdPut").click(); }
+      else { const t = q(".choice strong").textContent, s = must(SPOT.find(x => x[0].test(t)), "place for " + t)[1]; must(qa(".pin:not([disabled])").find(p => s.test(p.getAttribute("aria-label"))), "pin for " + t).click(); }
+      await w(5);
+    }
+  };
   const PLAY = {
     quiz,
     build: async () => {
       const done = new Set();
       while (done.size < G.buildParts.length) {
         const p = G.buildParts.find(x => !done.has(x.id) && x.needs.every(n => done.has(n)));
-        q(`.part[data-id="${p.id}"]`).click(); if (p.choice) btn(".choice .opt", p.choice.a[0]).click(); done.add(p.id); await w(5);
+        q(`.part[data-id="${p.id}"]`).click(); await hands(); done.add(p.id); await w(5);
       }
       await quiz();
     },
@@ -241,8 +253,8 @@ addEventListener("load", async () => {
       // the first job: every message and question is in view
       await open("build"); await w(30); const fits = (x, what) => { if (!seen(x)) throw new Error(what + " is out of sight"); };
       q('.part[data-id="power"]').click(); fits(q(".blog p"), "why it's the wrong part");
-      for (const done = new Set(); done.size < G.buildParts.length;) { const p = G.buildParts.find(x => !done.has(x.id) && x.needs.every(n => done.has(n))); q(`.part[data-id="${p.id}"]`).click(); if (p.choice) { fits(q(".choice .fb"), "the question about " + p.label); q(".choice .opt").click(); fits(qa(".blog p")[1], "the explanation about " + p.label); const pc = q(".benchfig").getBoundingClientRect().top, room = foot() - qa(".blog p")[1].getBoundingClientRect().bottom; if (pc < 0 && room > 30) throw new Error(`the page could move up more to show the PC: it starts at ${pc}, ${room} px are free`); } if (p.id !== "power") fits(q(".blog p"), "the message about " + p.label); done.add(p.id); }
-      fits(q(".choice h3.q"), "the fault question"); fits(qa(".choice .opt").pop(), "its last answer"); log.push("every message in the first job in view: ok");
+      for (const done = new Set(); done.size < G.buildParts.length;) { const p = G.buildParts.find(x => !done.has(x.id) && x.needs.every(n => done.has(n))); q(`.part[data-id="${p.id}"]`).click(); await hands(fits); if (p.id !== "power") fits(q(".blog p"), "the message about " + p.label); done.add(p.id); }
+      fits(q(".benchfig"), "the picture of the fault"); fits(q(".choice h3.q"), "the fault question"); if (!seen(qa(".choice .opt").pop()) && q(".benchfig").getBoundingClientRect().top > 2) throw new Error("its last answer is out of sight, and there was room"); fits(q(".choice .opt"), "its first answer"); log.push("every message in the first job in view: ok");
       // repairs: every answer is in view, also of the lowest button on screen
       await open("bench"); await w(30); const bench = title(), job = q(".cs");
       map(1); is(title() === bench && q(".cs") === job && !q("#ask").open, "looking at another stage leaves the job alone"); if (phone) q("#shX").click(); await w(60);
@@ -280,6 +292,23 @@ addEventListener("load", async () => {
       q("#rsRetry").click(); const back = []; for (let n = 0; n < 8; n++) { back.push(q(".q").textContent); q(".opt").click(); q("#qn").click(); } is(back.every(x => missed.includes(x)), "missed questions come back first");
     },
     laptop: () => MODES.phone(),
+    // The first job in 3D and as a drawing: the same choices, the same score, and switching loses nothing.
+    view: async () => {
+      const is = (x, what) => { if (!x) throw new Error(what); log.push(what + ": ok"); }, until = async (f, what) => { for (let n = 0; !f(); n++) { if (n > 400) throw new Error("waited too long for: " + what); await w(50); } };
+      const now = () => q(".vsw .sel").dataset.view, to = async v => { q(`[data-view="${v}"]`).click(); await until(() => now() === v, v); }, dead = () => over() ? +q(".res .big").textContent : null, scores = [];
+      for (const v of ["3d", "2d"]) {
+        await pickJob(0, '[data-job="build"]'); await w(50); begin(); if (v === "3d") { q('[data-view="2d"]').click(); await w(5000); is(now() === "2d", "choosing the drawing while 3D loads is respected"); } await w(50); await to(v); is(!!q(".benchfig canvas") === (v === "3d") && !!q(".benchfig svg") === (v === "2d"), v + " is on screen, and only that");
+        q('.part[data-id="gpu"]').click(); is(qa(".blog .bad").length === 1, "a part that can't go in yet says why");
+        for (const p of ["cpu", "ram"]) q(`.part[data-id="${p}"]`).disabled || (q(`.part[data-id="${p}"]`).click(), q("#bdPut") && q("#bdPut").click(), is(p === "ram" || /doesn't drop in/.test(q(".blog .bad").textContent), "the CPU doesn't go in the wrong way"), p === "cpu" && (is(/Gold corner of the CPU/.test(q(".choice .sr").textContent), "the position is there in words"), await hands(), is(document.activeElement.matches(".tray"), "the keyboard is back at the tray")));
+        // the memory is in your hand: one slot chosen, then the other view
+        qa(".pin").find(p => /^Slot 2/.test(p.getAttribute("aria-label"))).click(); await to(v === "3d" ? "2d" : "3d");
+        is(qa(".pin").length === 4 && qa(".pin[disabled]").length === 1 && qa(".part.in").length === 1, "switching keeps the slot and the parts"); await to(v); await hands();
+        const done = new Set(["cpu", "ram"]);
+        while (done.size < G.buildParts.length) { const p = G.buildParts.find(x => !done.has(x.id) && x.needs.every(n => done.has(n))); q(`.part[data-id="${p.id}"]`).click(); await hands(); done.add(p.id); await w(300); }
+        is(now() === v && !q(".pin"), "built in " + v); await w(3000); await quiz(); scores.push(dead()); is(!q(".benchfig"), "nothing is left behind");
+      }
+      is(scores[0] === 88 && scores[1] === 88, "two mistakes give the same score in both: " + scores);
+    },
     reset: async () => { // that save arrives while a job is already open behind the main screen
       q("#hmGo").click(); const t = q(".wsh h2").textContent; q("#jbHome").click(); await w(1000);
       if (!/: 0 of 43 steps/.test(q("#home").textContent) || q("#home .note b").textContent !== t || !/halfway/.test(q("#home .note").textContent)) throw new Error("the open job got mixed up: " + q("#home .note").textContent);

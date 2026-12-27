@@ -6,33 +6,33 @@ const ranks = ["Trainee", "Helpdesk analyst (L1)", "Desktop support (L2)", "Juni
 
 /* ---------- Stage 0: Foundations ---------- */
 const buildParts = [
-  { id: "standoffs", label: "Standoffs", needs: [], tip: "Brass standoffs keep the board off the metal case. Skip them and you short the motherboard." },
-  { id: "cpu", label: "CPU", needs: [], tip: "Line up the gold triangle with the socket mark. It drops in with zero force." },
-  { id: "paste", label: "Thermal paste", needs: ["cpu"], why: "The paste goes on the CPU, so the CPU has to be in first.", tip: "A pea-sized dot is enough. Pressure spreads it." },
-  { id: "cooler", label: "CPU cooler", needs: ["paste"], why: "Paste first. A cooler without paste lets the CPU hit 100 °C in seconds.", tip: "Tighten the screws crosswise, a few turns each." },
-  { id: "ram", label: "RAM, 2 sticks", needs: [], tip: "Push until both latches click.", choice: { q: "Two sticks on a four-slot board. Which slots?", a: ["A2 + B2 (second and fourth)", "A1 + A2 (side by side)", "B1 + B2 (the last two)"], why: "Dual channel needs one stick per channel. Most manuals say A2 and B2 for two sticks." } },
-  { id: "m2", label: "M.2 SSD", needs: [], tip: "Insert at 30°, press down, fix with the small screw." },
-  { id: "board", label: "Mount motherboard", needs: ["standoffs", "cpu", "cooler", "ram", "m2"], why: "Fit the CPU, cooler, RAM and M.2 while the board is on the bench, and put standoffs in the case first. Inside the case it is cramped and risky.", tip: "Fit the I/O shield first, then screw the board onto the standoffs." },
-  { id: "psu", label: "Power supply", needs: [], tip: "Fan facing down when the case has a bottom vent." },
-  { id: "gpu", label: "Graphics card", needs: ["board"], why: "The graphics card plugs into the motherboard's PCIe slot, so the board must be mounted.", tip: "Remove the slot covers, push into the top PCIe x16 slot until it clicks." },
-  { id: "cables", label: "Connect cables", needs: ["board", "psu", "gpu"], why: "Cables run from the PSU to the board and the GPU. All three must be in place.", tip: "24-pin to the board, 8-pin to the CPU, PCIe power to the GPU." },
-  { id: "power", label: "Power on", needs: ["standoffs", "cpu", "paste", "cooler", "ram", "m2", "board", "psu", "gpu", "cables"], why: "Not everything is installed yet. Check the parts tray.", tip: "Fans spin. Now watch the debug LEDs." }
+  { id: "standoffs", what: "small brass pillars under the board.", label: "Standoffs", needs: [], tip: "They keep the board off the metal case. Without them the board can short out and die." },
+  { id: "cpu", what: "the chip that does the work.", label: "CPU", needs: [], tip: "Line up the gold triangle with the socket mark. It drops in with zero force." },
+  { id: "paste", what: "helps the heat get out of the CPU.", label: "Thermal paste", needs: ["cpu"], why: "The paste goes on the CPU, so the CPU has to be in first.", tip: "A pea-sized dot is enough. Pressure spreads it." },
+  { id: "cooler", what: "keeps the CPU cool.", label: "CPU cooler", needs: ["paste"], why: "Paste first. A cooler without paste lets the CPU hit 100 °C in seconds.", tip: "Tighten the screws crosswise, a few turns each." },
+  { id: "ram", what: "the short-term memory.", label: "RAM, 2 sticks", needs: [], tip: "Push until both latches click.", choice: { q: "You have two sticks and four slots. Tap the two slots you would use.", why: "Use slots 2 and 4. The board calls them A2 and B2. That way both sticks work together, which is faster." } },
+  { id: "m2", what: "keeps Windows and your files.", label: "M.2 SSD", needs: [], tip: "Insert at 30°, press down, fix with the small screw." },
+  { id: "board", what: "connects all the parts.", label: "Mount motherboard", needs: ["standoffs", "cpu", "cooler", "ram", "m2"], why: "Fit the CPU, cooler, RAM and M.2 while the board is on the bench, and put standoffs in the case first. Inside the case it is cramped and risky.", tip: "First the I/O shield, the metal plate around the ports at the back. Then screw the board onto the standoffs." },
+  { id: "psu", what: "feeds every part.", label: "Power supply", needs: [], tip: "Does the case have air holes in the bottom? Then its fan faces down." },
+  { id: "gpu", what: "makes the picture.", label: "Graphics card", needs: ["board"], why: "The graphics card plugs into the motherboard's PCIe slot, so the board must be mounted.", tip: "Take the metal covers off the back of the case first. Then push the card into the long slot at the top, called PCIe x16, until it clicks." },
+  { id: "cables", what: "bring the power to where it's needed.", label: "Connect cables", needs: ["board", "psu", "gpu"], why: "Cables run from the PSU to the board and the GPU. All three must be in place.", tip: "24-pin to the board, 8-pin to the CPU, PCIe power to the GPU." },
+  { id: "power", what: "the moment of truth.", label: "Power on", needs: ["standoffs", "cpu", "paste", "cooler", "ram", "m2", "board", "psu", "gpu", "cables"], why: "Not everything is installed yet. Check the parts tray.", tip: "Fans spin. Now watch the debug LEDs." }
 ];
 // After power on: one scenario per build, a symptom and two questions about it.
 const buildAfter = [
-  { sym: "Power on. Fans spin, the screen stays black and the DRAM debug LED is lit.", qs: [
+  { sym: "Power on. Fans spin, the screen stays black and the DRAM debug LED is lit.", see: "dram", qs: [
       { q: "Fans spin, but the screen stays black and the motherboard's DRAM debug LED stays lit. Most likely cause?", a: ["A RAM stick is not fully seated", "The power supply is dead", "Windows is corrupted", "The graphics driver is missing"], why: "The DRAM LED means memory training failed. Reseat both sticks until both latches click. A dead PSU would not spin the fans, and Windows and drivers load much later." },
       { q: "It boots into BIOS. Your RAM is rated 6000 MT/s but shows 4800. What do you turn on?", a: ["XMP / EXPO memory profile", "Secure Boot", "Fast Boot", "CSM legacy mode"], why: "RAM runs at a safe default speed until you enable its XMP (Intel) or EXPO (AMD) profile." }
     ] },
-  { sym: "Power on. Fans spin, the screen stays black and the CPU debug LED is lit.", qs: [
+  { sym: "Power on. Fans spin, the screen stays black and the CPU debug LED is lit.", see: "cpu", qs: [
       { q: "Fans spin, the screen stays black and the CPU debug LED stays lit. Check this first:", a: ["The 8-pin CPU power cable", "The RAM latches", "The monitor's input source", "The Windows installer"], why: "The CPU LED means the board can't start the processor. On a new build the usual cause is the 8-pin EPS cable at the top left of the board, which is easy to forget." },
       { q: "It now boots into BIOS. Where do you check that the CPU cooler works?", a: ["The hardware monitor page", "The boot order page", "The Secure Boot page", "The memory profile page"], why: "The hardware monitor shows CPU temperature and fan speed. Idle in BIOS you expect roughly 30 to 50 °C and a spinning CPU fan." }
     ] },
-  { sym: "Power on. Fans spin, the debug LEDs go out, but the monitor says No signal.", qs: [
+  { sym: "Power on. Fans spin, the debug LEDs go out, but the monitor says No signal.", see: "video", qs: [
       { q: "The monitor cable is in the HDMI port next to the USB ports on the back. Most likely cause?", a: ["Video comes from the graphics card", "The HDMI cable is the wrong version", "The monitor needs a driver first", "HDMI only works once Windows loads"], why: "With a graphics card fitted, most boards switch off their own video output, and many CPUs have no graphics at all. Plug the monitor into the card." },
       { q: "Windows starts. Device Manager lists Microsoft Basic Display Adapter. What next?", a: ["Install the GPU maker's driver", "Replace the graphics card", "Flash the motherboard BIOS", "Move the card to another slot"], why: "The basic adapter is Windows' fallback driver, with limited refresh rates and no proper 3D acceleration. The card works, it just needs its own driver." }
     ] },
-  { sym: "Power on. The BIOS logo appears, then: No bootable device found.", qs: [
+  { sym: "Power on. The BIOS logo appears, then: No bootable device found.", see: "boot", qs: [
       { q: "A brand new build shows No bootable device found after the logo. Most likely cause?", a: ["Windows isn't installed yet", "The CPU is overheating", "A RAM stick is not seated", "The PSU is too weak for the GPU"], why: "The hardware passed POST and the firmware found nothing to start. A new SSD is empty until you install Windows." },
       { q: "You plug in a Windows USB installer. How do you start from it without changing settings?", a: ["Press the boot menu key", "Turn on CSM legacy mode", "Disable Secure Boot first", "Clear the CMOS settings"], why: "Most boards offer a key such as F8, F11 or F12 at startup for a one-time boot menu. Windows 11 installs fine with UEFI and Secure Boot left on." }
     ] }
