@@ -10,17 +10,16 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.12.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.13.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
 let S = fresh();
 let cleanup = null;
-let view = 0;
-// Every start opens on the main screen. A job that is open stays as it is behind it ("live"), and its clock stands still.
-let atHome = true, live = false, left = Date.now(), away = 0, wsY = 0;
-const clock = () => (atHome || askBox.open ? left : Date.now()) - away;
-const ws = $("#ws"), homeEl = $("#home"), side = $("#side"), routeSvg = $("#route");
+// Every start opens on the main screen. A job that is open stays as it is behind the other screens ("live"), and its clock stands still.
+let live = false, left = Date.now(), away = 0, redraw = null; // redraw: the open page shows progress, so draw it again after a sync
+const clock = () => (scr() !== "work" || askBox.open ? left : Date.now()) - away;
+const ws = $("#ws"), pageEl = $("#page"), routeSvg = $("#route");
 const allJobs = G.stages.flatMap((s, i) => s.jobs.map((j, k) => ({ ...j, stage: i, idx: k })));
 const jobById = id => allJobs.find(j => j.id === id);
 const passed = id => (S.done[id] || 0) >= PASS;
@@ -33,16 +32,18 @@ const allDone = () => S.finished && examPassed(N - 1);
 
 /* ---------- saving ---------- */
 let cloudRef = null, saving = false, again = false;
-const setSave = t => { $("#save").textContent = t; };
+let savedAt = "Saved in this browser.";
+const setSave = t => { savedAt = t; const e = $("#save"); if (e) e.textContent = t; };
+const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ } };
 function loadLocal() { try { const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
 async function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ }
+  saveLocal();
   if (sync.code) { clearTimeout(sync.timer); sync.timer = setTimeout(syncNow, 600); }
   if (!cloudRef) return;
   if (saving) { again = true; return; }
   saving = true;
-  try { await cloudRef.set({ state: JSON.parse(JSON.stringify(S)), at: Date.now() }); setSave("Saved to your account"); }
-  catch (e) { setSave("Saved in this browser"); }
+  try { await cloudRef.set({ state: JSON.parse(JSON.stringify(S)), at: Date.now() }); setSave("Saved to your Claude account."); }
+  catch (e) { setSave("Saved in this browser."); }
   saving = false;
   if (again) { again = false; persist(); }
 }
@@ -59,10 +60,10 @@ async function initCloud() {
     const st = snap.exists ? (snap.data() || {}).state : null;
     const before = progKey(S);
     if (st) { const cur = S.cur; S = merge(S, st); S.cur = cur; } // the job that is open here stays open
-    if (progKey(S) !== before) renderAll();
+    if (progKey(S) !== before) { renderAll(); if (redraw) redraw(); }
     if (progKey(S) !== progKey(st || fresh())) persist();
-    setSave("Saved to your account");
-  } catch (e) { setSave("Saved in this browser"); }
+    setSave("Saved to your Claude account.");
+  } catch (e) { setSave("Saved in this browser."); }
 }
 
 /* ---------- cross-device sync for the Windows and Android apps ----------
@@ -74,7 +75,7 @@ const SYNC_KEY = "escalation-sync-code";
 const IN_APP = !!(window.chrome && window.chrome.webview) || /EscalationApp/.test(navigator.userAgent);
 const DEVICE = /Android/.test(navigator.userAgent) ? "this phone" : "this PC";
 const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const sync = { code: null, status: "idle", at: null, busy: false, again: false, timer: 0, entering: false, draft: "", err: "" };
+const sync = { code: null, status: "idle", at: null, busy: false, again: false, timer: 0, entering: false, draft: "", err: "", last: null, t0: 0, choice: null, found: "", asking: false, look: 0 };
 try { sync.code = localStorage.getItem(SYNC_KEY); } catch (e) { /* no storage */ }
 const fmtCode = c => c.replace(/(.{4})(?=.)/g, "$1-");
 const normCode = t => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -85,10 +86,10 @@ const sum = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
 function merge(a, b) {
   if ((a.gen || 0) !== (b.gen || 0)) return Object.assign(fresh(), JSON.parse(JSON.stringify((a.gen || 0) > (b.gen || 0) ? a : b)));
   const m = Object.assign(fresh(), JSON.parse(JSON.stringify(a)));
-  for (const [k, v] of Object.entries(b.done || {})) m.done[k] = Math.max(m.done[k] ?? 0, v);
-  for (const [k, v] of Object.entries(b.exams || {})) m.exams[k] = Math.max(m.exams[k] ?? 0, v);
+  for (const [k, v] of Object.entries(b.done || {})) m.done[k] = Math.max(m.done[k] ?? 0, +v || 0);
+  for (const [k, v] of Object.entries(b.exams || {})) m.exams[k] = Math.max(m.exams[k] ?? 0, +v || 0);
   m.daily = m.daily || {};
-  for (const [k, v] of Object.entries(b.daily || {})) m.daily[k] = Math.max(m.daily[k] ?? 0, v);
+  for (const [k, v] of Object.entries(b.daily || {})) m.daily[k] = Math.max(m.daily[k] ?? 0, +v || 0);
   m.labs = m.labs || {};
   for (const [k, v] of Object.entries(b.labs || {})) if (Math.abs(v) > Math.abs(m.labs[k] || 0)) m.labs[k] = v; // the last tick or untick wins
   m.stage = Math.max(a.stage || 0, b.stage || 0);
@@ -97,98 +98,205 @@ function merge(a, b) {
   m.xp = sum(m.done) + 2 * sum(m.exams);
   return m;
 }
-function syncLabel() {
-  if (!IN_APP) return;
-  if (!sync.code) return setSave("Saved on " + DEVICE);
-  if (sync.status === "ok") return setSave("Synced " + sync.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-  if (sync.status === "err") return setSave("Saved, not synced");
-  setSave("Syncing…");
-}
+const timeOf = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// What the cloud shows. A sync that is done within a second doesn't make it flicker.
+const syncState = () => !sync.code ? "off" : sync.status === "ok" || sync.status === "err" ? sync.status : sync.last && Date.now() - sync.t0 < 1000 ? sync.last : "busy";
+const SYNC_WORD = { off: "off", ok: "up to date", busy: "working", err: "didn't work" };
 async function syncNow() {
-  if (!sync.code) return;
-  if (sync.busy) { sync.again = true; return; }
-  sync.busy = true; sync.status = "busy"; renderSync();
+  const code = sync.code;
+  if (!code) return;
+  if (sync.busy) { sync.again = true; renderSync(); return; }
+  sync.busy = true; sync.last = sync.status === "busy" ? sync.last : sync.status === "idle" ? null : sync.status; sync.status = "busy"; sync.t0 = Date.now(); renderSync(); setTimeout(renderSync, 1050);
+  const gone = () => sync.code !== code; // turned off, or another code, while this one was on its way
   try {
-    const r = await fetch(SYNC_URL + sync.code, { cache: "no-store" });
+    const r = await fetch(SYNC_URL + code, { cache: "no-store" });
     let remote = null;
-    if (r.ok) remote = (await r.json()).state;
-    else if (r.status !== 404) throw new Error("server answered " + r.status);
-    const merged = remote ? merge(S, remote) : S;
-    merged.cur = S.cur;
-    if (progKey(merged) !== progKey(S)) {
-      S = merged;
-      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* no storage */ }
-      renderTop(); drawRoute(); renderSide();
+    if (r.ok) { remote = await r.json().then(x => x.state).catch(() => null); if (!remote || typeof remote !== "object") throw new Error("the server gave an answer the game can't read"); }
+    else if (r.status !== 404) throw new Error("the server answered " + r.status);
+    if (!gone()) {
+      const merged = remote ? merge(S, remote) : S;
+      merged.cur = S.cur;
+      if (progKey(merged) !== progKey(S)) { S = merged; saveLocal(); renderAll(); if (redraw) redraw(); }
+      if (!remote || progKey(remote) !== progKey(S)) {
+        const p = await fetch(SYNC_URL + code, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: { ...S, cur: null } }) });
+        if (!p.ok) throw new Error("the server answered " + p.status);
+      }
+      sync.status = "ok"; sync.at = new Date(); sync.why = "";
     }
-    if (!remote || progKey(remote) !== progKey(S)) {
-      const p = await fetch(SYNC_URL + sync.code, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: { ...S, cur: null } }) });
-      if (!p.ok) throw new Error("server answered " + p.status);
-    }
-    sync.status = "ok"; sync.at = new Date(); sync.err = "";
   } catch (e) {
-    sync.status = "err"; sync.err = e && e.message && !/fetch/i.test(e.message) ? e.message : "no connection";
+    sync.status = "err"; sync.why = /^the server/.test(e && e.message) ? e.message : "no connection";
   }
-  sync.busy = false; renderSync();
-  if (sync.again) { sync.again = false; syncNow(); }
+  sync.busy = false;
+  if (gone()) sync.status = sync.code ? "busy" : "idle";
+  renderSync();
+  if (sync.again || (gone() && sync.code)) { sync.again = false; syncNow(); }
 }
 function setCode(c) { sync.code = c; try { if (c) localStorage.setItem(SYNC_KEY, c); else localStorage.removeItem(SYNC_KEY); } catch (e) { /* no storage */ } }
+const hasProgress = s => [s.done, s.exams, s.daily, s.labs].some(o => Object.keys(o || {}).length) || !!s.stage;
+const inShort = s => { const n = allJobs.filter(j => ((s.done || {})[j.id] || 0) >= PASS).length, x = G.stages.filter((_, i) => ((s.exams || {})[i] || 0) >= EXAM_PASS).length; return `stage ${s.finished ? N : (s.stage || 0) + 1}, ${n} ${n === 1 ? "job" : "jobs"} and ${x} ${x === 1 ? "exam" : "exams"} passed`; };
+// Looks up a code. Returns what went wrong, "" when it is connected or waits for the player's choice, or null when the player gave up.
 async function connectCode(raw) {
+  const look = ++sync.look; // Cancel or leaving the page raises it: then this answer comes too late
   const c = normCode(raw);
   if (!/^[A-HJKMNP-Z2-9]{12}$/.test(c)) return "A sync code has 12 letters and digits, like ABCD-EFGH-JK23.";
+  let remote;
   try {
     const r = await fetch(SYNC_URL + c, { cache: "no-store" });
+    if (look !== sync.look) return null;
     if (r.status === 404) return "No save found for that code. Check it, or turn on sync on the other device first.";
     if (!r.ok) return "The sync server answered " + r.status + ". Try again in a minute.";
-  } catch (e) { return "No connection to the sync server. Check the internet and try again."; }
-  setCode(c); sync.entering = false; sync.draft = ""; await syncNow(); return "";
+    remote = await r.json().then(x => x.state).catch(() => null);
+  } catch (e) { return look !== sync.look ? null : "No connection to the sync server. Check the internet and try again."; }
+  if (look !== sync.look) return null;
+  if (!remote || typeof remote !== "object") return "That save can't be read. Check the code and try again.";
+  if (hasProgress(S) && hasProgress(remote) && progKey(S) !== progKey(remote)) sync.choice = { c, remote };
+  else join(c, remote, hasProgress(S));
+  return "";
 }
-function renderSync() {
-  syncLabel();
-  const box = $("#syncCard", side);
-  if (!box) return;
-  if (!sync.code) {
-    box.innerHTML = `<h3>Sync between devices</h3><p class="muted">Play on your PC and your phone with the same progress. Turn it on here, then type the code on the other device.</p>
-      ${sync.entering ? `<div class="ctl"><input type="text" id="syCode" placeholder="ABCD-EFGH-JK23" aria-label="Sync code" value="${esc(sync.draft)}" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="syGo">Connect</button><button class="btn ghost" id="syX">Cancel</button></div>`
-        : `<div class="row"><button class="btn" id="syOn">Turn on sync</button><button class="btn ghost" id="syHave">I have a code</button></div>`}
-      ${sync.err ? `<p class="syerr">${esc(sync.err)}</p>` : ""}`;
-    const on = (id, fn) => { const b = $("#" + id, box); if (b) b.onclick = fn; };
-    on("syOn", () => { sync.err = ""; setCode(newCode()); syncNow(); });
-    on("syHave", () => { sync.err = ""; sync.entering = true; renderSync(); $("#syCode", box).focus(); });
-    on("syX", () => { sync.entering = false; sync.err = ""; renderSync(); });
-    on("syGo", async () => { const b = $("#syGo", box); b.disabled = true; b.textContent = "Checking…"; sync.err = await connectCode($("#syCode", box).value); renderSync(); });
-    const inp = $("#syCode", box);
-    if (inp) { inp.oninput = () => { sync.draft = inp.value; }; inp.onkeydown = e => { if (e.key === "Enter") $("#syGo", box).click(); }; }
-    return;
-  }
-  const st = sync.status === "ok" ? `Synced at ${sync.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Your progress is in the cloud.`
-    : sync.status === "err" ? `Not synced: ${esc(sync.err)}. Your progress is safe on ${DEVICE} and syncs when the connection is back.`
-    : "Syncing…";
-  box.innerHTML = `<h3>Sync between devices</h3><p class="muted" style="margin:0">Your sync code</p><div class="sycode">${fmtCode(sync.code)}</div>
-    <p class="${sync.status === "err" ? "syerr" : sync.status === "ok" ? "syok" : "muted"}">${st}</p>
-    <p class="muted" style="font-size:14px">Type this code on your other device under "I have a code". Keep it private: anyone with it can load or overwrite this save.</p>
-    <div class="row"><button class="btn" id="syNow" ${sync.busy ? "disabled" : ""}>Sync now</button><button class="btn ghost" id="syCopy">Copy code</button><button class="btn ghost" id="syOff">Turn off</button></div>`;
-  $("#syNow", box).onclick = () => syncNow();
-  $("#syCopy", box).onclick = async e => { try { await navigator.clipboard.writeText(fmtCode(sync.code)); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Copy failed"; } };
-  $("#syOff", box).onclick = () => {
-    box.querySelector(".row").outerHTML = `<p>Stop syncing on ${DEVICE}? The cloud copy stays, so you can reconnect with the code.</p><div class="row"><button class="btn warn" id="syOffY">Turn off</button><button class="btn ghost" id="syOffN">Keep syncing</button></div>`;
-    $("#syOffY", box).onclick = () => { setCode(null); sync.status = "idle"; renderSync(); };
-    $("#syOffN", box).onclick = () => renderSync();
-  };
+// A reset raises "gen", and normally the higher one replaces the other save. Someone who types a code wants to keep
+// progress, so this device takes over the counter of the code. With a higher one, the other devices would see a reset
+// and drop what they didn't sync yet. "both" keeps every best score, otherwise the save of the code comes in whole.
+function join(c, remote, both) {
+  const cur = S.cur, gen = remote.gen || 0;
+  S = both ? merge({ ...S, gen }, { ...remote, gen }) : Object.assign(fresh(), remote);
+  S.cur = cur; saveLocal(); setCode(c); tipOff("moved"); tipOff("offer"); openSt = null;
+  Object.assign(sync, { choice: null, entering: false, draft: "", err: "", status: "idle", last: null, found: inShort(S) });
+  syncNow();
 }
+
+/* The sync page, behind the cloud. */
+function syncPage() {
+  const other = DEVICE === "this PC" ? "phone" : "PC";
+  if (sync.choice) return `<section class="card"><h2>Both have progress</h2>
+      <dl class="two"><dt>On ${DEVICE}</dt><dd>${inShort(S)}</dd><dt>With this code</dt><dd>${inShort(sync.choice.remote)}</dd></dl>
+      <p>What do you want to keep?</p>
+      <div class="row"><button class="btn" id="syBoth">Keep the best of both</button><button class="btn ghost" id="syTheirs">Only what's with the code</button><button class="btn ghost" id="syX">Cancel</button></div>
+      <p class="muted small">The best of both keeps your highest score for every job and exam, so nothing gets lost.</p></section>`;
+  if (!sync.code && sync.entering) return `<section class="card"><h2>Type the code of your other device</h2>
+      <p class="muted" id="syHint">You find it on that device: open Escalation and tap the cloud at the top. No code there yet? Turn on sync there first.</p>
+      <div class="ctl"><input type="text" id="syCode" placeholder="ABCD-EFGH-JK23" aria-label="Sync code" aria-describedby="${sync.err ? "syErr " : ""}syHint" value="${esc(sync.draft)}" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="syGo">Connect</button></div>
+      ${sync.err ? `<p class="syerr" id="syErr" role="alert">${esc(sync.err)}</p>` : ""}
+      <div class="row"><button class="btn ghost" id="syX">${stack[0] === "welcome" ? "Start without a code" : "Cancel"}</button></div></section>`;
+  if (!sync.code) return `<section class="card"><h2>Play on your PC and your phone</h2>
+      <p>Sync keeps the same progress on both.</p>
+      <ol class="steps"><li>Turn on sync here. You get a code.</li><li>Open Escalation on your ${other}, tap the cloud at the top and type the code.</li></ol>
+      <div class="row"><button class="btn" id="syOn">Turn on sync</button><button class="btn ghost" id="syHave">I have a code</button></div></section>`;
+  const [t, x] = sync.status === "ok" ? ["Everything is synced", `Last time: ${timeOf(sync.at)}.`]
+    : sync.status === "err" ? ["Not synced yet", `What went wrong: ${esc(sync.why)}. Your progress is safe on ${DEVICE}. The game tries again when you're online and after your next job.`]
+    : ["Syncing…", "This takes a few seconds."];
+  return `${sync.found ? `<section class="card"><h2>Connected</h2><p>You're at ${sync.found}.</p><div class="row"><button class="btn" id="syCont">Continue</button></div></section>` : ""}
+    <section class="card"><h2 class="sy-${syncState()}">${t}</h2><p class="muted">${x}</p>
+      <p style="margin:14px 0 0">Your sync code</p><div class="sycode">${fmtCode(sync.code)}</div>
+      <p class="muted">On your other device, tap the cloud at the top, choose "I have a code" and type it.</p>
+      <div class="row"><button class="btn${sync.found ? " ghost" : ""}" id="syNow">Sync now</button><button class="btn ghost" id="syCopy">Copy code</button><button class="btn ghost" id="syOff">Turn off</button></div>
+      <p class="muted small">Keep the code private. Anyone who has it can load or change this save.</p></section>`;
+}
+const noCode = () => { sync.look++; Object.assign(sync, { entering: false, asking: false, choice: null, err: "" }); };
+function bindSync() {
+  const on = (id, fn) => { const b = $("#" + id, pageEl); if (b) b.onclick = fn; };
+  on("syOn", () => { setCode(newCode()); tipOff("offer"); sync.status = "idle"; sync.last = null; syncNow(); $("#syCopy", pageEl).focus({ preventScroll: true }); });
+  on("syHave", () => { sync.err = ""; sync.entering = true; renderPage(); $("#syCode", pageEl).focus(); });
+  on("syX", () => { noCode(); if (stack[0] === "welcome") return startNew(); renderPage(); $("#syHave", pageEl).focus({ preventScroll: true }); });
+  on("syGo", async () => {
+    const b = $("#syGo", pageEl); if (sync.asking) return;
+    sync.asking = true; b.textContent = "Checking…"; $("#syErr", pageEl)?.remove(); const r = await connectCode($("#syCode", pageEl).value);
+    if (r === null) return;
+    sync.asking = false; sync.err = r;
+    renderPage(); const f = $("#syCode,#syBoth,#syCont", pageEl); if (f) f.focus({ preventScroll: true });
+  });
+  on("syBoth", () => { join(sync.choice.c, sync.choice.remote, true); $("#syCont", pageEl).focus({ preventScroll: true }); });
+  on("syTheirs", () => ask(`Replace what's on ${DEVICE}?`, `You lose what you have here: ${inShort(S)}.`, "Go back", "Replace it", () => { join(sync.choice.c, sync.choice.remote, false); $("#syCont", pageEl).focus({ preventScroll: true }); }));
+  on("syCont", () => show(["home"]));
+  on("syNow", () => syncNow());
+  on("syCopy", async e => { try { await navigator.clipboard.writeText(fmtCode(sync.code)); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Copy failed"; } });
+  on("syOff", () => ask(`Stop syncing on ${DEVICE}?`, "Your progress stays here and in the cloud. With the code you can connect again.", "Keep syncing", "Turn off", () => { setCode(null); sync.status = "idle"; sync.found = ""; renderSync(); $("#syOn", pageEl).focus({ preventScroll: true }); }));
+  const inp = $("#syCode", pageEl);
+  if (inp) { inp.oninput = () => { sync.draft = inp.value; }; inp.onkeydown = e => { if (e.key === "Enter") $("#syGo", pageEl).click(); }; }
+}
+function renderSync() { renderTop(); if (scr() === "sync" || scr() === "settings") renderPage(); }
 if (IN_APP) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
   window.addEventListener("online", () => syncNow());
 }
 
-/* ---------- header, route, side panel ---------- */
+/* ---------- screens and Back ----------
+   "stack" is the way back: ["home", "jobs", "work"] means Back goes from the open job to Jobs, then to Home, then out of the app.
+   settle() makes the browser's history equally long, so the back gesture of the phone does the same as the Back button. */
+let stack = ["home"], depth = 0, moving = 0;
+const scr = () => stack[stack.length - 1], tops = {}; // tops: how far each screen was scrolled
+function settle() {
+  if (moving) return;
+  try {
+    const want = stack.length - 1;
+    if (depth > want) {
+      moving = setTimeout(() => { moving = 0; depth = (history.state || {}).d || 0; }, 2000); // a browser that ignores too many steps in a row
+      return history.go(want - depth);
+    }
+    if (depth === want) history.replaceState({ d: depth, s: stack }, "");
+    while (depth < want) history.pushState({ d: ++depth, s: stack.slice(0, depth + 1) }, "");
+  } catch (e) { clearTimeout(moving); moving = 0; /* sandboxed page */ }
+}
+window.addEventListener("popstate", () => {
+  const h = history.state || {};
+  depth = h.d || 0;
+  if (moving) { clearTimeout(moving); moving = 0; return settle(); }
+  if (askBox.open) { askShut(); return settle(); } // Back closes the question first
+  if (depth < stack.length - 1) return show(stack.slice(0, depth + 1), true);
+  if (h.s && (h.s[h.s.length - 1] !== "work" || live)) show(h.s, true); else settle(); // the browser's forward button
+});
+try { history.scrollRestoration = "manual"; } catch (e) { /* not supported */ }
+const isNew = () => !hasProgress(S) && !S.gen && !S.cur && !sync.code; // never played: gets the welcome page
+function show(next, back) {
+  const was = scr();
+  tops[was] = scrollY;
+  if (next[0] === "welcome" && !isNew()) next = ["home", ...next.slice(1)];
+  if (was === "work" && next[next.length - 1] !== "work") left = Date.now();
+  if (was !== "work" && next[next.length - 1] === "work") away += Date.now() - left;
+  if (was === "sync" && next[next.length - 1] !== "sync") { noCode(); sync.found = ""; }
+  stack = next; settle();
+  const at = scr(), work = at === "work";
+  ws.hidden = !work; pageEl.hidden = work; if (work) pageEl.innerHTML = "";
+  document.documentElement.dataset.scr = at;
+  renderAll();
+  scrollTo(0, back ? tops[at] || 0 : 0);
+  const job = back && was === "work" && S.cur && S.cur.t === "job" && $(`[data-job="${S.cur.id}"]`, pageEl);
+  (job || $("#ttl")).focus({ preventScroll: true });
+}
+const tab = t => show(t === "home" ? ["home"] : ["home", t]);
+const sub = t => show([...stack, t]);
+const goBack = () => show(stack.length > 1 ? stack.slice(0, -1) : ["home"], true);
+$("#back").onclick = goBack;
+$$("#tabs [data-tab]").forEach(b => b.onclick = () => tab(b.dataset.tab));
+$("#gear").onclick = () => sub("settings");
+$("#cloud").onclick = () => sub("sync");
+function resume() { show([...stack, "work"], true); }
+function renderAll() {
+  if (scr() === "welcome" && !isNew()) return show(["home"]); // progress came in from elsewhere
+  renderTop(); drawRoute(); renderPage();
+}
+
+function titleOf(c) {
+  if (c.t === "job" && jobById(c.id)) return jobById(c.id).title;
+  if (c.t === "exam") return G.stages[c.st].cert + " exam";
+  if (c.t === "end") return "Your career";
+  if (c.t === "daily") return "Daily shift";
+  if (c.t === "ready") return OUTSIDE;
+  return "Escalation";
+}
+
+/* ---------- the blue bar and the career route ---------- */
+const TITLES = { jobs: "Jobs", progress: "Progress", settings: "Settings", sync: "Sync" };
+const CLOUD = '<path d="M7 18.5h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 11.6 3.5 3.5 0 0 0 7 18.5z"/>';
+const CLOUDS = { off: CLOUD + '<path d="M4 4l16 17"/>', ok: CLOUD + '<path d="m9.2 14 2 2 3.6-3.8"/>', busy: CLOUD + '<path d="M9 14h.01M12 14h.01M15 14h.01"/>', err: CLOUD + '<path d="M12 11.2v2.6M12 16h.01"/>' };
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 function renderTop() {
+  const at = scr(), t = at === "work" ? titleOf(S.cur || {}) : TITLES[at] || "Escalation";
+  if ($("#ttl").textContent !== t) $("#ttl").textContent = t;
   $("#rank").textContent = G.ranks[allDone() ? N : curStage()];
-  const st = curStage();
-  const parts = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
-  const pct = allDone() ? 100 : parts / (G.stages[st].jobs.length + 1) * 100;
-  $("#xpfill").style.width = pct + "%";
-  $("#xpbar").setAttribute("aria-valuenow", Math.round(pct));
-  $("#xptext").innerHTML = S.xp.toLocaleString("en") + " XP" + (allDone() ? "" : `<span class="stg">  ·  stage ${st + 1} of ${N}</span>`);
+  $$("#tabs [data-tab]").forEach(b => b.dataset.tab === at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  const c = $("#cloud"), st = syncState();
+  c.hidden = !IN_APP;
+  if (IN_APP && c.dataset.st !== st) { c.dataset.st = st; c.innerHTML = svg(CLOUDS[st]); c.setAttribute("aria-label", "Sync: " + SYNC_WORD[st]); c.title = "Sync: " + SYNC_WORD[st]; }
 }
 function drawRoute() {
   const W = routeSvg.clientWidth, H = routeSvg.clientHeight;
@@ -203,7 +311,7 @@ function drawRoute() {
     h += `<line x1="${x(i)}" y1="${y}" x2="${x(i + 1)}" y2="${y}" stroke="${lit ? "#ffd84a" : "rgba(255,255,255,.35)"}" stroke-width="${lit ? 5 : 3}" stroke-linecap="round" ${lit ? "" : 'stroke-dasharray="2 8"'}/>`;
   }
   for (let i = 0; i < N; i++) {
-    const done = examPassed(i), cur = i === curStage() && !allDone(), lock = !unlocked(i), seen = i === view;
+    const done = examPassed(i), cur = i === curStage() && !allDone(), lock = !unlocked(i), seen = i === curStage();
     const fill = done ? "#ffd84a" : cur ? "#ffffff" : lock ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.85)";
     const port = done ? "#2f2500" : cur ? "#1f45d3" : "rgba(255,255,255,.4)";
     const w = narrow ? 40 : 54, hh = narrow ? 26 : 30;
@@ -221,179 +329,145 @@ function drawRoute() {
   }
   routeSvg.innerHTML = h;
   if (f) $(`[data-st="${f}"]`, routeSvg).focus({ preventScroll: true });
-  // large text or a narrow screen: when names run into each other, only the selected stage keeps its name
-  const names = $$("text", routeSvg), wide = t => t.getComputedTextLength() / 2;
-  if (names.some((t, i) => i && wide(t) + wide(names[i - 1]) > x(1) - x(0))) names.forEach((t, i) => i !== view && t.remove());
+  // large text or a narrow screen: when names run into each other, only the current stage keeps its name
+  const names = $$("text", routeSvg), fs = parseFloat(getComputedStyle(names[0]).fontSize);
+  if (fs > 16) names.forEach(t => t.setAttribute("y", y + (narrow ? 13 : 15) + 5 + fs * .9)); // large text: clear of the icon
+  const wide = t => t.getComputedTextLength() / 2;
+  if (names.some((t, i) => i && wide(t) + wide(names[i - 1]) > x(1) - x(0))) names.forEach((t, i) => i !== curStage() && t.remove());
 }
 const routeRO = new ResizeObserver(drawRoute);
 routeRO.observe(routeSvg);
 document.fonts.ready.then(drawRoute); // the real font is wider
 routeSvg.addEventListener("click", e => { const g = e.target.closest(".st"); if (g) pickStage(+g.dataset.st); });
 routeSvg.addEventListener("keydown", e => { const g = e.target.closest(".st"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickStage(+g.dataset.st); } });
-// The map shows a stage, the list opens a job: a tap here never ends the job that is open.
+let openSt = null; // the stages that are unfolded on the Jobs screen; null: only the current one
 function pickStage(i) {
-  if ($("#jobbar").offsetWidth) return openSheet(i); // phone: the list is the bottom sheet
-  view = i; renderSide(); drawRoute();
+  openSt = new Set([i]); tab("jobs");
+  const s = $(`details[data-s="${i}"]`, pageEl); s.scrollIntoView(); $("summary", s).focus({ preventScroll: true });
 }
-const lockText = v => `Locked. Pass the ${G.stages[v - 1].cert} exam first.`;
 
-/* The job list of one stage: used in the side panel and in the phone's bottom sheet. */
-function jobList(v) {
-  const st = G.stages[v], lock = !unlocked(v), cur = curNow();
-  const jobs = st.jobs.map(j => {
-    const sc = S.done[j.id];
-    const led = sc == null ? "" : sc >= PASS ? "ok" : "bad";
-    return `<li><button class="jb${cur.t === "job" && cur.id === j.id ? " cur" : ""}" data-job="${j.id}" ${lock ? "disabled" : ""}><i class="led ${led}"></i><span>${esc(j.title)}</span><small>${sc == null ? "Not started" : "Best " + sc}</small></button></li>`;
-  }).join("");
-  const exReady = (jobsPassed(v) || examPassed(v)) && !lock, exSc = S.exams[v];
-  const exam = `<li><button class="jb exam${cur.t === "exam" && cur.st === v ? " cur" : ""}" data-exam="${v}" ${exReady ? "" : "disabled"}><i class="led ${exSc == null ? "" : exSc >= EXAM_PASS ? "ok" : "bad"}"></i><span>${esc(st.cert)} exam<br><small>Real world: ${esc(st.realCert)}</small></span><small>${exSc == null ? (exReady ? "Ready" : `Pass all ${st.jobs.length} jobs`) : "Best " + exSc}</small></button></li>`;
-  return `<ol class="jobs">${jobs}${exam}</ol>`;
+/* ---------- job rows: an icon and words, never only a color ---------- */
+const MARK = { ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', bad: '<path d="M12 5.5v8M12 18h.01"/>', none: '<circle cx="12" cy="12" r="7"/>', pause: '<path d="M9 7v10M15 7v10"/>', lock: '<path d="M7 11h10v8H7zM9 11V8a3 3 0 0 1 6 0v3"/>' };
+const row = (k, title, state, attr, o = {}) => `<li><button class="jb${o.cls || ""}" ${attr} ${o.off ? "disabled" : ""}><i class="mk ${k}">${svg(MARK[k])}</i><span>${esc(title)}<br><small>${esc(state)}</small></span>${o.act ? `<b class="go">${o.act}</b>` : ""}</button></li>`;
+const isLive = c => live && Object.keys(c).every(k => c[k] === S.cur[k]);
+function jobRow(j, act) {
+  const s = S.done[j.id], at = `data-job="${j.id}"`;
+  if (isLive({ t: "job", id: j.id })) return row("pause", j.title, "Paused", at, { act: act && "Continue" });
+  if (s == null) return row(unlocked(j.stage) ? "none" : "lock", j.title, unlocked(j.stage) ? "Not started" : "Locked", at, { off: !unlocked(j.stage) });
+  return s >= PASS ? row("ok", j.title, "Passed, best " + s, at) : row("bad", j.title, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${PASS}`, at, { act: act && "Try again" });
 }
-function bindJobs(box, after) {
-  $$(".jb[data-job]", box).forEach(b => b.onclick = () => leaveFor({ t: "job", id: b.dataset.job }, () => openJob(b.dataset.job), after));
-  $$(".jb[data-exam]", box).forEach(b => b.onclick = () => leaveFor({ t: "exam", st: +b.dataset.exam }, () => openExam(+b.dataset.exam), after));
+function examRow(i, act) {
+  const s = S.exams[i], at = `data-exam="${i}"`, name = G.stages[i].cert + " exam", n = G.stages[i].jobs.length;
+  if (isLive({ t: "exam", st: i })) return row("pause", name, "Paused", at, { act: act && "Continue" });
+  if (examPassed(i)) return row("ok", name, "Passed, best " + s, at);
+  if (!unlocked(i) || !jobsPassed(i)) return row("lock", name, (s == null ? "" : `Best ${s}, you need ${EXAM_PASS}. `) + `Pass all ${n} jobs first`, at, { off: 1 });
+  return s == null ? row("none", name, "Not started", at, { cls: " exam" }) : row("bad", name, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${EXAM_PASS}`, at, { act: act && "Try again" });
+}
+const lowest = st => allJobs.filter(j => j.stage === st).sort((a, b) => (S.done[a.id] || 0) - (S.done[b.id] || 0)).slice(0, 3).map(j => jobRow(j)).join("");
+const openRow = (c, act) => c.t === "job" ? jobRow(jobById(c.id), act) : c.t === "exam" ? examRow(c.st, act) : row("pause", titleOf(c), "Paused", 'id="pgLive"', { act: act && "Continue" });
+function bindJobs(box) {
+  $$(".jb[data-job]", box).forEach(b => b.onclick = () => leaveFor({ t: "job", id: b.dataset.job }, () => openJob(b.dataset.job)));
+  $$(".jb[data-exam]", box).forEach(b => b.onclick = () => leaveFor({ t: "exam", st: +b.dataset.exam }, () => openExam(+b.dataset.exam)));
 }
 const realList = st => `<ul class="real">${st.real.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : `<strong>${esc(r.t)}</strong>`}<span>${esc(r.d)}</span></li>`).join("")}</ul>`;
-function renderSide() {
-  const st = G.stages[view];
-  side.innerHTML = `
-    <section class="card stg">
-      <p class="role">Stage ${view + 1} of ${N}</p>
-      <h2>${esc(st.name)}</h2>
-      <p class="muted">${unlocked(view) ? esc(st.blurb) : lockText(view)}</p>
-      ${jobList(view)}
-    </section>${IN_APP ? '<section class="card" id="syncCard"></section>' : ""}`;
-  renderSync();
-  renderBar();
-  bindJobs(side);
-  if (atHome) renderHome();
-}
 
-/* ---------- the main screen ---------- */
+/* ---------- the screens ---------- */
 // What "continue" means: the job that is still open, else the one you left without passing it, else the next step.
 function continueTo() {
   const c = S.cur || {};
   if (live || (c.t === "job" && jobById(c.id) && unlocked(jobById(c.id).stage) && !passed(c.id)) || (c.t === "exam" && G.stages[c.st] && unlocked(c.st) && jobsPassed(c.st) && !examPassed(c.st))) return c;
   return nextTarget();
 }
-const jobRow = j => `<li><button class="jb" data-job="${j.id}"><i class="led ${S.done[j.id] == null ? "" : passed(j.id) ? "ok" : "bad"}"></i><span>${esc(j.title)}</span><small>${S.done[j.id] == null ? "Not started" : "Best " + S.done[j.id]}</small></button></li>`;
-function renderHome() {
-  const f = homeEl.contains(document.activeElement) && document.activeElement, was = f && (f.id ? "#" + f.id : f.dataset.job ? `[data-job="${f.dataset.job}"]` : "");
-  const c = continueTo(), j = c.t === "job" && jobById(c.id), st = curStage(), s = G.stages[st], isNew = !Object.keys(S.done).length;
-  const nJobs = allJobs.filter(j => passed(j.id)).length, nEx = G.stages.filter((s, i) => examPassed(i)).length;
-  const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, tk = S.stats.tickets;
-  const weak = allJobs.filter(j => passed(j.id) && S.done[j.id] < 90).sort((a, b) => S.done[a.id] - S.done[b.id])[0];
-  const missed = allJobs.filter(j => j.stage < st && !passed(j.id)); // jobs that a later version added to a stage you had finished
-  const best = c.t === "job" ? S.done[c.id] : c.t === "exam" ? S.exams[c.st] : null;
-  const label = live ? "Still open on your desk" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : isNew ? "Your first job" : "Next on your desk";
-  const text = live ? "You left this halfway. It waits here with its clock stopped, until you open something else or close the game."
-    : best != null && j ? `Your best is ${best}, you need ${PASS}. Read the lesson first, then try once more.`
-    : best != null ? `Your best is ${best}%, you need ${EXAM_PASS}%. Play the jobs with your lowest scores again first.`
-    : isNew ? "You start at the repair bench. Pass the jobs of a stage, then its exam, and you get promoted. Every job starts with a short lesson."
-    : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS}% or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
-  homeEl.className = "home";
-  homeEl.innerHTML = `<h2 tabindex="-1">${isNew ? "Your career starts here" : "Your career so far"}</h2>
-    <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Go back to it" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>
-    <section class="card wide">${allDone() ? `<h3>You reached the top</h3><p>You're a full administrator in the game. Want to use it outside the game too? There are ideas for every skill you learned.</p>${outBtn}`
-      : `<h3>Your goal: ${esc(G.ranks[st + 1])}</h3><div class="meter" role="progressbar" aria-label="Progress to your next promotion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(inStage / (s.jobs.length + 1) * 100)}"><i style="width:${inStage / (s.jobs.length + 1) * 100}%"></i></div><p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"} in stage ${st + 1} (${esc(s.name)}), then the ${esc(s.cert)} exam.` : `All jobs in stage ${st + 1} (${esc(s.name)}) passed. Only the ${esc(s.cert)} exam is left.`}</p><p class="muted">The whole way to full administrator: ${nJobs + nEx} of ${allJobs.length + N} steps done (${allJobs.length} jobs and ${N} exams).</p>`}</section>
-    ${missed.length ? `<section class="card wide"><h3>New in earlier stages</h3><p class="muted">These jobs were added after you passed the exam. They count for the whole way.</p><ol class="jobs">${missed.map(jobRow).join("")}</ol></section>` : ""}
-    ${isNew || !(nJobs || nEx || tk) ? "" : `<section class="card wide"><h3>What you've achieved</h3>
-      <div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP from your best scores</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>
-      <ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed: " + S.exams[i] : S.exams[i] != null ? `Best ${S.exams[i]}, not passed` : "Not yet"}</span></li>`).join("")}</ul></section>`}
-    <section class="card wide"><h3>More to do</h3><ol class="jobs">${dailyRow("dailyGo")}${weak ? `<li><button class="jb" data-job="${weak.id}"><i class="led ok"></i><span>Worth another try<br><small>${esc(weak.title)}, your lowest score</small></span><small>Best ${S.done[weak.id]}</small></button></li>` : ""}</ol></section>
-    ${!allDone() && (examPassed(0) || labCount()) ? `<section class="card wide"><h3>${OUTSIDE}</h3><p class="muted">Optional. It doesn't change your score or your promotion.${labCount() ? ` You did ${labCount()} so far.` : ""}</p>${outBtn}</section>` : ""}`;
-  if (was) { const b = $(was, homeEl); if (b) b.focus({ preventScroll: true }); }
-  $("#hmGo", homeEl).onclick = () => live ? resume() : best != null && j ? openJob(j.id, "lesson") : go(c);
-  bindJobs(homeEl);
-  $("#dailyGo", homeEl).onclick = () => leaveFor({ t: "daily" }, openDaily);
-  const rg = $("#readyGo", homeEl); if (rg) rg.onclick = () => leaveFor({ t: "ready" }, openReady);
-}
-$("#reset").onclick = () => ask("Erase all progress?", "You start again as a trainee." + (sync.code ? " This also resets your other synced devices." : ""), "Keep it", "Erase it", () => {
-  const g = (S.gen || 0) + 1; stop(); live = false; ws.innerHTML = ""; S = fresh(); S.gen = g; persist(); openHome(true);
-});
-function openHome(focus) {
-  if (!atHome) { left = Date.now(); wsY = scrollY; }
-  atHome = true; view = curStage();
-  ws.hidden = true; homeEl.hidden = false; document.body.classList.add("athome");
-  renderAll(); scrollTo(0, 0);
-  if (focus) $("h2", homeEl).focus({ preventScroll: true });
-}
-function leaveHome() {
-  if (atHome) away += Date.now() - left;
-  atHome = false; ws.hidden = false; homeEl.hidden = true; homeEl.innerHTML = ""; document.body.classList.remove("athome");
-  // A history entry, so the phone's back gesture goes to the main screen first and only then leaves the app.
-  try { const h = history.state; if (!(h && (h.page || h.sheet))) history.pushState({ page: 1 }, ""); } catch (e) { /* sandboxed page */ }
-}
-function resume() {
-  leaveHome();
-  view = S.cur.t === "job" ? jobById(S.cur.id).stage : S.cur.t === "exam" ? S.cur.st : view;
-  renderSide(); drawRoute(); scrollTo(0, wsY); ws.focus({ preventScroll: true });
-}
-function goHome() { openHome(true); try { if (history.state && history.state.page) history.back(); } catch (e) { /* sandboxed page */ } }
-$("#homeGo").onclick = $("#jbHome").onclick = goHome;
-function renderAll() { renderTop(); drawRoute(); renderSide(); }
+// Small notes that show once on this device.
+const tipsOff = new Set();
+const tipShut = k => { try { return tipsOff.has(k) || !!localStorage.getItem("escalation-tip-" + k); } catch (e) { return tipsOff.has(k); } };
+function tipOff(k) { tipsOff.add(k); try { localStorage.setItem("escalation-tip-" + k, "1"); } catch (e) { /* no storage */ } }
 
-/* ---------- phone: job bar at the bottom, job list in a bottom sheet ---------- */
-const sheet = $("#sheet");
-let sheetView = 0;
-const curNow = () => atHome && !live ? {} : S.cur || {};
-function titleOf(c) {
-  if (c.t === "job" && jobById(c.id)) return jobById(c.id).title;
-  if (c.t === "exam") return G.stages[c.st].cert + " exam";
-  if (c.t === "end") return "Your career";
-  if (c.t === "daily") return "Daily shift";
-  if (c.t === "ready") return OUTSIDE;
-  return "Pick a job";
-}
-function renderBar() {
-  const c = curNow(), st = c.t === "job" && jobById(c.id) ? jobById(c.id).stage : c.t === "exam" ? c.st : curStage(); // the stage of the open job
-  const n = G.stages[st].jobs.filter(j => passed(j.id)).length + (examPassed(st) ? 1 : 0);
-  $("#jbStage").textContent = allDone() && st === N - 1 ? `All ${N} stages passed` : `Stage ${st + 1} of ${N} · ${n} of ${G.stages[st].jobs.length + 1} passed`;
-  $("#jbJob").textContent = atHome ? "Home" : titleOf(S.cur || {});
-  if (sheet.open) drawSheet();
-}
-function drawSheet() {
-  const v = sheetView, st = G.stages[v];
-  sheet.innerHTML = `<div class="grip"></div><div class="shhead"><h3 id="shTitle">Jobs</h3><button class="xbtn" id="shX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
-    <div class="stabs" role="group" aria-label="Stages">${G.stages.map((s, i) => `<button data-sv="${i}" class="${i === v ? "sel" : ""}${unlocked(i) ? "" : " lock"}" aria-pressed="${i === v}">${esc(SHORT[i])}<small>${examPassed(i) ? "passed" : unlocked(i) ? "stage " + (i + 1) : "locked"}</small></button>`).join("")}</div>
-    <p class="role">Stage ${v + 1} of ${N}</p><h3>${esc(st.name)}</h3>${unlocked(v) ? "" : `<p class="muted">${lockText(v)}</p>`}
-    ${jobList(v)}
-    <ol class="jobs">${dailyRow("shDaily")}</ol>`;
-  const shut = () => closeSheet("go");
-  $("#shX", sheet).onclick = closeSheet;
-  const sd = $("#shDaily", sheet); if (sd) sd.onclick = () => leaveFor({ t: "daily" }, openDaily, shut);
-  $$("[data-sv]", sheet).forEach(b => b.onclick = () => { sheetView = +b.dataset.sv; drawSheet(); });
-  bindJobs(sheet, shut);
-}
-function openSheet(v) {
-  sheetView = v;
-  drawSheet();
-  sheet.showModal();
-  // A history entry, so the phone's back gesture closes the sheet instead of the app.
-  try { history.pushState({ sheet: 1, home: atHome }, ""); } catch (e) { /* sandboxed page */ }
-}
-// Closing by X, by a job or by Escape removes the history entry again; closing by back already did.
-// "go": a job was picked. From the main screen, the sheet's entry then becomes the entry of that job.
-function closeSheet(how) {
-  if (!sheet.open) return;
-  sheet.close();
-  if (how !== true) { try { const h = history.state; if (h && h.sheet) { if (how === "go" && h.home) history.replaceState({ page: 1 }, ""); else history.back(); } } catch (e) { /* sandboxed page */ } }
-}
-// Stepping back out of the sheet's history entry must not scroll the page back to where it was:
-// a job picked in the sheet opens at the top.
-try { history.scrollRestoration = "manual"; } catch (e) { /* not supported */ }
-sheet.addEventListener("cancel", e => { e.preventDefault(); closeSheet(); });
-window.addEventListener("popstate", () => {
-  askShut();
-  if (sheet.open) return closeSheet(true);
-  const on = history.state && history.state.page;
-  if (!atHome && !on) openHome(true);
-  else if (atHome && on) { if (live) resume(); else history.back(); } // the browser's forward button
-});
-sheet.addEventListener("click", e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && e.clientY < r.top) closeSheet(); });
-$("#jbOpen").onclick = () => openSheet(view);
+const HOW = `<ol class="steps"><li>Read a short lesson.</li><li>Do the job. A score of ${PASS} is a pass.</li><li>Pass all the jobs and the exam of a stage, and you get promoted.</li></ol>`;
+const stepsDone = () => allJobs.filter(j => passed(j.id)).length + G.stages.filter((s, i) => examPassed(i)).length;
+const meter = (n, of, label) => `<div class="meter" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(n / of * 100)}"><i style="width:${n / of * 100}%"></i></div>`;
+// Jobs that a later version added to a stage you had finished.
+const lateJobs = () => allJobs.filter(j => j.stage < curStage() && S.done[j.id] == null);
 
-/* The on-screen keyboard: hide the job bar and keep the terminal prompt in view. */
+const PAGES = {
+  welcome: () => `<section class="wel"><h2>Learn IT support from zero</h2><p>You start with your first PC and can work up to administrator.</p>${HOW}<p class="muted">Something goes wrong? You can always try again.</p>
+    <button class="btn" id="wlGo">Start my first job</button>${IN_APP ? '<button class="btn ghost" id="wlCode">I already play on another device</button>' : ""}</section>`,
+  wait: () => `<p class="muted" role="status">Looking for your progress…</p>`,
+  home: () => {
+    const c = continueTo(), j = c.t === "job" && jobById(c.id), st = curStage(), s = G.stages[st], first = !hasProgress(S);
+    const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, late = lateJobs().length;
+    const best = c.t === "job" ? S.done[c.id] : c.t === "exam" ? S.exams[c.st] : null;
+    const label = live ? "Paused" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : first ? "Your first job" : c.t === "exam" ? "Next: the exam" : "Next job";
+    const text = live ? "You left this halfway, and its clock stands still. It's gone when you start something else or close the game."
+      : best != null && j ? `Your best is ${best}, you need ${PASS}. Read the lesson first, then try once more.`
+      : best != null ? `Your best is ${best}, you need ${EXAM_PASS}. Play the jobs below again first, they're your lowest scores in this stage.`
+      : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS} or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
+    return `${!first && !tipShut("moved") ? `<section class="card tip"><p><strong>New: separate screens.</strong> All jobs, also the ones to retry, are under Jobs. Your scores are under Progress.${IN_APP ? " Sync is the cloud at the top." : ""}</p><button class="btn ghost" id="tipOk">OK</button></section>` : ""}
+      <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Continue" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>
+      ${!live && best != null && !j ? `<section class="card"><h2>Play these again first</h2><ol class="jobs">${lowest(c.st)}</ol></section>` : ""}
+      <section class="card">${allDone() ? `<h2>You reached the top</h2><p>You're a full administrator in the game. Want to use it outside the game too? There are ideas for every skill you learned.</p>${outBtn}`
+        : `<h2>Your goal: ${esc(G.ranks[st + 1])}</h2>${meter(inStage, s.jobs.length + 1, "Progress to your next promotion")}<p>${todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"}, then the ${esc(s.cert)} exam.` : `All jobs passed. Only the ${esc(s.cert)} exam is left.`}</p>`}
+        ${late ? `<p class="muted newer">There ${late === 1 ? "is 1 new job in an earlier stage. You find it" : `are ${late} new jobs in earlier stages. You find them`} under Jobs.</p>` : ""}</section>
+      ${dailyOpen() ? `<section class="card"><h2>Something extra</h2><ol class="jobs">${dailyRow()}</ol></section>` : ""}
+      ${IN_APP && !sync.code && stepsDone() && !tipShut("offer") && tipShut("moved") ? `<section class="card"><h2>Also play on your ${DEVICE === "this PC" ? "phone" : "PC"}?</h2><p>With sync, both keep the same progress.</p><div class="row"><button class="btn ghost" id="ofGo">Set up sync</button><button class="btn ghost" id="ofNo">Not now</button></div></section>` : ""}`;
+  },
+  jobs: () => {
+    const open = openSt || (openSt = new Set([curStage()])), late = lateJobs();
+    const again = G.stages.flatMap((s, i) => [...allJobs.filter(j => j.stage === i && S.done[j.id] != null && !passed(j.id)).map(j => ({ t: "job", id: j.id })), ...(S.exams[i] != null && !examPassed(i) && jobsPassed(i) ? [{ t: "exam", st: i }] : [])]).filter(c => !isLive(c));
+    const box = (t, text, rows) => rows.length ? `<section><h2>${t}</h2>${text ? `<p class="muted">${text}</p>` : ""}<ol class="jobs">${rows.join("")}</ol></section>` : "";
+    return `${hasProgress(S) ? `<p class="muted lead">Play anything again. Your best score stays.</p>` : ""}
+      ${box("Paused", "It's gone when you start something else or close the game.", live ? [openRow(S.cur, 1)] : [])}
+      ${box("Try again", "", again.map(c => openRow(c, 1)))}
+      ${box("New in earlier stages", "These jobs were added after you passed the exam.", late.map(j => jobRow(j)))}
+      <section><h2>All stages</h2>${G.stages.map((s, i) => {
+        const n = s.jobs.filter(j => passed(j.id)).length, lock = !unlocked(i);
+        return `<details class="labs" data-s="${i}" ${open.has(i) ? "open" : ""}><summary><h3>${i + 1}. ${esc(s.name)}</h3><small>${lock ? "Locked" : `${n} of ${s.jobs.length} jobs${examPassed(i) ? ", exam " + S.exams[i] : S.exams[i] != null ? ", exam not passed" : ""}`}</small></summary><p class="muted">${lock ? lockText(i) : esc(s.blurb)}</p><ol class="jobs">${allJobs.filter(j => j.stage === i).map(j => jobRow(j)).join("")}${examRow(i)}</ol></details>`; }).join("")}</section>`;
+  },
+  progress: () => {
+    const nJobs = allJobs.filter(j => passed(j.id)).length, nEx = G.stages.filter((s, i) => examPassed(i)).length, tk = S.stats.tickets;
+    return `<section class="card"><h2>${esc(G.ranks[allDone() ? N : curStage()])}</h2>${meter(nJobs + nEx, allJobs.length + N, "The whole way to full administrator")}<p>${nJobs + nEx} of ${allJobs.length + N} steps to full administrator.</p>
+        ${nJobs || nEx || tk ? `<div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP from your best scores</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>` : `<p class="muted">Your scores appear here after your first job.</p>`}</section>
+      <section class="card"><h2>Certificates</h2><ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed: " + S.exams[i] : S.exams[i] != null ? `Best ${S.exams[i]}, not passed` : "Not yet"}</span></li>`).join("")}</ul></section>
+      ${examPassed(0) || labCount() ? `<section class="card"><h2>${OUTSIDE}</h2><p class="muted">Optional. It doesn't change your score or your promotion.${labCount() ? ` You did ${labCount()} so far.` : ""}</p>${outBtn}</section>` : ""}`;
+  },
+  sync: syncPage,
+  settings: () => `${IN_APP ? `<section class="card"><h2>Sync</h2><p>${{ off: `Off. Your progress is saved on ${DEVICE}.`, ok: "Your progress is up to date on all your devices.", busy: "Syncing…", err: `Not synced yet. Your progress is safe on ${DEVICE}.` }[syncState()]}</p><button class="btn ghost" id="stSync">${sync.code ? "Open sync" : "Set up sync"}</button></section>`
+      : `<section class="card"><h2>Your progress</h2><p id="save">${esc(savedAt)}</p></section>`}
+    <section class="card"><h2>How the game works</h2>${HOW}<p class="muted">You can play everything again. Your best score stays.</p></section>
+    <section class="card"><h2>Version</h2><p>Escalation ${VERSION}</p>${IN_APP ? `<a class="btn ghost" href="https://github.com/Ven-triloquist/escalation/releases/latest" target="_blank" rel="noopener">Check for updates</a>` : ""}</section>
+    <section class="card"><h2>About</h2><p class="muted">Every person, company, domain and address in this game is made up. Contoso is Microsoft's own sample company name. The certificates are game certificates, not real ones.</p></section>
+    <section class="card"><h2>Start over</h2><p class="muted">This erases all your progress${sync.code ? ", also on your other synced devices" : ""}.</p><button class="btn ghost" id="reset">Reset progress</button></section>`
+};
+function renderPage() {
+  const at = scr(); if (at === "work") return;
+  const f = pageEl.contains(document.activeElement) && document.activeElement, was = f && (f.id ? "#" + f.id : f.dataset.job ? `[data-job="${f.dataset.job}"]` : f.dataset.exam ? `[data-exam="${f.dataset.exam}"]` : f.matches("summary") ? `[data-s="${f.parentNode.dataset.s}"] summary` : "");
+  pageEl.className = "page p-" + at;
+  pageEl.innerHTML = PAGES[at]();
+  if (was) { const b = $(was, pageEl); if (b) b.focus({ preventScroll: true }); }
+  bindJobs(pageEl);
+  const on = (id, fn) => { const b = $("#" + id, pageEl); if (b) b.onclick = fn; };
+  on("wlGo", startNew);
+  on("wlCode", () => { sync.entering = true; sub("sync"); $("#syCode", pageEl).focus(); });
+  on("hmGo", () => live ? resume() : go(continueTo()));
+  on("pgLive", resume);
+  on("tipOk", () => { tipOff("moved"); tipOff("offer"); renderPage(); $("#ttl").focus({ preventScroll: true }); });
+  on("ofGo", () => { tipOff("offer"); sub("sync"); });
+  on("ofNo", () => { tipOff("offer"); renderPage(); $("#ttl").focus({ preventScroll: true }); });
+  on("dailyGo", () => leaveFor({ t: "daily" }, openDaily));
+  on("readyGo", () => leaveFor({ t: "ready" }, openReady));
+  on("stSync", () => sub("sync"));
+  on("reset", () => ask("Erase all progress?", "You start again as a trainee." + (sync.code ? " This also resets your other synced devices." : ""), "Keep it", "Erase it", () => {
+    const g = (S.gen || 0) + 1; stop(); live = false; ws.innerHTML = ""; S = fresh(); S.gen = g; openSt = null; persist(); show(["home"]);
+  }));
+  $$("details[data-s]", pageEl).forEach(d => d.ontoggle = () => { openSt[d.open ? "add" : "delete"](+d.dataset.s); });
+  if (at === "sync") bindSync();
+}
+// Starts the first job right away, with Home behind it.
+function startNew() { tipOff("moved"); stack = ["home"]; go(nextTarget()); }
+
+const lockText = v => `Locked. Pass the ${G.stages[v - 1].cert} exam first.`;
+
+/* The on-screen keyboard: keep the terminal prompt in view. */
 let maxH = innerHeight, lastW = innerWidth;
 function kbCheck() {
   if (innerWidth !== lastW) { lastW = innerWidth; maxH = innerHeight; }
@@ -407,23 +481,8 @@ function kbCheck() {
 addEventListener("resize", kbCheck);
 if (window.visualViewport) visualViewport.addEventListener("resize", kbCheck);
 
-/* Inside the apps the save status in the header opens the sync card. */
-function openSyncCard() {
-  closeSheet();
-  const c = $("#syncCard"); if (!c) return;
-  c.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-  c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600);
-  const b = $("button", c); if (b) b.focus({ preventScroll: true });
-}
-if (IN_APP) {
-  const b = document.createElement("button");
-  b.id = "save"; b.className = "savebtn"; b.title = "Sync between devices"; b.onclick = openSyncCard;
-  $("#save").replaceWith(b);
-}
-$("#ver").innerHTML = ` Escalation ${VERSION}` + (IN_APP ? ` · <a href="https://github.com/Ven-triloquist/escalation/releases/latest" target="_blank" rel="noopener">Check for updates</a>` : "");
-
 /* ---------- navigation ---------- */
-const see = e => e.scrollIntoView({ block: "nearest" }); // as little as needed; the bottom bar counts, see scroll-padding in index.html
+const see = e => e.scrollIntoView({ block: "nearest" }); // as little as needed; see scroll-margin in index.html
 const atTop = e => { if (e.getBoundingClientRect().top < 0) e.scrollIntoView(); }; // the next task starts at its beginning
 const each = (list, scores) => list.length > 1 ? list.map((x, k) => `${esc(x.title)}: ${scores[k]}`).join("; ") : `Score: ${scores[0]}`;
 const review = list => list.length ? `<div class="rev"><h4>What to look at again</h4><ul>${list.map(([q, a]) => `<li><b>${esc(q)}</b><span>${esc(a)}</span></li>`).join("")}</ul></div>` : "";
@@ -432,25 +491,25 @@ const askBox = $("#ask");
 function ask(title, text, no, yes, fn) {
   askBox.innerHTML = `<h3 id="askT">${esc(title)}</h3><p>${esc(text)}</p><div class="row"><button class="btn" id="askN">${esc(no)}</button><button class="btn ghost" id="askY">${esc(yes)}</button></div>`;
   const t = Date.now();
-  $("#askN").onclick = () => { askShut(); if (sheet.open) closeSheet(); };
+  $("#askN").onclick = askShut;
   $("#askY").onclick = () => { if (Date.now() - t < 400) return; askShut(); fn(); }; // the second half of a double tap is not an answer
-  if (!atHome) left = t; // the clocks wait for the answer
+  if (scr() === "work") left = t; // the clocks wait for the answer
   askBox.showModal();
 }
-function askShut() { if (askBox.open) { askBox.close(); if (!atHome) away += Date.now() - left; } }
+function askShut() { if (askBox.open) { askBox.close(); if (scr() === "work") away += Date.now() - left; } }
 askBox.oncancel = e => { e.preventDefault(); askShut(); };
 // Opening something else ends the open job. Ask first, but only when the player already did something in it.
 let touched = false;
 for (const e of ["click", "input"]) ws.addEventListener(e, x => { if (x.target.closest(".eng :is(button,input,select,textarea)")) touched = true; }, true);
-function leaveFor(cur, fn, after) {
-  const same = live && Object.keys(cur).every(k => cur[k] === S.cur[k]), yes = () => { after && after(); fn(); };
-  if (same && atHome) { after && after(); return resume(); }
-  if (!live || !touched) return yes();
-  ask(same ? "Start again?" : `Leave ${titleOf(S.cur)}?`, "You're not finished. What you did in it so far is lost.", "Stay in it", same ? "Start again" : "Leave it", yes);
+function leaveFor(cur, fn) {
+  const same = isLive(cur);
+  if (same && scr() !== "work") return resume();
+  if (!live || !touched) return fn();
+  ask(same ? "Start again?" : `Leave ${titleOf(S.cur)}?`, "You're not finished. What you did in it so far is lost.", "Keep it", same ? "Start again" : "Leave it", fn);
 }
 function stop() { if (cleanup) { cleanup(); cleanup = null; } }
-function frame(title, intro) {
-  ws.innerHTML = `<header class="wsh"><h2>${esc(title)}</h2><p>${esc(intro)}</p></header><div class="eng"></div>`;
+function frame(intro) {
+  ws.innerHTML = `<header class="wsh"><p>${esc(intro)}</p></header><div class="eng"></div>`;
   window.scrollTo({ top: Math.min(window.scrollY, ws.offsetTop - 12) });
   return $(".eng", ws);
 }
@@ -463,45 +522,40 @@ function nextTarget() {
 }
 function go(n) { if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
 function goNext() { go(nextTarget()); }
-function page(cur) { // every page except the main screen starts here
-  stop(); S.cur = cur; touched = false; live = /^(job|exam|daily)$/.test(cur.t); leaveHome();
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ }
+function page(cur, open = true) { // jobs, exams and the other full pages start here. open: there is something to come back to
+  stop(); S.cur = cur; touched = false; live = open; redraw = null;
+  show([...stack.filter(s => s !== "work"), "work"]);
+  saveLocal();
 }
 
-function openJob(id, mode) { // mode: true = start now, "lesson" = the lesson first
-  page({ t: "job", id });
-  const j = jobById(id);
-  view = j.stage;
-  const el = frame(j.title, j.intro);
-  const L = G.lessons[id];
-  if (mode === "lesson" || (S.done[id] == null && !mode)) { // first time: the lesson comes before the job, so no clock runs while you read
+function openJob(id, now) { // the lesson comes first, so no clock runs while you read. now: start right away
+  page({ t: "job", id }, !!now);
+  const j = jobById(id), L = G.lessons[id], el = frame(j.intro);
+  if (!now) {
     el.innerHTML = `<div class="card lesson">${briefing(L)}<button class="btn" id="brGo">Start the job</button></div>`;
     $("#brGo", el).onclick = () => openJob(id, true);
-    renderSide(); drawRoute(); return;
+    return;
   }
   el.insertAdjacentHTML("beforebegin", `<details class="lesson"><summary>Read the lesson again</summary>${briefing(L)}</details>`);
   const fin = (sc, det) => finishJob(j, sc, det);
   ({ quiz: () => quiz(el, pickQs(j.items, j.ask || j.items.length), fin), build: () => build(el, fin), trouble: () => trouble(el, pick(j.cases, j.ask || j.cases.length), fin), shift: () => shift(el, fin),
      classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? pick(j.items, j.ask) : pick(j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, pick(j.items, j.ask), fin), portal: () => portal(el, pick(j.items, j.ask), fin), script: () => scripting(el, pick(j.items, j.ask), fin) })[j.kind]();
-  renderSide(); drawRoute();
 }
 function openExam(st) {
   page({ t: "exam", st });
-  view = st;
   const s = G.stages[st], n = s.ask || 8;
-  const el = frame(s.cert + " exam", `${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. The real-world equivalent is ${s.realCert}.`);
+  const el = frame(`${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. The real-world equivalent is ${s.realCert}.`);
   quiz(el, pickQs(s.exam, n), (sc, det) => finishExam(st, sc, det));
-  renderSide(); drawRoute();
 }
 function result(score, pass, title, det, retry, lesson, promo = "") {
   live = false;
   const n = nextTarget();
   const nextLabel = n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "exam" ? "Next: " + G.stages[n.st].cert + " exam" : "See your career";
-  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? '<button class="btn" id="rsLesson">Read the lesson</button>' : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}</div></div>`;
+  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? '<button class="btn" id="rsLesson">Read the lesson</button>' : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}<button class="btn ghost" id="rsJobs">All jobs</button></div></div>`;
   $$(".rev", ws).forEach(r => ws.firstElementChild.append(r)); // the buttons come before the long list
   bindJobs(ws);
-  const lb = $("#rsLesson", ws); if (lb) lb.onclick = () => openJob(lesson, "lesson");
-  $("#rsRetry", ws).onclick = retry;
+  const lb = $("#rsLesson", ws); if (lb) lb.onclick = () => openJob(lesson);
+  $("#rsRetry", ws).onclick = retry; $("#rsJobs", ws).onclick = () => tab("jobs");
   const nb = $("#rsNext", ws); if (nb) nb.onclick = goNext;
   (nb || lb || $("#rsRetry", ws)).focus({ preventScroll: true }); atTop(ws);
 }
@@ -511,7 +565,7 @@ function finishJob(j, sc, det) {
   const prev = S.done[j.id];
   if (prev == null || sc > prev) { S.xp += sc - (prev || 0); S.done[j.id] = sc; }
   persist(); renderAll();
-  result(sc, sc >= PASS, j.title, det, () => openJob(j.id), j.id);
+  result(sc, sc >= PASS, j.title, det, () => openJob(j.id, true), j.id);
 }
 const promoCard = (rank, text) => `<section class="note promo"><span class="who">You're promoted</span><b>${esc(rank)}</b><p>${esc(text)}</p></section>`;
 function finishExam(st, sc, det) {
@@ -522,23 +576,24 @@ function finishExam(st, sc, det) {
   if (sc >= EXAM_PASS && (prev || 0) < EXAM_PASS && st === N - 1) promo = promoCard(G.ranks[N], "You passed every stage.");
   else if (sc >= EXAM_PASS && S.stage === st && !S.finished) {
     if (st === N - 2) S.finished = true; else S.stage = st + 1;
+    openSt = null;
     promo = promoCard(G.ranks[st + 1], `Stage ${st + 2}, ${G.stages[st + 1].name}, is open.`);
-    if (!st) det += `<p class="todo">Want to try this on real equipment? See <strong>${OUTSIDE}</strong> on the main screen. It's optional.</p>`;
+    if (!st) det += `<p class="todo">Want to try this on real equipment? See <strong>${OUTSIDE}</strong> under Progress. It's optional.</p>`;
   }
   persist(); renderAll();
-  result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", det + (sc >= EXAM_PASS ? "" : `<p class="todo"><strong>Play these again first.</strong> They're your lowest scores in this stage.</p><ol class="jobs">${[...G.stages[st].jobs].sort((a, b) => (S.done[a.id] || 0) - (S.done[b.id] || 0)).slice(0, 3).map(jobRow).join("")}</ol>`), () => openExam(st), "", promo);
+  result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", det + (sc >= EXAM_PASS ? "" : `<p class="todo"><strong>Play these again first.</strong> They're your lowest scores in this stage.</p><ol class="jobs">${lowest(st)}</ol>`), () => openExam(st), "", promo);
 }
 /* ---------- daily shift: the same six tickets for everyone on one day, best score per day ---------- */
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const dailyOpen = () => S.stage >= 2 || S.finished; // after the Helpdesk exam, where the live shift is learned
 const daySeed = d => { let h = 2166136261; for (const ch of "escalation " + d) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
-function dailyRow(id) {
-  const D = S.daily || {}, d = today(), days = Object.keys(D).length, open = dailyOpen();
-  return `<li><button class="jb${curNow().t === "daily" ? " cur" : ""}" id="${id}" ${open ? "" : "disabled"}><i class="led ${D[d] != null ? "ok" : ""}"></i><span>Daily shift<br><small>Six live tickets, new every day${days ? `. Best ${Math.max(...Object.values(D))}, ${days} ${days === 1 ? "day" : "days"} played${days > 59 ? " (last 60)" : ""}` : ""}</small></span><small>${!open ? "After the Service Desk exam" : D[d] != null ? "Today " + D[d] : "Not played today"}</small></button></li>`;
+function dailyRow() {
+  const D = S.daily || {}, d = today(), days = Object.keys(D).length, on = isLive({ t: "daily" });
+  return row(on ? "pause" : D[d] != null ? "ok" : "none", "Daily shift", `Six live tickets, new every day. ${on ? "Paused" : D[d] != null ? "Today: " + D[d] : "Not played today"}${days ? `. Best ${Math.max(...Object.values(D))}, ${days} ${days === 1 ? "day" : "days"} played${days > 59 ? " (last 60)" : ""}` : ""}.`, 'id="dailyGo"');
 }
 function openDaily() {
   page({ t: "daily" }); const d = today();
-  const el = frame("Daily shift", `Six tickets for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}. Same rules as the live shift: set the priority, investigate, fix or escalate, write the note.`);
+  const el = frame(`Six tickets for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}. Same rules as the live shift: set the priority, investigate, fix or escalate, write the note.`);
   shift(el, (sc, det) => {
     stop(); sc = clamp(sc);
     S.daily = S.daily || {};
@@ -550,11 +605,10 @@ function openDaily() {
     result(sc, sc >= PASS, "Daily shift", (best && prev != null ? `<p><strong>New best for today</strong> (was ${prev}).</p>` : "") + det, openDaily);
     const r = $("#rsRetry", ws); if (r) r.textContent = "Play again";
   }, seeded(daySeed(d)));
-  renderSide(); drawRoute();
 }
 
 function openEnd() {
-  page({ t: "end" }); view = N - 1;
+  page({ t: "end" }, false);
   const rows = G.stages.map((s, i) => `<tr><td>${esc(s.name)}</td><td>${s.jobs.map(j => S.done[j.id] ?? "–").join(" / ")}</td><td>${S.exams[i] ?? "–"}</td></tr>`).join("");
   ws.innerHTML = `<div class="cert"><h2>${esc(G.ranks[N])}</h2><p class="muted">You went from your first screw to running everything: hardware, tickets, networks, the domain, Azure, scripts, backups, security and projects.</p>
     <div class="scroll"><table><thead><tr><th>Stage</th><th>Job scores</th><th>Exam</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -562,8 +616,7 @@ function openEnd() {
     <h3>If you want to do this for real</h3><p>Each stage has ideas to try on real equipment. For certificates, a common path is A+, then Network+, then Endpoint Administrator (MD-102) or CCNA, then Azure Administrator (AZ-104) or Windows Server Administrator (AZ-802). A few old machines or virtual ones at home are enough to practise on.</p>
     <div class="row"><button class="btn" id="replay">Replay a stage</button><button class="btn ghost" id="endOut">${OUTSIDE}</button></div></div>`;
   $("#endOut", ws).onclick = openReady;
-  $("#replay", ws).onclick = () => { pickStage(0); if (!sheet.open) $("[data-job]", side).focus(); };
-  renderSide(); drawRoute();
+  $("#replay", ws).onclick = () => pickStage(0);
 }
 
 /* ---------- engine: quiz ---------- */
@@ -816,7 +869,7 @@ function shift(el, done, rnd) {
     });
   };
   const timer = setInterval(() => {
-    if (paused || document.hidden || atHome || askBox.open) return;
+    if (paused || document.hidden || scr() !== "work" || askBox.open) return;
     t++; q.forEach(k => { if (k.st !== "closed") k.age++; });
     if ((t >= next || q.every(k => k.st === "closed")) && q.length < pool.length) { spawn(); next = t + 20; }
     tick();
@@ -1698,8 +1751,8 @@ const ROLES = ["repair or bench technician", "first-line service desk", "desktop
 // The first skill you have in the game and not yet outside it. Building a PC comes last: it needs a spare one, the others start for free.
 const nextReal = () => allJobs.filter(j => passed(j.id) && !labDone(j.id)).sort((a, b) => (a.id === "build") - (b.id === "build"))[0];
 function openReady() {
-  page({ t: "ready" });
-  const el = frame(OUTSIDE, "Optional: it doesn't change your score or your promotion. Every skill has three ideas to try on real equipment. Tick what you did yourself. Did you do all three? Then you get a line for your CV.");
+  page({ t: "ready" }, false);
+  const el = frame("Optional: it doesn't change your score or your promotion. Every skill has three ideas to try on real equipment. Tick what you did yourself. Did you do all three? Then you get a line for your CV.");
   const n0 = nextReal(), open = new Set([n0 ? n0.stage : curStage()]); // the stages that are unfolded
   const draw = () => {
     const nj = nextReal(), nx = nj && labKeys(nj.id).findIndex(k => !ticked(k));
@@ -1711,10 +1764,11 @@ function openReady() {
       <section class="card"><h3>Lines for your CV</h3>${cv.length ? `<ul id="cvL">${cv.map(l => `<li>${esc(l)}</li>`).join("")}</ul><p class="muted">Only use a line you can explain and show: a photo, notes or a screenshot of what you did.</p><button class="btn" id="cvC">Copy the lines</button>` : `<p class="muted">Do all three ideas of a skill, and its line appears here.</p>`}</section>`;
     $$("details[data-s]", el).forEach(d => d.ontoggle = () => { open[d.open ? "add" : "delete"](+d.dataset.s); });
     // The time decides which device was last, so unticking also syncs. Negative means unticked.
-    $$("[data-lab]", el).forEach(x => x.onchange = () => { const id = x.dataset.lab; S.labs = { ...S.labs, [id]: x.checked ? Date.now() : -Date.now() }; persist(); renderSide(); draw(); $("#lab-" + id.replace(":", "-"), el).focus({ preventScroll: true }); });
+    $$("[data-lab]", el).forEach(x => x.onchange = () => { const id = x.dataset.lab; S.labs = { ...S.labs, [id]: x.checked ? Date.now() : -Date.now() }; persist(); draw(); $("#lab-" + id.replace(":", "-"), el).focus({ preventScroll: true }); });
     const c = $("#cvC", el); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(cv.map(l => "- " + l).join("\n")); c.textContent = "Copied"; } catch (e) { c.textContent = "Select the text and copy it yourself"; } };
   };
-  draw(); renderSide(); drawRoute();
+  draw();
+  redraw = () => { const id = document.activeElement.id; draw(); const f = id && $("#" + id, el); if (f) f.focus({ preventScroll: true }); };
 }
 
 /* ---------- engine: dispatch board ---------- */
@@ -1775,10 +1829,14 @@ function start(data) {
   const local = loadLocal();
   if (data && data.v) S = Object.assign(fresh(), data);
   else if (local && local.v) S = Object.assign(fresh(), local);
-  // After a reload (Android restores the app like that) the old page and sheet entries are still there: step back out of them.
-  try { const h = history.state; if (h && (h.page || h.sheet)) history.go(h.sheet && !h.home ? -2 : -1); } catch (e) { /* sandboxed page */ }
-  ws.tabIndex = -1; openHome();
-  if (IN_APP) { syncLabel(); syncNow(); } else initCloud();
+  // After a reload (Android restores the app like that) the old entries are still there: step back out of them. 0.12 used other names.
+  try { const h = history.state; depth = !h ? 0 : h.d ?? (h.sheet && !h.home ? 2 : 1); } catch (e) { /* sandboxed page */ }
+  if (IN_APP) { show([isNew() ? "welcome" : "home"]); return syncNow(); }
+  // In Claude, someone who already plays may have the save in their account and not here: look there before the welcome page.
+  const account = isNew() && window.claude && window.claude.use;
+  const first = () => { if (scr() === "wait") show([isNew() ? "welcome" : "home"]); };
+  show([account ? "wait" : isNew() ? "welcome" : "home"]);
+  initCloud().then(first); setTimeout(first, 5000);
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => S);

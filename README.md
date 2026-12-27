@@ -12,6 +12,7 @@ changes every day.
 ## Layout
 
 - `web/` is the game itself (plain HTML, CSS and JavaScript). The same files run as a Claude artifact page.
+  Screens: Home, Jobs, Progress, Settings, Sync, a welcome page for new players, and the open job. `stack` in `web/game.js` is the way back.
 - `src/Escalation/` is a small WPF app that shows `web/` in WebView2, so it runs as a Windows app.
 - `installer/Escalation.iss` is the per-user Inno Setup installer.
 - `android/` is the Android app (Kotlin, WebView). Gradle copies `web/` into the APK's assets. Package `dev.escalation`, signed with the key in `Projects/escalation-signing` (secrets `ESCALATION_KEYSTORE_B64` / `ESCALATION_KEYSTORE_PASSWORD`).
@@ -25,7 +26,7 @@ build the installer, the portable zip and the signed APK, and create release `v<
 
 To ship a change: bump `<Version>`, add a `## x.y.z` section to `CHANGELOG.md`, push.
 
-`node tools/playtest/run.mjs` plays the whole game in headless Chrome (about 15 seconds). The build runs it too, and a job
+`node tools/playtest/run.mjs` plays the whole game in headless Chrome (about a minute). The build runs it too, and a job
 that can't be finished stops the release. A new job needs a lesson in `web/lessons.js` and a player in `tools/playtest/bot.js`.
 
 - `web/admin.js` holds the administrator jobs. A portal scenario is data: settings, tests that use them, and what counts as solved.

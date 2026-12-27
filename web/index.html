@@ -10,10 +10,10 @@
 <style>
 /* VOICE a game set in a real IT department: lively, but the work is real
    IDEA a technician's desk: the career is a cable run through six network switches, tickets are sticky notes, the terminal is a real one
-   PICTURE the switch route across the blue band, then the live workspace (PC bench, ticket queue, terminal, directory console)
+   PICTURE the switch route across the blue band on Home, then one screen per purpose: Jobs, Progress, Settings, Sync, and the open job
    COLOUR white ground (charcoal at night), ethernet blue band, sticky-note yellow accent, alarm red, status teal
    TYPE Schibsted Grotesk 800 for titles + Schibsted Grotesk text; JetBrains Mono only inside terminals
-   LAYOUT laptop: blue band with title, rank and route; workspace 2fr beside the stage panel 1fr. Phone: band, route, workspace, panel stacked */
+   LAYOUT a blue bar with the title. Phone: three tabs at the bottom. Laptop: the same tabs in the bar. A job has the whole screen and a Back button */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#12151c);--ink:light-dark(#141a27,#e8ecf4);--mut:light-dark(#535d74,#9da7bc);--panel:light-dark(#f1f3f8,#1a1f2b);--line:light-dark(#d9dfea,#2a3245);--edge:light-dark(#7c879e,#6f7b95);--onred:light-dark(#fff,#12151c);--selbg:light-dark(#eef2ff,#1e2a52);--focus:var(--blueink);--blue:light-dark(#1f45d3,#2f52d8);--blueink:light-dark(#1a3bb3,#8ea6ff);--note:#ffd84a;--noteink:#2f2500;--red:light-dark(#c9372c,#ff7468);--redbg:light-dark(#fdecea,#3a1d1c);--ok:light-dark(#08705d,#3cc9aa);--okbg:light-dark(#e3f5f0,#14302a);--term:#0c1017;--termink:#d5ddeb}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -30,51 +30,53 @@ a{color:var(--blueink)}
 h2{font-size:clamp(26px,3.4vw,34px);line-height:1.08;letter-spacing:-.02em;margin:0 0 6px;font-weight:800;text-wrap:balance}
 h3{font-size:19px;line-height:1.25;margin:0 0 10px;font-weight:800}
 p{margin:0 0 10px}
-.top{background:var(--blue);color:#fff;padding:22px max(4vw,16px) 6px}
-.toprow{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-end;justify-content:space-between;max-width:1240px;margin:0 auto}
-h1{font-size:clamp(36px,5.4vw,52px);line-height:1;letter-spacing:-.03em;margin:0;font-weight:800}
-.sub{margin:6px 0 0;color:#dfe6ff;font-size:16px}
-.me{display:grid;gap:6px;min-width:220px}
-.rank{font-weight:800;font-size:20px;line-height:1.1}
-.xp{height:10px;background:rgba(255,255,255,.22);border-radius:5px;overflow:hidden}
-.xp i{display:block;height:100%;background:var(--note);transition:width .6s}
-.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;font-size:13px;color:#dfe6ff}
-.route{max-width:1240px;margin:10px auto 0;height:96px;position:relative}
+.top{background:var(--blue);color:#fff;padding:0 max(4vw,16px)}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:1100px;margin:0 auto;min-height:64px;padding:8px 0}
+h1{font-size:26px;line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:800;flex:1 1 0;min-width:min-content}
+h1:focus,.ws:focus{outline:none}
+.ib{background:none;border:0;border-radius:10px;color:#fff;width:48px;height:48px;display:grid;place-items:center;flex:none;position:relative}
+.ib:hover,.tabs button:hover{background:rgba(255,255,255,.14)}
+.ib svg,.tabs svg,.mk svg,#back svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ib[data-st=err]{color:var(--note)}
+#back{display:none;align-items:center;gap:2px;width:auto;padding:0 12px 0 4px;margin-left:-8px;font-weight:600}
+.tabs{display:flex;gap:4px}
+.tabs button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:10px;color:#fff;font-weight:600;min-height:48px;padding:0 14px}
+.tabs button[aria-current]{background:#fff;color:#1a3bb3}
+.tabs svg{width:22px;height:22px}
+.rank{max-width:1100px;margin:0 auto;text-align:center;font-weight:800;font-size:18px;padding:0 0 14px}
+:root:is([data-scr=work],[data-scr=settings],[data-scr=sync]) #back{display:flex}
+:root:is([data-scr=work],[data-scr=settings],[data-scr=sync],[data-scr=welcome],[data-scr=wait]) .tabs,:root:is([data-scr=work],[data-scr=settings],[data-scr=sync],[data-scr=welcome],[data-scr=wait]) .ib:not(#back),:root:not([data-scr=home]) .hero{display:none}
+.route{max-width:1100px;margin:0 auto;height:90px;position:relative}
 .route svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .route .st{cursor:pointer}
 .route text{font:600 14px "Schibsted Grotesk",system-ui,sans-serif;fill:#fff}
-main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:24px;align-items:start}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+main{max-width:calc(1100px + 2*max(4vw,16px));margin:0 auto;padding:20px max(4vw,16px) 40px}
 .ws{min-height:420px}
 .wsh{margin-bottom:16px}
 .wsh p{color:var(--mut);max-width:68ch}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
-.side{display:grid;gap:16px}
-.side h2{font-size:28px;overflow-wrap:anywhere}
 /* after a result: what to look at again */
 .rev{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.rev h4{margin:0 0 8px;font-size:16px}
 .rev ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}.rev b,.rev span{display:block}.rev span{color:var(--mut)}.rev .y{color:var(--ok)}.rev .n{color:var(--red)}
-.role{color:var(--mut);margin:0 0 4px;font-weight:600}
-.jobs{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.jobs{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22em),1fr));gap:8px}.jobs li{display:grid}
 .jb{display:flex;flex-wrap:wrap;gap:10px;align-items:center;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px}
 .jb:hover:not(:disabled){border-color:var(--blueink)}
-.jb.cur{border-color:var(--blueink);box-shadow:inset 3px 0 0 var(--blueink)}
-.jb:disabled{opacity:.75;cursor:not-allowed}
-.jb small{color:var(--mut);font-size:13px;white-space:nowrap}.jb span small{white-space:normal}
-.led{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mut);flex:none}
-.led.ok{background:var(--ok);box-shadow:none}
-.led.try{background:var(--note)}
-.led.bad{background:var(--red);box-shadow:none}.exam .led{box-shadow:0 0 0 1.5px var(--noteink)}
+.jb:disabled{color:var(--mut);background:transparent;cursor:not-allowed}
+.jb small{color:var(--mut);font-size:14px}
+.mk{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--mut)}.mk svg{width:20px;height:20px}
+.mk.ok{background:var(--ok);color:var(--bg)}.mk.bad{background:var(--red);color:var(--onred)}.mk.pause{background:var(--blue);color:#fff}:is(.ok,.bad,.pause)>svg{stroke-width:2.8}
+.go{color:var(--blueink);border:1px solid var(--line);border-radius:8px;padding:5px 12px;font-size:15px}
 .exam{background:var(--note);color:var(--noteink);border-color:transparent}
-.exam small{color:var(--noteink)}
+.exam :is(small,.mk){color:var(--noteink)}
 .real{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .real li{display:grid}
 .real span{color:var(--mut);font-size:14px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7em),1fr));gap:10px;margin-bottom:12px}
 .stats b{display:block;font-size:24px;line-height:1.1}
 .stats:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
 .stats span{display:block;line-height:1.35;font-size:13px;color:var(--mut)}
 .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:600;min-height:44px}
+a.btn{display:inline-block;text-decoration:none;line-height:1.4}
 .btn:hover{filter:brightness(1.08)}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .btn.warn{background:var(--red);color:var(--onred)}
@@ -154,7 +156,7 @@ main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 40px;display:grid
 }
 .qt .bar{height:5px;background:rgba(0,0,0,.15);border-radius:3px;margin-top:8px;overflow:hidden}
 .qt .bar i{display:block;height:100%;background:var(--noteink)}
-.qt .bar i.late{background:var(--red)}
+.qt .bar i.late{background:var(--red)}.qt:not(.closed) .bar i.late{background:#c9372c}
 .qt .tm{font-size:13px;font-variant-numeric:tabular-nums}
 .desk{min-height:260px}
 .prio{display:flex;flex-wrap:wrap;gap:8px}
@@ -223,97 +225,55 @@ tr.sel td{background:var(--selbg)}
 .load{display:flex;gap:3px;align-items:center;font-size:13px;color:var(--mut)}
 .load i{width:10px;height:14px;border-radius:2px;background:var(--note);box-shadow:inset 0 0 0 1px var(--mut)}
 .res{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
-.jb>span,.act>span,.res>div:last-child{flex:1 1 min-content} /* the part next to it moves to its own line before a word is cut */
+.jb>span{flex:1 1 7em}.act>span,.res>div:last-child{flex:1 1 min-content} /* the part next to it moves to its own line before a word is cut */
 .big{font-size:clamp(56px,9vw,88px);font-weight:800;line-height:1;letter-spacing:-.03em}
 .big.ok{color:var(--ok)}
 .big.bad{color:var(--red)}
-.cert{border:2px solid var(--ink);border-radius:16px;padding:24px;background:var(--bg)}
-.cert table td:last-child,.cert table th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.cert{border:2px solid var(--ink);border-radius:16px;padding:clamp(12px,5vw - 6px,24px);background:var(--bg)}
+.cert td{white-space:normal}.cert h2{font-size:22px}.cert :is(th,td){padding:8px 4px}.cert table td:last-child,.cert table th:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .sycode{font:700 clamp(20px,3vw,26px)/1.2 "JetBrains Mono",ui-monospace,Consolas,monospace;letter-spacing:.04em;margin:4px 0 8px}
 .syok{color:var(--ok);font-weight:600}
-.syerr{color:var(--red);font-weight:600}
-#syncCard .ctl input{flex:1 1 12em;font-family:"JetBrains Mono",ui-monospace,monospace;text-transform:uppercase}
-.foot{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 32px;font-size:13px;color:var(--mut)}
-.foot a{color:var(--mut)}
-/* sync status in the header: a button inside the apps, plain text on the web */
-.savebtn{background:none;border:0;padding:0;color:#dfe6ff;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:24px;text-align:right}
-#syncCard.flash{outline:3px solid var(--focus);outline-offset:3px}
-/* the main screen: what to do next, the goal, what you achieved */
+.syerr{color:var(--red);font-weight:600;margin-top:10px}
+#syCode{flex:1 1 12em;font-family:"JetBrains Mono",ui-monospace,monospace;text-transform:uppercase}
+.sy-ok{color:var(--ok)}.sy-err{color:var(--red)}
+.two{margin:0 0 14px}.two dt{font-weight:700;margin-top:10px}.two dd{margin:0}
+.steps{margin:0 0 12px;padding-left:1.4em;display:grid;gap:6px}
+.small{font-size:14px;margin:12px 0 0}
+/* the screens */
 [hidden]{display:none!important}
-.homebtn{float:right;margin:8px 0 0 20px;background:none;color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:10px;padding:8px 16px;min-height:44px;font-weight:600}
-body.athome .homebtn{visibility:hidden}
-body.athome #jbHome{color:var(--blueink)}
-.home{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:16px;align-items:start}
-.home h2{margin:0}
-.home h2:focus,.ws:focus{outline:none}
-.home>h2,.home>.wide,.home>.note{grid-column:1/-1}
-.home .note .btn{margin-top:14px}
-.home .note p{max-width:68ch}
-.home .jobs{margin-top:10px}
+.page{display:grid;gap:16px;max-width:800px}
+.page>*{margin:0}
+.page h2{font-size:20px;line-height:1.25;letter-spacing:-.01em;margin:0 0 8px}
+.page .card>:last-child,.page section>p:last-child{margin-bottom:0}
+.page .note p{max-width:68ch}.page .note .btn{margin-top:14px}
+.page.p-jobs{gap:24px;margin-top:0;grid-template-columns:minmax(0,1fr);max-width:none}.page.p-jobs .jobs{margin-top:10px}
+.newer{padding-top:12px}.tip{display:flex;flex-wrap:wrap;align-items:center;gap:14px}.page .tip>p{flex:1 1 11em;margin:0}
+.wel{display:grid;gap:14px;padding-top:min(8vh,60px)}.page .wel h2{font-size:clamp(28px,7vw,38px);line-height:1.08;margin:0}.wel p,.wel ol{margin:0}.wel .btn{justify-self:start}
+@media(min-width:901px){.page.p-home{grid-template-columns:1fr 1fr;max-width:none}.page.p-home>:is(.note,.tip){grid-column:1/-1}.page.p-progress,.page.p-settings{grid-template-columns:1fr 1fr;max-width:none}}
 .certs{list-style:none;margin:0;padding:0;font-size:13px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(8.2em,30%)),1fr));gap:6px}
 .certs li{align-content:start;line-height:1.3;border:1px dashed var(--line);border-radius:10px;padding:8px 6px;display:grid;color:var(--mut)}
 .certs li.got{background:var(--note);color:var(--noteink);border:1px solid transparent}
 .certs b{line-height:1.25}
-body:not(.athome) #reset{display:none}
-#reset{display:block;margin-top:16px}
 dialog.ask{border:1px solid var(--edge);border-radius:16px;padding:22px;width:min(420px,calc(100vw - 32px));background:var(--panel);color:var(--ink)}
 dialog.ask::backdrop{background:rgba(10,14,25,.55)}
-details.labs summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-top:1px solid var(--line)}details.labs summary h3{margin:0}details.labs summary h3::before{content:"+ ";color:var(--blueink)}details.labs[open] summary h3::before{content:"\2212\20"}
-/* during a job the header makes room for the work */
-@media(min-width:901px){
-  body:not(.athome) .top{padding-top:12px}body:not(.athome) .toprow{align-items:center}body:not(.athome) .sub{display:none}
-  body:not(.athome) h1{font-size:30px;display:inline-block;line-height:44px}body:not(.athome) .homebtn{margin-top:0}body:not(.athome) .route{margin-top:4px;height:84px}
-}
-/* phone and narrow windows: job bar at the bottom, job list as a bottom sheet */
-.jobbar{display:none}
+details.labs summary small{color:var(--mut);font-size:14px;text-align:right}details.labs .jobs{margin-bottom:16px}details.labs summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;min-height:52px;border-top:1px solid var(--line)}details.labs summary h3{margin:0}details.labs summary h3::before{content:"+ ";color:var(--blueink)}details.labs[open] summary h3::before{content:"\2212\20"}
+/* phone and narrow windows: the tabs at the bottom, where your thumb is */
 @media(max-width:900px){
-  html{scroll-padding-bottom:92px}
-  body{padding-bottom:76px}
-  .side .stg{display:none} /* the job list is one tap away in the bar, the practice links are in the checklist */
-  body:not(.athome) .top{padding:8px 16px}
-  body:not(.athome) .toprow>div:first-child,body:not(.athome) .route,body:not(.athome) #xptext{display:none}
-  body:not(.athome) .me{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;flex:1}body:not(.athome) .me .xp{flex:1 1 60px}
-  .jobbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:12px;align-items:center;justify-content:space-between;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(10,14,25,.08)}
-  .jobbar div{display:grid;min-width:0;flex:1}
-  .jobbar .xbtn{margin:0 -4px 0 -10px}
-  .homebtn{display:none}
-  .jobbar small{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .jobbar b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .jobbar .btn{flex:none}
-  body.kb .jobbar{display:none}
-  body.kb{padding-bottom:0}
+  .topbar{min-height:56px;padding:4px 0}
+  h1{font-size:22px}
+  .rank{font-size:16px;padding-bottom:12px}
+  .route{height:80px}
+  main{padding-top:16px}
+  .tabs{position:fixed;inset:auto 0 0 0;z-index:20;gap:0;background:var(--bg);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));--focus:var(--blueink)}
+  .tabs button{flex:1 1 auto;flex-direction:column;justify-content:center;gap:2px;font-size:14px;line-height:1.2;color:var(--mut);padding:4px 2px;min-height:52px;min-width:0}
+  .tabs button[aria-current]{background:none;color:var(--blueink);font-weight:800}.tabs button[aria-current] svg{stroke-width:2.6}
+  .tabs svg{width:24px;height:24px}
+  :root:is([data-scr=home],[data-scr=jobs],[data-scr=progress]){scroll-padding-bottom:84px}:root:is([data-scr=home],[data-scr=jobs],[data-scr=progress]) body{padding-bottom:70px}
+  .wel .btn{justify-self:stretch}
 }
-dialog.sheet{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:none;max-height:85dvh;border:0;border-radius:18px 18px 0 0;padding:6px 16px calc(18px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);overflow:auto;overscroll-behavior:contain}
-dialog.sheet[open]{animation:up .22s ease-out}
-dialog.sheet::backdrop{background:rgba(10,14,25,.55)}
-@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
-.grip{width:40px;height:4px;border-radius:2px;background:var(--line);margin:6px auto 8px}
-.shhead{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.shhead h3{margin:0}
-.xbtn{border:0;background:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
-.xbtn svg{width:22px;height:22px}
-.stabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
-.stabs button{flex:1 1 30%;min-width:min-content;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:4px 2px;font-size:13px;font-weight:600;display:grid;line-height:1.2}
-.stabs button small{font-weight:400;color:var(--mut);font-size:11px}
-.stabs button.sel{border-color:var(--blueink);box-shadow:inset 0 -3px 0 var(--blueink)}
-.stabs button.lock{opacity:.8}
-.sheet .role{margin:12px 0 2px}
-/* phone header: one row for title and rank, no tagline, shorter route */
-@media(max-width:600px){
-  .top{padding:14px 16px 4px}
-  .toprow{align-items:center;gap:6px 14px}
-  h1{font-size:28px}
-  .sub{display:none}
-  .me{min-width:0;flex:1 1 120px}
-  .rank{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .meta{font-size:12px;white-space:nowrap;overflow:hidden}
-  .meta .stg{display:none}
-  .route{height:84px;margin-top:6px}
-  .route text{font-size:12px}
-  main{padding-top:18px}
-}
+@media(max-width:600px){.route text{font-size:12px}}@media(max-width:400px){.topbar{gap:2px}.ib{width:44px}}
 @media(max-width:380px){.route text{font-size:11px}}
-@media(max-width:350px){.route text{font-size:10px}.toprow{gap:6px 8px}}
+@media(max-width:350px){.route text{font-size:10px}}
 /* lessons, cloud admin, writing, conversations and the real-world checklist */
 .lesson{margin-bottom:16px;max-width:76ch}
 .lesson h4{margin:16px 0 6px;font-size:16px}
@@ -359,33 +319,28 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
 .lab input{width:24px;height:24px;margin:2px 0;accent-color:var(--blue)}
 .lab label{font-weight:700;display:block;padding:1px 0}
 .lab p{margin:2px 0 4px}
-@media(prefers-reduced-motion:reduce){.pt,.xp i{transition:none}dialog.sheet[open]{animation:none}}
+@media(prefers-reduced-motion:reduce){.pt{transition:none}}
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="toprow">
-    <div>
-      <h1>Escalation</h1>
-      <button class="homebtn" id="homeGo">Home</button>
-      <p class="sub">From your first PC to running the whole network.</p>
-    </div>
-    <div class="me" aria-live="polite">
-      <div class="rank" id="rank">Trainee</div>
-      <div class="xp" role="progressbar" aria-label="Stage progress" id="xpbar"><i id="xpfill" style="width:0%"></i></div>
-      <div class="meta"><span id="xptext">0 XP</span><span id="save">Saved in this browser</span></div>
-    </div>
+  <div class="topbar">
+    <button class="ib" id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>Back</button>
+    <h1 id="ttl" tabindex="-1">Escalation</h1>
+    <nav class="tabs" id="tabs" aria-label="Screens">
+      <button data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z"/></svg>Home</button>
+      <button data-tab="jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17"/></svg>Jobs</button>
+      <button data-tab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>Progress</button>
+    </nav>
+    <button class="ib" id="cloud" hidden></button>
+    <button class="ib" id="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M10.4 3h3.2l.5 2.5 1.9 1.1 2.4-.8 1.6 2.8-1.9 1.7v2.2l1.9 1.7-1.6 2.8-2.4-.8-1.9 1.1-.5 2.5h-3.2l-.5-2.5L8 16.200l-2.400.8L4 14.200l1.900-1.700v-2.200L4 8.600l1.600-2.800 2.400.8 1.900-1.100z"/></svg></button>
   </div>
-  <div class="route"><svg id="route" role="group" aria-label="Career route"></svg></div>
+  <div class="hero"><div class="route"><svg id="route" role="group" aria-label="Career route"></svg></div><p class="rank" id="rank">Trainee</p></div>
 </header>
 <main>
-  <section id="home"></section>
-  <section class="ws" id="ws" aria-live="polite" hidden><p class="muted">Loading the help desk…</p></section>
-  <aside class="side" id="side"></aside>
+  <section class="page" id="page"></section>
+  <section class="ws" id="ws" aria-live="polite" hidden></section>
 </main>
-<p class="foot">Every person, company, domain and address in this game is made up. Contoso is Microsoft's own sample company name. The certificates are game certificates. The linked real-world names show where to practise each skill next.<span id="ver"></span><button class="mini" id="reset">Reset progress</button></p>
-<nav class="jobbar" id="jobbar" aria-label="Home and jobs"><button class="xbtn" id="jbHome" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button><div><small id="jbStage"></small><b id="jbJob"></b></div><button class="btn" id="jbOpen" aria-haspopup="dialog">Jobs</button></nav>
-<dialog class="sheet" id="sheet" aria-labelledby="shTitle"></dialog>
 <dialog class="ask" id="ask" aria-labelledby="askT"></dialog>
 <script src="data.js"></script>
 <script src="ps.js"></script>

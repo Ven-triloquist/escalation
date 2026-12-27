@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0
+
+- **Separate screens.** Home shows your next job, your goal and the daily shift. All jobs are under Jobs and your scores and certificates are under Progress. On a phone the buttons are at the bottom, on a PC in the blue bar.
+- **Find what to retry.** At the top of Jobs, "Try again" lists every job and exam you didn't pass and can play again, from all stages. Below it, each stage shows what you passed, what you didn't start yet and what is still locked. Tap a job to read its lesson and play it.
+- **Sync is a cloud at the top.** It shows whether sync is off, up to date, working or failed. Tap it for your code and everything else about sync. It's no longer under every page.
+- **A welcome page for new players.** It says in three steps how the game works. If you already play on another device, you can type your code there before you start. You won't see this page if you already have progress.
+- **Connecting a device can't wipe your progress.** If both have progress, the game shows both and asks what to keep. Before, a device you had once reset could erase the other one.
+- **A job gets the whole screen,** with a Back button that returns to where you came from. The job waits with its clock stopped.
+- **Settings behind the gear.** How the game works, updates, sync, the small print and the reset button.
+
 ## 0.12.0
 
 - **Build a workstation in 3D.** You see a real board, case and parts. Turn the CPU until its corner matches, choose the memory slots and find the right socket for each power plug. Drag sideways to look around.

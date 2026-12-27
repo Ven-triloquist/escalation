@@ -10,12 +10,23 @@ const must = (x, what) => { if (!x) throw new Error("not found: " + what); retur
 const btn = (sel, t) => must(qa(sel).find(b => b.textContent.trim() === t.trim()), `${sel} "${t}"`);
 const over = () => !!q(".res .big");
 
-if (window.MODE === "account" || window.MODE === "reset") { // the Claude artifact: another browser saved different progress to the account
+if (/^(account|reset|wait)$/.test(window.MODE)) { // the Claude artifact: another browser saved different progress to the account
   const s = o => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null, ...o });
-  localStorage.setItem(KEY, JSON.stringify(s({ done: { parts: 90 }, xp: 90 })));
+  if (window.MODE !== "wait") localStorage.setItem(KEY, JSON.stringify(s({ done: { parts: 90 }, xp: 90 })));
   window.CLOUD = s({ done: { bench: 80 }, xp: 80, daily: { "2026-12-20": 88 } });
   if (window.MODE === "reset") window.CLOUD = s({ gen: 1, done: { [window.MODE]: 1 } }); // progress was reset in another browser
   window.claude = { use: async n => n === "user" ? { id: async () => "u1" } : { doc: () => ({ get: async () => (await w(400), { exists: true, data: () => ({ state: window.CLOUD }) }), set: async v => { window.CLOUD = v.state; } }) } };
+}
+
+if (window.MODE === "sync") { // the apps: a stand-in for the sync server, shared between reloads
+  window.chrome = window.chrome || {}; try { window.chrome.webview = {}; } catch (e) { /* set below */ }
+  window.NET = true;
+  window.fetch = async (u, o = {}) => {
+    await w(+localStorage.slow || 20); if (window.BAD && (o.method || "GET") === window.BAD[0]) return window.BAD[1] === 200 ? { ok: true, status: 200, json: async () => JSON.parse("<html>") } : { ok: false, status: window.BAD[1], json: async () => ({}) }; if (!window.NET) throw new TypeError("Failed to fetch");
+    const k = "srv-" + u.split("/").pop();
+    if (o.method === "PUT") { localStorage.setItem(k, o.body); return { ok: true, status: 200, json: async () => ({ ok: true }) }; }
+    const v = localStorage.getItem(k); return { ok: !!v, status: v ? 200 : 404, json: async () => JSON.parse(v) };
+  };
 }
 
 addEventListener("load", async () => {
@@ -155,17 +166,19 @@ addEventListener("load", async () => {
       });
     }
   };
-  // The map shows a stage, the list opens the job. On a phone that list is the bottom sheet. The game may ask first when a job is still open.
+  // Back to a tab, then Jobs, then the row in its stage. The game may ask first when a job is still open.
+  const title = () => q("#ws").hidden || !q(".wsh") ? "" : q("#ttl").textContent, at = () => document.documentElement.dataset.scr;
   const yes = async () => { if (q("#ask").open) { await w(450); q("#askY").click(); } };
+  const tab = async t => { while (!q("#tabs").offsetWidth) q("#back").click(); q(`[data-tab="${t}"]`).click(); await w(20); };
   const pickJob = async (st, sel, lose = true) => {
-    q(`.st[data-st="${st}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    must(q((q("#sheet").open ? "#sheet " : "#side ") + sel), sel).click();
+    await tab("jobs"); const d = q(`details[data-s="${st}"]`); if (!d.open) q(`details[data-s="${st}"] summary`).click();
+    must(d.querySelector(sel), sel).click();
     if (lose) await yes();
   };
   const begin = () => { const b = q("#brGo"); if (b) { if (qa(".lesson dt").length < 3) throw new Error("thin lesson"); b.click(); } };
   const expect = (what, min) => { const s = +q(".res .big").textContent; if (s < min) throw new Error(`${what}: scored ${s}, expected ${min} or more with the right answers`); return s; };
 
-  const home = () => !q("#home").hidden && q("#ws").hidden, go = async () => { if (!home()) { q("#jbHome").click(); await w(20); } if (!home()) throw new Error("no main screen"); };
+  const home = () => at() === "home" && !q("#page").hidden && q("#ws").hidden, go = async (t = "home") => { await tab(t); if (at() !== t) throw new Error("no " + t); };
   const MODES = {
     home: async () => { // the main screen: start, back gesture, a job that stays open, a clock that stands still
       const is = (x, what) => { if (!x) throw new Error("main screen: " + what); log.push(what + ": ok"); };
@@ -173,28 +186,31 @@ addEventListener("load", async () => {
       const step = +(sessionStorage.step || 0); sessionStorage.step = step + 1; log.push(...JSON.parse(sessionStorage.log || "[]")); addEventListener("pagehide", () => { sessionStorage.log = JSON.stringify(log); });
       const J = G.stages[0].jobs, all = i => Object.fromEntries(G.stages.slice(0, i).flatMap(s => s.jobs).map(j => [j.id, 95]));
       if (step === 0) {
-        is(home() && /Your career starts here/.test(q("#home").textContent) && q("#hmGo").textContent === "Start", "a new player starts on the main screen");
-        q("#hmGo").click(); is(!home() && q(".wsh h2").textContent === J[0].title, "Start opens the first job");
-        q("#brGo").click(); const node = q(".eng").firstElementChild; history.back(); await w(60); is(home(), "back goes to the main screen");
-        q("#hmGo").click(); is(!home() && q(".eng").firstElementChild === node, "the open job is still there");
-        q("#jbHome").click(); await w(60); q("#jbOpen").click(); await w(20); history.back(); await w(60); is(home() && !q("#sheet").open, "back closes the job list on the main screen");
-        q("#jbOpen").click(); await w(20); q(`#sheet [data-job="${J[1].id}"]`).click(); await w(60); is(!home() && !q("#sheet").open && q(".wsh h2").textContent === J[1].title, "a job picked from the list opens");
-        q("#jbOpen").click(); await w(20); q(`#sheet [data-job="${J[2].id}"]`).click(); await w(60); is(!home() && q(".wsh h2").textContent === J[2].title, "a second job picked from the list opens");
-        history.back(); await w(60); is(home(), "one step back from there is the main screen");
-        return set({ done: { [J[0].id]: 70 }, xp: 70, cur: { t: "job", id: J[0].id } });
+        is(at() === "welcome" && /from zero/.test(q("#page").textContent) && !q("#tabs").offsetWidth && !q("#wlCode"), "a new player gets the welcome page");
+        q("#wlGo").click(); is(at() === "work" && title() === J[0].title, "Start opens the first job");
+        q("#brGo").click(); const node = q(".eng").firstElementChild; history.back(); await w(60); is(home() && q("#home .note, .note .who").textContent === "Paused", "back goes to the main screen");
+        q("#hmGo").click(); is(title() === J[0].title && q(".eng").firstElementChild === node, "the open job is still there");
+        q("#back").click(); await w(60); is(home() && history.state.d === 0, "the Back button does the same");
+        await tab("jobs"); is(at() === "jobs" && /Paused/.test(q("#page h2").textContent) && qa(`[data-job="${J[0].id}"]`)[0].textContent.includes("Continue"), "a paused job is on top of the list"); await tab("progress"); await tab("jobs"); is(history.state.d === 1, "tabs don't pile up"); history.back(); await w(60); is(home(), "back from a tab goes home");
+        await pickJob(0, `[data-job="${J[1].id}"]`); await w(60); is(title() === J[1].title, "a job picked from the list opens"); history.back(); await w(60); is(at() === "jobs" && document.activeElement.dataset.job === J[1].id, "back goes to the list, at that job");
+        q("#gear").click(); await w(60); is(at() === "settings" && /made up/.test(q("#page").textContent) && !q("#stSync") && /Saved/.test(q("#save").textContent), "settings"); history.back(); await w(60); is(at() === "jobs", "back from settings goes to the screen before it");
+        q('details[data-s="4"] summary').click(); is(/Locked\. Pass the .+ exam first/.test(q('details[data-s="4"]').textContent) && !q('details[data-s="4"] .jb:not([disabled])'), "a locked stage says how to open it");
+        q('[data-tab="home"]').click(); q('[data-tab="jobs"]').click(); q('[data-tab="home"]').click(); q('[data-tab="progress"]').click(); await w(120); is(at() === "progress" && history.state.d === 1, "fast taps keep Back right"); history.back(); await w(60); is(home(), "one step back is Home");
+        localStorage.removeItem("escalation-tip-moved"); history.pushState({ page: 1 }, ""); return set({ done: { [J[0].id]: 70 }, xp: 70, cur: { t: "job", id: J[0].id } });
       }
       if (step === 1) {
-        await w(60); is(history.state === null, "after a restart no old page is left to go back to");
-        is(home() && q("#home .note b").textContent === J[1].title, "a passed job is not started again");
-        is(q(`#home [data-job="${J[0].id}"]`) && /Pass \d+ more jobs/.test(q("#home").textContent), "goal and lowest score");
-        q("#hmGo").click(); return set({ done: { [J[0].id]: 70, [J[2].id]: 41 }, xp: 111, cur: { t: "job", id: J[2].id } });
+        await w(60); let pops = 0; addEventListener("popstate", () => pops++); is(history.state.d === 0, "after a restart you are at the first page"); history.forward(); await w(60); is(pops === 1, "and no old page is left to go back to");
+        is(/separate screens/.test(q("#page").textContent), "someone who already played hears about the new screens"); q("#tipOk").click(); is(!q("#tipOk"), "once");
+        is(home() && q("#page .note b").textContent === J[1].title, "a passed job is not started again");
+        is(/Pass \d+ more jobs/.test(q("#page").textContent), "the goal");
+        q("#hmGo").click(); return set({ done: { [J[0].id]: 70, [J[2].id]: 41 }, exams: { 0: 55 }, xp: 111, cur: { t: "job", id: J[2].id } });
       }
-      if (step === 2) { is(q("#home .note b").textContent === J[2].title && /best is 41, you need 60/.test(q("#home .note").textContent), "the job you left comes first, with its score"); return set({ stage: 0, done: all(1), cur: { t: "job", id: J[0].id } }); }
-      if (step === 3) { is(/Only the/.test(q("#home").textContent) && /exam/.test(q("#home .note b").textContent), "the exam is next"); return set({ stage: 3, done: all(3), exams: { 0: 90, 1: 80, 2: 75 } }); }
+      if (step === 2) { is(!q("#tipOk") && q("#page .note b").textContent === J[2].title && /best is 41, you need 60/.test(q("#page .note").textContent), "the job you left comes first, with its score"); await tab("jobs"); is(q("#page section h2").textContent === "Try again" && q("#page section").querySelectorAll(".jb").length === 1 && /Best 41, you need 60/.test(q("#page section").textContent) && /Passed, best 70/.test(q("#page").textContent) && /Pass all 4 jobs first/.test(q("#page").textContent), "failed, passed and locked can be told apart"); q("#page section .jb").click(); is(title() === J[2].title && q("#brGo"), "Try again opens the lesson first"); await tab("jobs"); await w(60); return set({ stage: 0, done: all(1), exams: { 0: 55 }, cur: { t: "job", id: J[0].id } }); }
+      if (step === 3) { let pops = 0; addEventListener("popstate", () => pops++); await w(60); history.forward(); await w(60); is(pops === 1, "a reload in Jobs steps back to Home"); history.back(); await w(60); is(/Only the/.test(q("#page").textContent) && /exam/.test(q("#page .note b").textContent), "the exam is next"); is(/Play these again first/.test(q("#page").textContent) && qa("#page [data-job]").length === 3, "a failed exam names the jobs to play again"); await tab("jobs"); q("#page section .jb[data-exam]").click(); is(/exam/.test(title()), "a failed exam is two taps away"); return set({ stage: 3, done: all(3), exams: { 0: 90, 1: 80, 2: 75 } }); }
       if (step === 4) {
-        is(qa(".certs .got").length === 3 && !/New in earlier/.test(q("#home").textContent), "three certificates"); q("#dailyGo").click(); await w(3500); const t = q("#shClock").textContent; q("#jbHome").click(); await w(20000);
+        await tab("progress"); is(qa(".certs .got").length === 3, "three certificates"); await tab("jobs"); is(!/New in earlier/.test(q("#page").textContent), "nothing new in earlier stages"); await go(); q("#dailyGo").click(); await w(3500); const t = q("#shClock").textContent; q("#back").click(); await w(20000);
         is(home() && q("#shClock").textContent === t && t !== "Shift 0:00", "the shift clock stands still"); q("#hmGo").click(); await w(3500); is(q("#shClock").textContent !== t, "and runs again");
-        q('.jb[data-job]:not([disabled])').click(); await go(); q("#reset").click(); await yes(); is(home() && !Object.keys(save().done).length && /starts here/.test(q("#home").textContent) && save().gen === 1, "reset ends on the main screen");
+        await pickJob(0, `[data-job="${J[0].id}"]`); await go(); q("#gear").click(); q("#reset").click(); await w(30); history.back(); await w(60); is(!q("#ask").open && at() === "settings", "back closes a question first"); q("#reset").click(); await yes(); await w(60); is(home() && !Object.keys(save().done).length && /Your first job/.test(q("#page").textContent) && save().gen === 1 && history.state.d === 0, "reset ends on the main screen");
         return set({ stage: 3, done: { ...all(3) }, exams: { 0: 90, 1: 80, 2: 75 } });
       }
       if (step === 5) {
@@ -202,24 +218,24 @@ addEventListener("load", async () => {
         const s = () => { const [m, x] = q("#tTime").textContent.split(" ")[0].split(":"); return m * 60 + +x; }, a0 = s(); q("#tHelp").click(); await pickJob(0, `[data-job="${J[0].id}"]`, false); await w(20000); q("#askN").click(); await w(1500); is(s() - a0 < 5, "the server clock waits for the question"); const a = s(); await go(); await w(60000); q("#hmGo").click(); await w(2000); is(s() - a < 8, "the server clock stands still");
         const old = all(6); delete old.mailflow; return set({ stage: 4, finished: true, done: old, exams: Object.fromEntries(G.stages.map((s, i) => [i, 90])) });
       }
-      is(/You reached the top/.test(q("#home").textContent) && q("#hmGo").textContent === "See your career", "after the last exam"); is(q('#home [data-job="mailflow"]') && /New in earlier stages/.test(q("#home").textContent), "a job that was added later is pointed out"); q("#hmGo").click(); is(q(".cert") && !home(), "the career page opens");
+      is(/You reached the top/.test(q("#page").textContent) && q("#hmGo").textContent === "See your career" && /1 new job/.test(q("#page").textContent), "after the last exam"); await tab("jobs"); is(q('#page section [data-job="mailflow"]') && /New in earlier stages/.test(q("#page").textContent), "a job that was added later is pointed out"); await go(); q("#hmGo").click(); is(q(".cert") && !home(), "the career page opens"); q("#replay").click(); await w(60); is(at() === "jobs" && q('details[data-s="0"]').open, "and replay opens the first stage");
     },
     career: async () => { // a new player, start to finish, then every job again for the other random sets
-      q("#hmGo").click();
-      for (let n = 0; q(".wsh h2") && n < 80; n++) {
-        const t = q(".wsh h2").textContent, j = byTitle[t];
+      q("#wlGo").click();
+      for (let n = 0; title() && n < 80; n++) {
+        const t = title(), j = byTitle[t];
         if (j) must(q("#brGo"), "lesson before " + t); begin();
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
         must(q("#rsNext"), "next button after " + t).click(); await w(5);
       }
-      if (!save().finished || !(save().exams[G.stages.length - 1] >= 70) || !/Full administrator/.test(q("#rank").textContent)) throw new Error("the career did not finish");
+      if (!save().finished || !(save().exams[G.stages.length - 1] >= 70) || !/Full administrator/.test(q("#rank").textContent) || localStorage.getItem("escalation-tip-moved") !== "1") throw new Error("the career did not finish");
       for (const j of jobs) for (let n = 0; n < 12; n++) {
-        await pickJob(G.stages.findIndex(s => s.jobs.includes(j)), `[data-job="${j.id}"]`); await PLAY[j.kind](j); expect(j.title + " again", 95);
+        await pickJob(G.stages.findIndex(s => s.jobs.includes(j)), `[data-job="${j.id}"]`); begin(); await PLAY[j.kind](j); expect(j.title + " again", 95);
       }
       await go(); q("#dailyGo").click(); await PLAY.shift(); log.push("Daily shift: " + expect("Daily shift", 95));
-      q(".jb[data-job]").click(); await w(3000); // leaving right after a shift must not bring its result back
+      await pickJob(0, "[data-job]"); await w(3000); // leaving right after a shift must not bring its result back
       if (over()) throw new Error("the shift result came back over another job");
-      await go(); q("#readyGo").click(); q("#lab-parts").click(); q("#lab-parts-2").click(); if (qa("#cvL li").length) throw new Error("two of three tasks already give a CV line"); q("#lab-parts").click(); q("#lab-parts-2").click();
+      await go("progress"); q("#readyGo").click(); q("#lab-parts").click(); q("#lab-parts-2").click(); if (qa("#cvL li").length) throw new Error("two of three tasks already give a CV line"); q("#lab-parts").click(); q("#lab-parts-2").click();
       qa("[data-lab]").forEach((x, k, all) => q(`#${all[k].id}`).click());
       if (qa("#cvL li").length < 30 || !/good base/.test(q("#ws").textContent) || Object.values(save().labs).some(v => v <= 0)) throw new Error("the checklist does not add up");
       q("[data-lab]").click(); if (save().labs.build >= 0) throw new Error("unticking was not saved");
@@ -230,9 +246,12 @@ addEventListener("load", async () => {
       if (!sessionStorage.again) { sessionStorage.again = 1; location.reload(); return "reload"; }
       const cmds = ["ls", "cat", "cat nope", "cd ..", "grep x", "find", "head", "wc", "check", "ping", "nslookup", "tracert", "netsh", "arp -a", "route", "curl", "systemctl", "systemctl restart x", "kill 1", "journalctl", "sed -i s/a/b/ x", "openssl", "certbot", "hint", "help", "submit x", "Get-Service", "Get-ADUser -Filter *", "Get-ADUser x", "Get-Service | Stop-Service", "Search-ADAccount -LockedOut -WhatIf | Unlock-ADAccount", "x | y", "Where-Object {", "Get-ChildItem D:\\\\Shares -Recurse | Remove-Item", "Import-Csv x", "ForEach-Object", "answer x", "Get-WinEvent"];
       for (const s of G.stages.keys()) for (const what of [...G.stages[s].jobs.map(j => `[data-job="${j.id}"]`), "#dailyGo"]) {
+        if (q("#ask").open) q("#askN").click(); // a player has to answer first too
         if (what[0] === "#") { await go(); q(what).click(); await yes(); } else await pickJob(s, what);
-        if (home() || q("#ask").open || q("#sheet").open) throw new Error("did not open: " + what);
+        if (!title() || q("#ask").open) throw new Error("did not open: " + what);
+        if (q("#brGo")) begin();
         for (let n = 0; n < 250; n++) {
+          if (at() !== "work") break; // the All jobs button after a result
           if (q("#scT") && !q("#scT").readOnly && n % 7 === 0) q("#scT").value = ["", "{", "foreach ($x in 1..5) { $x", "while ($true) { $a += 1 }", "$a = 'x'; while ($true) { $a += $a }", "dir", "Get-ChildItem D:\\ -Recurse", "while ($true) { 1..50000 }", "while ($true) { 'x' * 1000000 }", "$null = 5", "'" + "a".repeat(40) + "!' -match '^(a+)+$'", ":a while ($true) { break a }", "function f { f }; f", "Get-ADUser -Filter * | Remove-Item", "throw 'x'", "1/0", "Invoke-Command -ComputerName NOPE { hostname }"][n / 7 % 10];
           if (q("#tIn")) send(cmds[Math.floor(Math.random() * cmds.length)]);
           const b = qa("#ws button:not([disabled])").filter(b => !b.closest("[inert]") || b.id === "shPause"); if (b.length) b[Math.floor(Math.random() * b.length)].click();
@@ -245,11 +264,13 @@ addEventListener("load", async () => {
     phone: async () => {
       const is = (x, what) => { if (!x) throw new Error(what); log.push(what + ": ok"); }, all = i => Object.fromEntries(G.stages.slice(0, i).flatMap(s => s.jobs).map((j, k) => [j.id, 70 + k]));
       if (!sessionStorage.again) { sessionStorage.again = 1; localStorage.setItem(KEY, JSON.stringify({ v: 1, gen: 0, stage: 2, done: all(3), exams: { 0: 90, 1: 80 }, xp: 1, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null })); location.reload(); return "reload"; }
-      const phone = q("#jobbar").offsetWidth > 0, foot = () => phone ? q("#jobbar").getBoundingClientRect().top : innerHeight, seen = e => { const r = must(e, "element to see").getBoundingClientRect(); return r.top >= 0 && r.top < foot() && r.bottom <= foot() + 1; };
-      const title = () => q(".wsh h2") && q(".wsh h2").textContent, stage = id => G.stages.findIndex(s => s.jobs.some(j => j.id === id)), open = (id, lose) => pickJob(stage(id), `[data-job="${id}"]`, lose);
+      const tabs = q("#tabs").getBoundingClientRect(), phone = tabs.top > innerHeight / 2, foot = () => innerHeight, seen = e => { const r = must(e, "element to see").getBoundingClientRect(); return r.top >= -1 && r.top < foot() && r.bottom <= foot() + 1; };
+      const stage = id => G.stages.findIndex(s => s.jobs.some(j => j.id === id)), open = async (id, lose) => { await pickJob(stage(id), `[data-job="${id}"]`, lose); if (!q("#ask").open && q("#brGo")) begin(); };
       is(phone === (window.MODE === "phone"), "the window has the right size");
-      const map = i => q(`.st[data-st="${i}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })), list = () => phone ? q("#sheet") : q("#side");
-      map(4); is(home() && /Locked\. Pass the .+ exam first/.test(list().textContent), "a locked stage says how to open it"); if (phone) q("#shX").click(); await w(60);
+      const map = i => q(`.st[data-st="${i}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      q("#tipOk").click(); const tall = document.documentElement.scrollHeight; if (tall > Math.max(850, innerHeight)) throw new Error("Home is taller than a phone: " + tall); // a Pixel 9a shows about 850 is(document.documentElement.scrollWidth <= innerWidth, "nothing sticks out");
+      map(4); await w(60); is(at() === "jobs" && q('details[data-s="4"]').open && /Locked\. Pass the .+ exam first/.test(q('details[data-s="4"]').textContent), "the map opens a stage in Jobs");
+      scrollTo(0, 1e6); const lastRow = qa("#page summary").pop().getBoundingClientRect(); is(lastRow.bottom <= (phone ? tabs.top : innerHeight), "the tabs don't cover the last row");
       // the first job: every message and question is in view
       await open("build"); await w(30); const fits = (x, what) => { if (!seen(x)) throw new Error(what + " is out of sight"); };
       q('.part[data-id="power"]').click(); fits(q(".blog p"), "why it's the wrong part");
@@ -257,14 +278,14 @@ addEventListener("load", async () => {
       fits(q(".benchfig"), "the picture of the fault"); fits(q(".choice h3.q"), "the fault question"); if (!seen(qa(".choice .opt").pop()) && q(".benchfig").getBoundingClientRect().top > 2) throw new Error("its last answer is out of sight, and there was room"); fits(q(".choice .opt"), "its first answer"); log.push("every message in the first job in view: ok");
       // repairs: every answer is in view, also of the lowest button on screen
       await open("bench"); await w(30); const bench = title(), job = q(".cs");
-      map(1); is(title() === bench && q(".cs") === job && !q("#ask").open, "looking at another stage leaves the job alone"); if (phone) q("#shX").click(); await w(60);
+      await go(); map(1); await w(60); is(at() === "jobs" && !q("#ask").open, "looking at another stage"); q("#page .jb").click(); is(title() === bench && q(".cs") === job, "leaves the job alone"); await w(60);
       for (let m = 0; m < 3; m++) {
         for (let n = qa(".act[data-c]").length; n--;) { const a = q(`.act[data-c="${n}"]`); scrollBy(0, a.getBoundingClientRect().bottom - foot() + 2); a.click(); if (!seen(q(`.ans[data-k="c${n}"]`)) || q(`.act[data-c="${n}"]`).nextElementSibling !== q(`.ans[data-k="c${n}"]`)) throw new Error("answer out of sight, machine " + m); }
         fix(document, G.stages.flatMap(s => s.jobs).find(j => j.id === "bench").cases.find(c => c.title === q(".cs .note b").textContent)); if (!seen(q("#cn"))) throw new Error("next button out of sight"); if (m < 2) { q("#cn").click(); if (!seen(q(".cs .note b"))) throw new Error("new machine starts out of sight"); }
       }
       log.push("answers, next button and new machine in view: ok");
       // leaving
-      await open("parts", false); is(q("#ask").open && title() === bench, "asks before a job is lost"); q("#askY").click(); is(q("#ask").open, "a double tap is not an answer"); q("#askN").click(); is(title() === bench && q("#cn"), "staying keeps the job"); if (phone && q("#sheet").open) q("#shX").click(); await w(60);
+      await open("parts", false); is(q("#ask").open && at() === "jobs", "asks before a job is lost"); q("#askY").click(); is(q("#ask").open, "a double tap is not an answer"); q("#askN").click(); q("#page .jb").click(); is(title() === bench && q("#cn"), "staying keeps the job"); await w(60);
       await open("parts"); await w(30); is(title() && title() !== bench, "leaving opens the other job"); await open("bench", false); is(!q("#ask").open && title() === bench, "no question when nothing was done yet"); await w(60);
       // a failed quiz and exam
       const wrong = async () => { while (!over()) { const t = q("h3.q").textContent, o = qa(".opt"); (o.find(b => b.textContent !== QS.find(x => x.q === t && x.a.every(a => o.some(b => b.textContent === a))).a[0])).click(); if (!seen(q("#qn"))) throw new Error("Next is out of sight"); q("#qn").click(); await w(5); } };
@@ -285,7 +306,7 @@ addEventListener("load", async () => {
       // live shift: the desk comes into view, a new ticket doesn't move it
       await open("shift"); await w(50); scrollTo(0, 0); qa(".qt")[1].click(); is(seen(q(".pill[data-p=P4]")), "a tapped ticket shows its desk"); q(".pill[data-p=P2]").click(); const a = q(".act[data-c]"); a.scrollIntoView({ block: "center" }); const y = a.getBoundingClientRect().top; for (let n = 0; n < 60 && qa(".qt").length < 3; n++) await w(1000); is(qa(".qt").length === 3 && Math.abs(a.getBoundingClientRect().top - y) < 2, "a new ticket doesn't move the desk");
       const t = q("#shClock").textContent; await open("parts", false); await w(5000); is(q("#shClock").textContent === t, "the clock waits for the question"); await yes(); await w(60);
-      await go(); is([...q("#home").querySelectorAll("section")].length === 5 && q("#dailyGo") && q("#readyGo") && q("#reset").offsetWidth && !(phone && q("#side [data-job]").offsetWidth), "the main screen is short");
+      await go("progress"); is(document.documentElement.scrollWidth <= innerWidth && q(".stats"), "the progress screen");
       q("#readyGo").click(); is(qa("details.labs[open]").length === 1 && qa("details.labs").length === 6, "one stage of the checklist is open");
       const L = GAME.lessons.parts.know.join(" ").toLowerCase(); for (const x of ["without power", "before windows", "hazardous", "hdmi", "80 plus", "wrist strap", "pcie", "raid 1", "eps", "mini-itx", "so-dimm", "notch", "coin cell", "slows itself", "head cleaning", "upside down", "windows + p", "digitizer", "oled", "802.11ax", "usb-c", "modular", "rj45", "moving parts"]) is(L.includes(x), "the lesson teaches: " + x);
       await open("parts"); await w(60); const missed = []; for (let n = 0; n < 8; n++) { missed.push(q(".q").textContent); const it = GAME.stages[0].jobs.find(j => j.id === "parts").items.find(i => i.q === q(".q").textContent); qa(".opt").find(o => o.textContent !== it.a[0]).click(); q("#qn").click(); }
@@ -310,9 +331,62 @@ addEventListener("load", async () => {
       is(scores[0] === 88 && scores[1] === 88, "two mistakes give the same score in both: " + scores);
     },
     reset: async () => { // that save arrives while a job is already open behind the main screen
-      q("#hmGo").click(); const t = q(".wsh h2").textContent; q("#jbHome").click(); await w(1000);
-      if (!/: 0 of 43 steps/.test(q("#home").textContent) || q("#home .note b").textContent !== t || !/halfway/.test(q("#home .note").textContent)) throw new Error("the open job got mixed up: " + q("#home .note").textContent);
-      q("#hmGo").click(); if (home() || q(".wsh h2").textContent !== t) throw new Error("can't go back to the open job"); log.push("the open job survives a save from elsewhere");
+      q("#hmGo").click(); const t = title(); q("#brGo").click(); q("#back").click(); await w(1000);
+      await tab("progress"); const none = /0 of 43 steps/.test(q("#page").textContent); await tab("home"); if (!none || q("#page .note b").textContent !== t || !/halfway/.test(q("#page .note").textContent)) throw new Error("the open job got mixed up: " + q("#page .note").textContent);
+      q("#hmGo").click(); if (home() || title() !== t) throw new Error("can't go back to the open job"); log.push("the open job survives a save from elsewhere");
+    },
+    // The welcome page, a second device, the cloud and what it says. No score may get lost on the way.
+    sync: async () => {
+      const is = (x, what) => { if (!x) throw new Error(what); log.push(what + ": ok"); }, st = () => q("#cloud").dataset.st, until = async (f, what) => { for (let n = 0; !f(); n++) { if (n > 200) throw new Error("waited too long for: " + what); await w(50); } };
+      const s = o => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null, ...o }), C = "ABCDEFGHJK23", srv = o => localStorage.setItem("srv-" + C, JSON.stringify({ state: s(o) })), srvNow = () => JSON.parse(localStorage.getItem("srv-" + (localStorage.getItem("escalation-sync-code") || C))).state;
+      const step = +(sessionStorage.step || 0); sessionStorage.step = step + 1; log.push(...JSON.parse(sessionStorage.log || "[]")); addEventListener("pagehide", () => { sessionStorage.log = JSON.stringify(log); });
+      const again = async (o, tips = 1) => { localStorage.clear(); if (o) localStorage.setItem(KEY, JSON.stringify(s(o))); if (tips) for (const k of ["moved", "offer"]) localStorage.setItem("escalation-tip-" + k, "1"); }, reload = () => { location.reload(); return "reload"; };
+      const type = async c => { q("#syCode").value = c; q("#syCode").dispatchEvent(new Event("input")); q("#syGo").click(); await until(() => !q("#syGo") || q("#syGo").textContent === "Connect", "an answer about the code"); };
+      if (step === 0) { // a second device: the code before the first job. This one was reset once, the other never
+        is(at() === "welcome" && q("#wlCode"), "the welcome page asks for another device"); srv({ stage: 2, done: { build: 90, parts: 80 }, exams: { 0: 88, 1: 77 }, xp: 500 });
+        q("#wlCode").click(); await w(60); is(at() === "sync" && document.activeElement.id === "syCode", "you can type the code right away"); history.back(); await w(60); is(at() === "welcome", "back returns to the welcome page"); q("#wlCode").click();
+        await type("ABC"); is(/12 letters/.test(q("#syErr").textContent) && document.activeElement.id === "syCode" && q("#syCode").value === "ABC", "a wrong code can be corrected"); await type("ABCDEFGHJK99"); is(/No save found/.test(q("#syErr").textContent), "an unknown code"); window.NET = false; await type(C); is(/No connection/.test(q("#syErr").textContent), "no connection"); window.NET = true;
+        await type("abcd-efgh jk23"); is(/stage 3, 2 jobs and 2 exams/.test(q("#page").textContent) && save().done.build === 90, "the progress is here"); q("#syCont").click(); await w(60); is(home() && !q("#tipOk") && !q("#ofGo") && history.state.d === 0, "Continue goes to Home"); await until(() => st() === "ok", "synced");
+        await again({ gen: 2 }); srv({ stage: 2, done: { build: 90 }, exams: { 0: 88, 1: 77 }, xp: 500 }); return reload();
+      }
+      if (step === 1) { // reset here, never reset there: the higher counter used to win and wipe the other one
+        is(home() && !q("#wlGo"), "no welcome page after a reset"); q("#cloud").click(); q("#syHave").click(); await type(C); await until(() => st() === "ok", "synced"); is(save().done.build === 90 && srvNow().done.build === 90, "an empty device doesn't wipe the other save");
+        // the same with a job on the other device that isn't in the cloud yet: it may not see our counter as a reset
+        await again({ gen: 1, done: { build: 61 }, xp: 61, cur: { t: "job", id: "bench" } }); srv({ done: { parts: 80 }, xp: 80 }); return reload();
+      }
+      if (step === 2) {
+        q("#cloud").click(); q("#syHave").click(); await type(C); q("#syBoth").click(); await until(() => st() === "ok", "synced"); is(save().cur.id === "bench", "the job you were at stays"); const cloud = localStorage.getItem("srv-" + C);
+        await again({ done: { parts: 80, triage: 88 }, xp: 168 }); localStorage.setItem("srv-" + C, cloud); localStorage.setItem("escalation-sync-code", C); return reload();
+      }
+      if (step === 3) {
+        await until(() => st() === "ok", "synced"); for (const x of [save(), srvNow()]) if (x.done.triage !== 88 || x.done.build !== 61 || x.done.parts !== 80) throw new Error("the other device lost a job: " + JSON.stringify(x)); log.push("a device that was reset once doesn't wipe a job the other didn't sync yet: ok");
+        for (const [b, t] of [[["GET", 500], /answered 500/], [["GET", 200], /can't read/], [["PUT", 503], /answered 503/]]) { window.BAD = b; localStorage.setItem("srv-" + C, JSON.stringify({ state: s({ done: { parts: 5 }, xp: 5 }) })); if (at() !== "sync") q("#cloud").click(); q("#syNow").click(); await until(() => st() === "err", "an error"); is(t.test(q("#page").textContent) && save().done.triage === 88, "a server that fails: " + b); window.BAD = null; q("#syNow").click(); await until(() => st() === "ok", "synced"); }
+        localStorage.setItem("srv-" + C, JSON.stringify({ state: s({ done: { parts: "x", build: 99 } }) })); q("#syNow").click(); await w(200); is(save().done.parts === 80 && save().done.build === 99, "a damaged score doesn't count");
+        // turned off, or another code, while a slow answer is on its way
+        localStorage.slow = 1500; localStorage.setItem("srv-" + C, JSON.stringify({ state: s({ done: { bench: 77 }, xp: 77 }) })); q("#syNow").click(); await w(100); q("#syOff").click(); await yes(); is(document.activeElement.id === "syOn", "the keyboard goes to Turn on"); q("#syOn").click(); is(q(".sycode") && document.activeElement.id === "syCopy", "turning on works while an old request runs"); await w(9000); is(st() === "ok" && localStorage.getItem("escalation-sync-code") !== C && !save().done.bench && !srvNow().done.bench, "an answer for the old code doesn't count");
+        q("#syOff").click(); await yes(); q("#syHave").click(); q("#syCode").value = C; q("#syGo").click(); await w(100); q("#syX").click(); q("#syOn").click(); const mine = localStorage.getItem("escalation-sync-code"); await w(9000); is(localStorage.getItem("escalation-sync-code") === mine && !q("#syBoth"), "Cancel stops looking up a code");
+        await again({ cur: { t: "job", id: "build" } }, 0); return reload();
+      }
+      if (step === 4) { is(home(), "no welcome page when the first job was opened before"); await again(null); localStorage.setItem("escalation-sync-code", C); return reload(); }
+      if (step === 5) { is(home(), "no welcome page with a sync code"); await again({ gen: 3, done: { build: 61, bench: 75 }, xp: 136, cur: { t: "job", id: "parts" } }); srv({ stage: 1, done: { build: 90, parts: 70 }, exams: { 0: 88 }, xp: 500 }); return reload();
+      }
+      if (step === 6) { // both have progress
+        q("#cloud").click(); q("#syHave").click(); await type(C); is(q("#syBoth") && /stage 1, 2 jobs/.test(q("#page").textContent) && /stage 2, 2 jobs/.test(q("#page").textContent) && save().done.build === 61 && !localStorage.getItem("escalation-sync-code"), "asks before anything changes"); q("#syX").click(); is(q("#syHave") && save().done.build === 61, "cancel changes nothing");
+        q("#syHave").click(); await type(C); q("#syBoth").click(); await until(() => st() === "ok", "synced"); for (const x of [save(), srvNow()]) if (x.done.build !== 90 || x.done.bench !== 75 || x.done.parts !== 70 || x.exams[0] !== 88 || x.stage !== 1) throw new Error("lost a score: " + JSON.stringify(x)); log.push("the best of both, here and in the cloud: ok");
+        q("#syOff").click(); await yes(); is(!localStorage.getItem("escalation-sync-code") && st() === "off" && save().done.build === 90, "turning off keeps the progress");
+        srv({ done: { parts: 65 }, xp: 65 }); q("#syHave").click(); await type(C); q("#syTheirs").click(); is(q("#ask").open && /lose/.test(q("#ask").textContent), "replacing asks once more"); await yes(); await until(() => st() === "ok", "synced"); is(!save().done.build && save().done.parts === 65 && srvNow().done.parts === 65 && save().cur.id === "parts", "only the other save");
+        await again({ done: { build: 70 }, xp: 70 }, 0); localStorage.setItem("escalation-tip-moved", "1"); return reload();
+      }
+      if (step === 7) { // turning it on, and what the cloud shows
+        is(st() === "off" && /off/.test(q("#cloud").getAttribute("aria-label")) && q("#ofGo"), "sync is offered after the first job"); q("#ofNo").click(); is(!q("#ofGo"), "once"); q("#cloud").click(); q("#syOn").click(); await until(() => st() === "ok", "synced"); is(srvNow().done.build === 70 && q(".sycode"), "turned on"); await w(1200); is(document.activeElement.id === "syCopy", "the keyboard stays where it was");
+        localStorage.slow = 3000; q("#syNow").click(); await w(300); is(st() === "ok", "a short sync doesn't flicker"); await w(1500); is(st() === "busy", "a long one shows"); await until(() => st() === "ok", "done"); localStorage.slow = 20; window.NET = false; q("#syNow").click(); await until(() => st() === "err", "failed"); is(/safe on this PC/.test(q("#page").textContent), "a failure says your progress is safe"); q("#back").click(); await w(60); is(st() === "err" && /didn't work/.test(q("#cloud").title), "and shows on every tab"); window.NET = true; dispatchEvent(new Event("online")); await until(() => st() === "ok", "synced again");
+        const c = localStorage.getItem("escalation-sync-code"); await tab("home"); q("#hmGo").click(); q("#brGo").click(); const now = q(".eng").firstElementChild; localStorage.setItem("srv-" + c, JSON.stringify({ state: s({ done: { build: 99 }, xp: 99 }) })); dispatchEvent(new Event("online")); await w(200); is(save().done.build === 99 && q(".eng").firstElementChild === now, "a sync during a job leaves the job alone");
+        return;
+      }
+    },
+    wait: async () => { // Claude, a browser that never saw the game: the save is only in the account
+      if (at() !== "wait" || q("#wlGo")) throw new Error("the welcome page shows before the account is checked"); await w(1000);
+      if (!home() || !/Pass 3 more jobs/.test(q("#page").textContent)) throw new Error("the account save did not come in"); log.push("someone who plays elsewhere doesn't get the welcome page");
     },
     account: async () => {
       await w(1000); const s = save(), c = window.CLOUD;
@@ -321,7 +395,7 @@ addEventListener("load", async () => {
     }
   };
   let bad = "";
-  try { await w(50); if (await MODES[window.MODE]() === "reload") return; } catch (e) { bad = `${e.message} (in "${(q(".wsh h2") || {}).textContent}")`; }
+  try { await w(50); if (await MODES[window.MODE]() === "reload") return; } catch (e) { bad = `${e.message} (on "${at()}", "${q("#ttl").textContent}")`; }
   const pre = document.createElement("pre"); pre.id = "bot";
   pre.textContent = (bad || errs.length ? "FAIL\n" : "PASS\n") + log.join("\n") + (bad ? "\nSTOPPED: " + bad : "") + (errs.length ? "\nERRORS:\n" + [...new Set(errs)].join("\n") : "");
   document.body.append(pre);
