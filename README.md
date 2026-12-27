@@ -5,7 +5,7 @@ Six stages with 37 hands-on jobs and a certification exam each: PC building, a j
 writing tickets, a live helpdesk shift, Linux, networks, Active Directory, Microsoft 365 with Entra ID and Intune,
 Windows and phone repairs, broken servers, PowerShell scripts, dispatching, incidents, changes and phishing, and then
 Azure, hybrid identity, virtual machines, file servers, backup, security, monitoring, on-call work and projects.
-Every job starts with a short lesson. A checklist with three real tasks per skill turns practice into CV lines.
+Every job starts with a short lesson. An optional page, separate from the game, has three ideas per skill to try on real equipment. They turn practice into CV lines.
 Every run draws a new set of questions, tickets, faults and levels from bigger pools, and a daily shift
 changes every day.
 

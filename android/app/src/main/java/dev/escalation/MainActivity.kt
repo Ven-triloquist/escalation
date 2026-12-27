@@ -55,9 +55,11 @@ class MainActivity : Activity() {
                         if (Updater.busy) showUpdate(Updater.state) else Updater.check(this@MainActivity)
                         return true
                     }
-                    // Practice links (Steam, SadServers, ...) open in the phone's browser.
+                    // Practice links open in a browser tab on top of the game, so back returns to it. A null session is how a
+                    // Custom Tab is asked for without the androidx.browser library; other browsers just open the page.
                     if (url.scheme == "https" || url.scheme == "http") {
-                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                        val tab = Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) }
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, url).putExtras(tab)) }
                     }
                     return true
                 }

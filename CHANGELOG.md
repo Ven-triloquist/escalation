@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0
+
+- **The game stays a game.** Tasks for the real world no longer appear after every job or between the jobs. They have their own optional section at the bottom of the main screen, called Practise outside the game, which appears after your first exam. What you ticked is still there.
+- **Know your parts teaches before it asks.** The lesson now covers every question in the quiz, and the first lesson covers what the PC shows when it starts. In every quiz and exam, the questions you missed are in the next round, as long as you keep the game open.
+- **A promotion feels like one.** Your new rank gets its own yellow card.
+- **Colors you can read, in light and in dark.** Links on yellow notes, the red buttons, closed tickets, text fields and the squares on the dispatch board stand out better. The user you selected is blue instead of green, because green means right.
+- **A calmer start.** A new player no longer sees a list of zeros on the main screen.
+- **Safety first.** The PC lesson and tasks now say to unplug the power, and never to open the power supply itself.
+- **Links open on top of the game on Android,** so Back brings you straight back. This depends on your browser.
+
 ## 0.10.0
 
 - **Directory admin and Cloud admin: one request at a time.** The request stays in view while you work on it, with what you did last right below it. Tap a number to switch, and Done or Decline to go to the next one.

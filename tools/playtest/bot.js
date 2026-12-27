@@ -190,7 +190,7 @@ addEventListener("load", async () => {
         const s = () => { const [m, x] = q("#tTime").textContent.split(" ")[0].split(":"); return m * 60 + +x; }, a0 = s(); q("#tHelp").click(); await pickJob(0, `[data-job="${J[0].id}"]`, false); await w(20000); q("#askN").click(); await w(1500); is(s() - a0 < 5, "the server clock waits for the question"); const a = s(); await go(); await w(60000); q("#hmGo").click(); await w(2000); is(s() - a < 8, "the server clock stands still");
         const old = all(6); delete old.mailflow; return set({ stage: 4, finished: true, done: old, exams: Object.fromEntries(G.stages.map((s, i) => [i, 90])) });
       }
-      is(/do it for real/.test(q("#home").textContent) && q("#hmGo").textContent === "See your career", "after the last exam"); is(q('#home [data-job="mailflow"]') && /New in earlier stages/.test(q("#home").textContent), "a job that was added later is pointed out"); q("#hmGo").click(); is(q(".cert") && !home(), "the career page opens");
+      is(/You reached the top/.test(q("#home").textContent) && q("#hmGo").textContent === "See your career", "after the last exam"); is(q('#home [data-job="mailflow"]') && /New in earlier stages/.test(q("#home").textContent), "a job that was added later is pointed out"); q("#hmGo").click(); is(q(".cert") && !home(), "the career page opens");
     },
     career: async () => { // a new player, start to finish, then every job again for the other random sets
       q("#hmGo").click();
@@ -273,13 +273,16 @@ addEventListener("load", async () => {
       // live shift: the desk comes into view, a new ticket doesn't move it
       await open("shift"); await w(50); scrollTo(0, 0); qa(".qt")[1].click(); is(seen(q(".pill[data-p=P4]")), "a tapped ticket shows its desk"); q(".pill[data-p=P2]").click(); const a = q(".act[data-c]"); a.scrollIntoView({ block: "center" }); const y = a.getBoundingClientRect().top; for (let n = 0; n < 60 && qa(".qt").length < 3; n++) await w(1000); is(qa(".qt").length === 3 && Math.abs(a.getBoundingClientRect().top - y) < 2, "a new ticket doesn't move the desk");
       const t = q("#shClock").textContent; await open("parts", false); await w(5000); is(q("#shClock").textContent === t, "the clock waits for the question"); await yes(); await w(60);
-      await go(); is([...q("#home").querySelectorAll("section")].length === 4 && q("#dailyGo") && q("#readyGo") && q("#reset").offsetWidth && !(phone && q("#side [data-job]").offsetWidth), "the main screen is short");
+      await go(); is([...q("#home").querySelectorAll("section")].length === 5 && q("#dailyGo") && q("#readyGo") && q("#reset").offsetWidth && !(phone && q("#side [data-job]").offsetWidth), "the main screen is short");
       q("#readyGo").click(); is(qa("details.labs[open]").length === 1 && qa("details.labs").length === 6, "one stage of the checklist is open");
+      const L = GAME.lessons.parts.know.join(" ").toLowerCase(); for (const x of ["without power", "before windows", "hazardous", "hdmi", "80 plus", "wrist strap", "pcie", "raid 1", "eps", "mini-itx", "so-dimm", "notch", "coin cell", "slows itself", "head cleaning", "upside down", "windows + p", "digitizer", "oled", "802.11ax", "usb-c", "modular", "rj45", "moving parts"]) is(L.includes(x), "the lesson teaches: " + x);
+      await open("parts"); await w(60); const missed = []; for (let n = 0; n < 8; n++) { missed.push(q(".q").textContent); const it = GAME.stages[0].jobs.find(j => j.id === "parts").items.find(i => i.q === q(".q").textContent); qa(".opt").find(o => o.textContent !== it.a[0]).click(); q("#qn").click(); }
+      q("#rsRetry").click(); const back = []; for (let n = 0; n < 8; n++) { back.push(q(".q").textContent); q(".opt").click(); q("#qn").click(); } is(back.every(x => missed.includes(x)), "missed questions come back first");
     },
     laptop: () => MODES.phone(),
     reset: async () => { // that save arrives while a job is already open behind the main screen
       q("#hmGo").click(); const t = q(".wsh h2").textContent; q("#jbHome").click(); await w(1000);
-      if (!/0of 37 jobs/.test(q("#home").textContent) || q("#home .note b").textContent !== t || !/halfway/.test(q("#home .note").textContent)) throw new Error("the open job got mixed up: " + q("#home .note").textContent);
+      if (!/: 0 of 43 steps/.test(q("#home").textContent) || q("#home .note b").textContent !== t || !/halfway/.test(q("#home .note").textContent)) throw new Error("the open job got mixed up: " + q("#home .note").textContent);
       q("#hmGo").click(); if (home() || q(".wsh h2").textContent !== t) throw new Error("can't go back to the open job"); log.push("the open job survives a save from elsewhere");
     },
     account: async () => {

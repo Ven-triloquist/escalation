@@ -719,7 +719,7 @@ const interviewQs = [
     { t: "I reset it. I recognise the voice.", p: 0, f: "Voices can be faked, and a rushed manager is the oldest trick there is." },
     { t: "I refuse and tell him to come to the desk.", p: 1, f: "Safe, but not helpful. Offer the check that works by phone." }] },
   { s: "You have no work experience in IT. Why should we hire you?", c: [
-    { t: "I built a small lab at home with a server and two PCs. I can show you my notes on what broke and how I fixed it.", p: 3, f: "Proof beats promises. This is why the real-world checklist in this game matters: do them, keep notes, bring them." },
+    { t: "I built a small lab at home with a server and two PCs. I can show you my notes on what broke and how I fixed it.", p: 3, f: "Proof beats promises. Keep notes and photos of what you build or repair at home, and bring them." },
     { t: "I'm a fast learner and I love computers.", p: 1, f: "Every candidate says it. Follow it with something you learned last month and how." },
     { t: "I did a lot of quizzes and a helpdesk game.", p: 0, f: "Good practice, weak proof. Say what you did with your own hands." }] },
   { s: "What do you write in a ticket when you close it?", c: [
@@ -947,7 +947,7 @@ const stages = [
     real: [{ t: "PC Building Simulator 2", d: "relaxed hardware practice" }, { t: "Professor Messer A+ videos", d: "free course", u: "https://www.professormesser.com" }, { t: "Take apart an old PC", d: "nothing beats real screws" }],
     jobs: [
       { id: "build", kind: "build", title: "Build a workstation", intro: "A customer ordered a new office PC. Fit every part in a working order, then get it to boot." },
-      { id: "parts", kind: "quiz", title: "Know your parts", intro: "Eight quick questions every bench tech should answer without thinking. A new set every time you play.", items: partsQuiz, ask: 8 },
+      { id: "parts", kind: "quiz", title: "Know your parts", intro: "Eight quick questions about the parts in the lesson. What you miss comes back the next time.", items: partsQuiz, ask: 8 },
       { id: "bench", kind: "trouble", title: "Bench repairs", intro: "Three broken machines on your bench. Investigate before you replace anything. Every minute and every wrong part counts.", cases: benchCases, ask: 3 },
       { id: "interview", kind: "story", chat: "Interviewer", title: "The job interview", intro: "You want to move from the bench to the helpdesk. Seven questions that real interviewers ask. Pick what you would say.", items: interviewQs, ask: 7, end: "Think out loud, use real examples, and show how you treat people." }
     ], exam: exam0 },
