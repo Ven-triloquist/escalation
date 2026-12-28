@@ -5,6 +5,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const shuffle = (a, rnd = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const mean = (id, t) => (G.means && G.means[id] || {})[t] || "", withMean = (id, t) => mean(id, t) ? `${t} (${mean(id, t)})` : t;
+const adBtn = t => esc(t) + (mean("ad", t) ? `<small>${esc(mean("ad", t))}</small>` : "");
 const CASES = ["bench", "devices", "oncall", "shift"], checkMean = t => CASES.map(id => mean(id, t)).find(Boolean) || "";
 const choice = (attr, name, say) => `<button class="pill${say ? " say" : ""}" ${attr}>${say ? `<b>${esc(name)}</b><span>${esc(say)}</span>` : esc(name)}</button>`; // a choice with its meaning on the button
 const prioTag = p => `<span class="tag${p === "P1" ? " p1" : ""}">${p} ${G.prio[p][0].toLowerCase()}</span>`;
@@ -1689,10 +1690,10 @@ function adGame(el, done) {
     d.innerHTML = `<h3>${esc(u.name)} <span class="muted" style="font-weight:400">(${esc(u.id)})</span></h3>
       <div>Status: <strong class="st-${u.status}">${u.status}</strong>${u.pwReset ? ` · password reset${u.mustChange ? ", must change at next logon" : ""}` : ""}</div>
       <div class="chips">${u.groups.map(g => `<span class="chip">${esc(g)}<button aria-label="Remove from ${esc(g)}" data-rg="${esc(g)}">×</button></span>`).join("") || '<span class="muted">No groups</span>'}</div>
-      <div class="ctl">${u.status === "Locked" ? '<button class="mini" id="aUnlock">Unlock</button>' : ""}<button class="mini" id="aToggle">${u.status === "Disabled" ? "Enable" : "Disable"}</button><label><input type="checkbox" id="aMust"> The new password must change at next logon</label><button class="mini" id="aReset">Reset password</button></div>
-      <div class="ctl"><select id="aOu" aria-label="Move to OU">${A.ous.map(o => `<option value="${o}" ${o === u.ou ? "selected" : ""}>${esc(withMean("ad", o))}</option>`).join("")}</select><button class="mini" id="aMove">Move</button>
-      <select id="aGrp" aria-label="Add to group">${A.groups.filter(g => !u.groups.includes(g)).map(g => `<option value="${g}">${esc(withMean("ad", g))}</option>`).join("")}</select><button class="mini" id="aAdd">Add to group</button></div>
-      <div class="ctl">${confirmDel ? `<span>Delete ${esc(u.name)} for good?</span><button class="mini on" id="aDelY">Delete</button><button class="mini" id="aDelN">Keep</button>` : '<button class="mini" id="aDel">Delete user</button>'}</div>`;
+      <div class="ctl">${u.status === "Locked" ? '<button class="mini" id="aUnlock">${adBtn("Unlock")}</button>' : ""}<button class="mini" id="aToggle">${adBtn(u.status === "Disabled" ? "Enable" : "Disable")}</button><label><input type="checkbox" id="aMust"> The new password must change at next logon</label><button class="mini" id="aReset">${adBtn("Reset password")}</button></div>
+      <div class="ctl"><select id="aOu" aria-label="Move to OU">${A.ous.map(o => `<option value="${o}" ${o === u.ou ? "selected" : ""}>${esc(withMean("ad", o))}</option>`).join("")}</select><button class="mini" id="aMove">${adBtn("Move")}</button>
+      <select id="aGrp" aria-label="Add to group">${A.groups.filter(g => !u.groups.includes(g)).map(g => `<option value="${g}">${esc(withMean("ad", g))}</option>`).join("")}</select><button class="mini" id="aAdd">${adBtn("Add to group")}</button></div>
+      <div class="ctl">${confirmDel ? `<span>Delete ${esc(u.name)} for good?</span><button class="mini on" id="aDelY">Delete</button><button class="mini" id="aDelN">Keep</button>` : '<button class="mini" id="aDel">${adBtn("Delete user")}</button>'}</div>`;
     const re = () => { drawTable(); drawDet(); };
     const on = (id, fn) => { const b = $("#" + id, d); if (b) b.onclick = fn; };
     on("aUnlock", () => { u.status = "Enabled"; audit(`Unlocked ${u.name}.`); re(); });
@@ -2111,7 +2112,7 @@ function aids(el, j) {
   if (j.kind === "quiz") return; // there the words are the question
   const box = document.createElement("details"); box.className = "lesson words"; box.hidden = true; box.innerHTML = "<summary></summary><dl></dl>"; el.before(box);
   let was = "", t = 0;
-  const look = () => { t = 0; if (!el.isConnected) return see1.disconnect(); const l = $(".q", el) ? [] : wordsIn(el.innerText || el.textContent), now = l.map(x => x[0]).join(", "); if (now === was) return; was = now; box.hidden = !l.length; box.firstChild.textContent = "Words on this screen: " + now; box.lastChild.innerHTML = l.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(""); };
+  const look = () => { t = 0; if (!el.isConnected) return see1.disconnect(); const l = $(".q", el) ? [] : wordsIn(el.innerText || el.textContent), now = l.map(x => x[0]).join(", "); if (now === was) return; was = now; const y = el.getBoundingClientRect().top; box.hidden = !l.length; box.firstChild.textContent = "Words on this screen: " + now; box.lastChild.innerHTML = l.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(""); if (scrollY > 0) scrollBy(0, el.getBoundingClientRect().top - y); }; // the task stays where it was
   const see1 = new MutationObserver(() => { t = t || setTimeout(look, 60); }); see1.observe(el, { childList: true, subtree: true }); look();
 }
 
