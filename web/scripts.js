@@ -51,7 +51,7 @@ foreach ($user in $users) {
     }
 }`, learn: "One = assigns, -eq compares. The department was never compared, only the title. And -WhatIf on the first run would have shown the damage before it happened." },
 
-  { title: "A report for the auditor", brief: "The auditor wants a CSV file with everyone who hasn't signed in for 90 days or more. Save it as C:\\Reports\\inactive.csv with exactly three columns: Name, SamAccountName and LastLogonDate, the longest absent first. Leave out accounts that start with svc-.",
+  { title: "A report for the auditor", brief: "The auditor wants a CSV file with everyone who hasn't signed in for 90 days or more. Save it as C:\\Reports\\inactive.csv with exactly three columns: Name, SamAccountName and LastLogonDate, the longest absent first. Leave out accounts that start with svc-. The date of 90 days ago is (Get-Date).AddDays(-90), and an older date is smaller: -lt. Export-Csv with -NoTypeInformation leaves out a line Excel can't read.",
     start: `# LastLogonDate only comes along when you ask for it
 $users = Get-ADUser -Filter * -Properties LastLogonDate
 
@@ -92,7 +92,7 @@ New-LogonName -First "Finn" -Last "de Jong"`,
 
 New-LogonName -First "Finn" -Last "de Jong"`, learn: "A function returns what it outputs. Write-Host only shows text on the screen: a caller can't use it. Real names also have accents and doubles, so the next step is checking whether the name is taken." },
 
-  { title: "Folders that may already exist", brief: "Every department needs a folder under D:\\Shares: Finance, Sales, HR, IT and Legal. Some already exist, and which ones differs per office. The script must run anywhere without red errors, also the second time.",
+  { title: "Folders that may already exist", brief: "Every department needs a folder under D:\\Shares: Finance, Sales, HR, IT and Legal. Some already exist, and which ones differs per office. The script must run anywhere without red errors, also the second time. Test-Path says whether a folder is already there.",
     start: `$departments = "Finance", "Sales", "HR", "IT", "Legal"
 
 foreach ($department in $departments) {
@@ -130,7 +130,7 @@ foreach ($user in $users) {
 
 `,
     world: n => ({ files: [["app.log", 45], ["app-new.log", 3], ["web\\access.log", 90], ["web\\access-today.log", 0.2], ["licence.txt", 700], ["web\\settings.xml", 400], ["db\\audit.log", n ? 29 : 31], ["catalog.logic", 200]].map(([p, d]) => ({ FullName: "C:\\Logs\\" + p, text: "x", date: ago(d) })) }),
-    check: (w, r, n) => { const old = ["app.log", "web\\access.log", ...(n ? [] : ["db\\audit.log"])], left = old.filter(p => file(w, "C:\\Logs\\" + p)), wrong = w.gone.filter(p => !old.some(o => low("C:\\Logs\\" + o) === low(p))); return wrong.length ? `Deleted, but had to stay: ${wrong[0]}.` : left.length ? `Still there: ${left[0]}.` : ""; },
+    check: (w, r, n) => { const old = ["app.log", "web\\access.log", ...(n ? [] : ["db\\audit.log"])], left = old.filter(p => file(w, "C:\\Logs\\" + p)), wrong = w.gone.filter(p => !old.some(o => low("C:\\Logs\\" + o) === low(p))); return wrong.length ? (/\.log\w/i.test(wrong[0]) ? `Deleted, but had to stay: ${wrong[0].replace(/^C:\\Logs\\/i, "")}. In Windows, -Filter *.log also finds names like .logic. Check the ending as well: $_.Extension -eq ".log".` : `Deleted, but had to stay: ${wrong[0]}.`) : left.length ? `Still there: ${left[0]}.` : ""; },
     hints: ["Get-ChildItem C:\\Logs -Filter *.log -Recurse -File gives the log files. Look closely at the list: is every file really a .log?", "Older than the limit: Where-Object { $_.LastWriteTime -lt $limit }", "Add $_.Extension -eq \".log\" to the condition. Then add | Remove-Item, with -WhatIf for a test run."],
     good: `$limit = (Get-Date).AddDays(-30)
 
@@ -207,7 +207,7 @@ foreach ($server in $servers) {
     }
 }`, learn: "Without -ErrorAction Stop most errors don't reach the catch block, and your script happily reports OK. This is the most common hidden mistake in scripts that \"always worked\"." },
 
-  { title: "Licences for everyone who has none", brief: "Give every Microsoft 365 user without a licence the licence Business Premium (SkuPartNumber SPB). Some have no usage location: set it to NL first. Don't touch people who already have a licence, and skip guests and accounts that are switched off.",
+  { title: "Licences for everyone who has none", brief: "Give every Microsoft 365 user without a licence the licence Business Premium (SkuPartNumber SPB). Some have no usage location: set it to NL first. Don't touch people who already have a licence, and skip guests and accounts that are switched off. Switched on: $u.AccountEnabled. Guest: $u.UserType -eq \"Guest\". No licence: $u.AssignedLicenses.Count -eq 0. Ask for these fields with -Property.",
     start: `Connect-MgGraph -Scopes User.ReadWrite.All, Organization.Read.All
 
 $sku = Get-MgSubscribedSku | Where-Object SkuPartNumber -eq "SPB"
@@ -262,13 +262,13 @@ Disable-Leaver -Identity sbakker`,
 
 Disable-Leaver -Identity sbakker`, learn: "Refuse first, change later. Test the account you found, not the text somebody typed: a full path like CN=svc-backup,... would slip through. And write down which groups you removed: next month somebody comes back." },
 
-  { title: "Let it run by itself", brief: "The script C:\\Scripts\\report.ps1 must run every day at 07:00, also when nobody is signed in. Register it as the task Daily report. Run it as the managed service account CONTOSO\\gmsa-report$, not as a person and not with a password in the script.",
+  { title: "Let it run by itself", brief: "The script C:\\Scripts\\report.ps1 must run every day at 07:00, also when nobody is signed in. Register it as the task Daily report. Run it as the managed service account CONTOSO\\gmsa-report$, not as a person and not with a password in the script. In the end: Register-ScheduledTask -TaskName \"Daily report\" -Action $action -Trigger $trigger -Principal $principal. -LogonType Password in the principal means: Windows gets the password itself.",
     start: `# powershell.exe -NoProfile -File <script> starts a script
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument ""
 
 `,
     world: () => ({ files: [{ FullName: "C:\\Scripts\\report.ps1", text: "Get-Date" }], tasks: [] }),
-    check: (w, r) => { const t = (w.tasks || []).find(x => low(x.name) === "daily report"); if (!t) return "There is no task called Daily report."; if (!/^(.*\\)?(powershell|pwsh)(\.exe)?$/i.test((t.action && t.action.Execute) || "")) return "The task must start powershell.exe."; const a = (t.action && t.action.Arguments) || ""; if (!/-file\s+("?)c:\\scripts\\report\.ps1\1(\s|$)/i.test(a)) return "The task starts PowerShell, but not C:\\Scripts\\report.ps1. Use -File, and no single quotes around the path."; if (!t.trigger || t.trigger.Kind !== "Daily" || t.trigger.At !== "07:00") return "The task doesn't start every day at 07:00."; if (t.pw) return "A password in a script can be read by anyone who opens it. A managed service account doesn't need one."; if (!/^contoso(\.local)?\\gmsa-report\$$/i.test(t.user || "")) return `It runs as ${t.user ? `"${t.user}"` : "the person who made it"}. Use CONTOSO\\gmsa-report$. Mind the quotes: $ is special between double quotes.`; if (!/^password$/i.test(t.logon || "")) return `The logon type is ${t.logon}${/^interactive$/i.test(t.logon) ? ", so the task only runs while that account is signed in" : ""}. For a managed service account, make a principal with -LogonType Password.`; return r.errors ? "It works, but there is red text. Read what it says." : ""; },
+    check: (w, r, n, x, code = "") => { const t = (w.tasks || []).find(x => low(x.name) === "daily report"), p = /(\$\w+)\s*=\s*New-ScheduledTaskPrincipal/i.exec(code); if (!t) return "There is no task called Daily report."; if (!/^(.*\\)?(powershell|pwsh)(\.exe)?$/i.test((t.action && t.action.Execute) || "")) return "The task must start powershell.exe."; const a = (t.action && t.action.Arguments) || ""; if (!/-file\s+("?)c:\\scripts\\report\.ps1\1(\s|$)/i.test(a)) return "The task starts PowerShell, but not C:\\Scripts\\report.ps1. Use -File, and no single quotes around the path."; if (!t.trigger || t.trigger.Kind !== "Daily" || t.trigger.At !== "07:00") return "The task doesn't start every day at 07:00."; if (t.pw) return "A password in a script can be read by anyone who opens it. A managed service account doesn't need one."; if (!t.user && p && !/-Principal\b/i.test(code)) return `You made the account in ${p[1]}, but the task doesn't use it yet. Add -Principal ${p[1]}.`; if (!/^contoso(\.local)?\\gmsa-report\$$/i.test(t.user || "")) return `It runs as ${t.user ? `"${t.user}"` : "the person who made it"}. Use CONTOSO\\gmsa-report$. Mind the quotes: $ is special between double quotes.`; if (!/^password$/i.test(t.logon || "")) return `The logon type is ${t.logon}${/^interactive$/i.test(t.logon) ? ", so the task only runs while that account is signed in" : ""}. For a managed service account, make a principal with -LogonType Password.`; return r.errors ? "It works, but there is red text. Read what it says." : ""; },
     hints: ["The argument is: -NoProfile -File C:\\Scripts\\report.ps1", "New-ScheduledTaskTrigger -Daily -At 07:00", "$principal = New-ScheduledTaskPrincipal -UserId 'CONTOSO\\gmsa-report$' -LogonType Password, then Register-ScheduledTask -TaskName \"Daily report\" -Action $action -Trigger $trigger -Principal $principal"],
     good: `$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -File C:\\Scripts\\report.ps1"
 $trigger = New-ScheduledTaskTrigger -Daily -At 07:00
@@ -282,7 +282,7 @@ window.GAME.tryScript = (t, code) => {
     const w = t.world(n), full = code + (t.after ? "\n" + t.after(n, t) : ""), where = n ? "It works for the first company, but not for the second. " : ""; let r = window.PSH.run(full, w);
     if (r.stopped) return where + "The script stopped: " + r.text.split("\n").slice(-2).join(" ");
     if (t.twice) { const q = window.PSH.run(full, w); if (q.errors) r = q; }
-    const m = t.check(w, r, n, t); if (m) return where + m;
+    const m = t.check(w, r, n, t, code); if (m) return where + m;
   }
   return "";
 };
