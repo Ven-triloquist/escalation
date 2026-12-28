@@ -149,7 +149,7 @@ addEventListener("load", async () => {
     },
     dispatch: async () => {
       while (!over()) {
-        const p = q(".note .tag").textContent, train = /good for training/.test(q(".note").textContent), hi = p === "P1" || p === "P2";
+        const p = q(".note .tag").textContent.slice(0, 2), train = /good for training/.test(q(".note").textContent), hi = p === "P1" || p === "P2";
         const v = b => { const s = b.querySelectorAll(".pips.need i.f").length; return (hi ? (s === 3 ? 60 : s === 2 ? 30 : 0) : train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40)) + Math.max(0, 40 - 15 * b.querySelectorAll(".load i").length); };
         qa(".tech").sort((a, b) => v(b) - v(a))[0].click(); await w(5);
       }

@@ -206,9 +206,11 @@ const triageItems = [
   { text: "Can we get a second monitor for the new intern? She starts in three weeks.", p: "P4", r: "Fix at L1", why: "A standard request with plenty of lead time." },
   { text: "Could the canteen Wi-Fi reach the terrace too? Would be nice for summer.", p: "P4", r: "Network team", why: "A nice-to-have improvement. Nothing is broken, and only the Network team can plan new access points." }
 ];
+// What every choice means stands on its button: nobody has to remember it from the lesson.
+const prio = { P1: ["Critical", "Everyone, a whole department or all customers can't work."], P2: ["High", "Many people work badly, one person can't wait, or it's a security risk."], P3: ["Normal", "One or a few people are held up, but it can wait its turn."], P4: ["Low", "A question, a wish, or a small thing with an easy way around it."] };
 const triageFields = [
-  { key: "p", label: "Priority", opts: ["P1", "P2", "P3", "P4"], near: true },
-  { key: "r", label: "Route to", opts: ["Fix at L1", "Network team", "Server team", "Security"] }
+  { key: "p", label: "Priority: how many people, and how much hurry?", opts: ["P1", "P2", "P3", "P4"], near: true, name: Object.fromEntries(Object.entries(prio).map(([k, v]) => [k, `${k} ${v[0]}`])), say: Object.fromEntries(Object.entries(prio).map(([k, v]) => [k, v[1]])) },
+  { key: "r", label: "Who solves it?", opts: ["Fix at L1", "Network team", "Server team", "Security"], say: { "Fix at L1": "You, at the service desk. L1 means level 1, the first line.", "Network team": "Cables in the wall, switches, Wi-Fi and internet.", "Server team": "Shared drives, websites and programs for the whole company.", Security: "Stolen, hacked, or a password in the wrong hands." } }
 ];
 
 const skillsQuiz = [
@@ -925,7 +927,7 @@ const psLab = [
 ];
 
 /* ---------- change board (stage 5) ---------- */
-const changeFields = [{ key: "type", label: "Type of change", opts: ["Standard", "Normal", "Emergency"] }, { key: "v", label: "Your decision", opts: ["Approve", "Send back", "Reject"] }];
+const changeFields = [{ key: "type", label: "Type of change", opts: ["Standard", "Normal", "Emergency"], say: { Standard: "Done often, low risk, known steps. Approved in advance.", Normal: "Judged first. Needs a plan, a test and a way back.", Emergency: "Waiting does more harm than acting now." } }, { key: "v", label: "Your decision", opts: ["Approve", "Send back", "Reject"], say: { Approve: "It can go ahead like this.", "Send back": "Good idea, but the plan misses something.", Reject: "A bad idea, even with a better plan." } }];
 const changes = [
   { text: "Replace the toner and drum in the printer on floor 2. We do this every month, the steps are in the knowledge base.", type: "Standard", v: "Approve", why: "Low risk, known steps, done often: a standard change is approved in advance. Don't make the board discuss toner." },
   { text: "Move the mail system to the new server on Saturday 06:00. Tested on a copy. Way back: switch to the old server within 20 minutes. Users are informed.", type: "Normal", v: "Approve", why: "Big, but planned, tested, announced and with a way back. That is what a good request looks like." },
@@ -959,7 +961,7 @@ const stages = [
       { id: "phone", kind: "story", chat: "Caller", title: "On the phone", intro: "One caller, five moments. Choose what you say, and see where the conversation goes. A new caller every time you play.", stories: calls, end: "Own it, ask one good question at a time, confirm, and say what happens next." },
       { id: "skills", kind: "quiz", title: "Customer skills", intro: "Half of support is how you talk to people. Pick the best response.", items: skillsQuiz, ask: 6 },
       { id: "write", kind: "write", title: "Write it down", intro: "Notes, mails and articles, in your own words. The check looks for the facts someone else needs.", items: writing, ask: 3 },
-      { id: "shift", kind: "shift", title: "Live shift", intro: "Your first real shift. Tickets arrive while you work and each SLA clock is ticking. Set the priority, investigate, fix or escalate, then write the note." }
+      { id: "shift", kind: "shift", title: "Live shift", intro: "Your first real shift. Tickets arrive while you work. Every ticket has a clock: the time in which it must be closed (the SLA). Set the priority, investigate, fix or escalate, then write the note." }
     ], exam: exam1 },
   { name: "Desktop support", blurb: "The command line, networks and the directory. The work L1 can't finish lands with you.",
     cert: "Network Cert", realCert: "CompTIA Network+",
@@ -987,9 +989,9 @@ const stages = [
       { id: "dispatch", kind: "dispatch", title: "Dispatch board", intro: "Eight tickets, four technicians. Match skills to priorities, spread the load and give juniors room to grow.", ask: 8 },
       { id: "incident", kind: "story", title: "Major incident", intro: "Something big just broke and you are in charge. Five decisions, from the first alarm to the review.", stories: [incident, incidentRansom, incidentMail] },
       { id: "change", kind: "classify", title: "Change board", intro: "Six change requests. Decide what kind of change it is, and whether it may go ahead.", items: changes, ask: 6, fields: changeFields, noun: "Change request" },
-      { id: "phish", kind: "classify", title: "Phishing triage", intro: "Users reported six emails. Decide which are real and which are attacks.", items: phishing, ask: 6, fields: [{ key: "v", label: "Verdict", opts: ["Legit", "Phishing"] }], render: "mail" }
+      { id: "phish", kind: "classify", title: "Phishing triage", intro: "Users reported six emails. Decide which are real and which are attacks.", items: phishing, ask: 6, fields: [{ key: "v", label: "Verdict", opts: ["Legit", "Phishing"], say: { Legit: "A real message. Let it through.", Phishing: "A fake one, made to steal something." } }], render: "mail" }
     ], exam: exam4 }
 ];
 
-return { ranks, stages, buildParts, buildAfter, shiftTickets, adSetup, dispatch, wargameWords };
+return { prio, ranks, stages, buildParts, buildAfter, shiftTickets, adSetup, dispatch, wargameWords };
 })();

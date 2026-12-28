@@ -4,6 +4,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const shuffle = (a, rnd = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const choice = (attr, name, say) => `<button class="pill${say ? " say" : ""}" ${attr}>${say ? `<b>${esc(name)}</b><span>${esc(say)}</span>` : esc(name)}</button>`; // a choice with its meaning on the button
+const prioTag = p => `<span class="tag${p === "P1" ? " p1" : ""}">${p} ${G.prio[p][0].toLowerCase()}</span>`;
 const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from a bigger pool: every run plays a new set
 // What went wrong comes back first. S.miss keeps, per job or exam, the places of those tasks in their list. shortcut: new tasks go at the end of a list, else an old mistake points at another task
 let deck = null, redo = false; // deck: the round on screen. redo: a practice round with only what went wrong
@@ -932,7 +934,7 @@ function shift(el, done, rnd) {
   if (rnd) deck = { id: "shift", k: pick([...G.shiftTickets.keys()], 6, rnd) }; // the daily shift: rnd is seeded, the same tickets for everyone
   const pool = rnd ? deck.k.map(k => G.shiftTickets[k]) : deal("shift", G.shiftTickets, 6);
   const q = []; let sel = null, t = 0, next = 22, paused = false, results = [];
-  el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">SLA met 0</span><button class="mini" id="shPause">Pause</button></div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
+  el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">In time 0</span><button class="mini" id="shPause">Pause</button></div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
   const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   const spawn = () => {
     if (q.length === pool.length) return;
@@ -940,11 +942,11 @@ function shift(el, done, rnd) {
     q.push({ ...pool[q.length], n: q.length + 1, age: 0, extra: 0, st: "new", fixesOrder: null }); drawQueue();
     if (sel != null) scrollBy(0, d.getBoundingClientRect().top - y); // a new ticket must not push the button away you are about to tap
   };
-  const used = k => k.age + k.extra;
+  const used = k => k.age + k.extra, openFor = k => "open " + fmt(used(k)) + (k.st === "new" ? "" : " of " + fmt(SLA[k.p]));
   const drawQueue = () => {
     $(".queue", el).innerHTML = q.map((k, i) => `<button class="qt note${sel === i ? " sel" : ""}${k.st === "closed" ? " closed" : ""}" data-i="${i}">
       <b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span>
-      <div class="row"><span class="tag ${k.st !== "new" && k.p === "P1" ? "p1" : ""}">${k.st === "new" ? "New" : k.p}</span><span class="tm">${k.st === "closed" ? (k.met ? "Closed in SLA" : "Closed late") : "open " + fmt(used(k))}</span></div>
+      <div class="row">${k.st === "new" ? '<span class="tag">New</span>' : prioTag(k.p)}<span class="tm">${k.st === "closed" ? (k.met ? "Closed in time" : "Closed late") : openFor(k)}</span></div>
       ${k.st !== "new" ? `<div class="bar"><i style="width:${Math.min(100, used(k) / SLA[k.p] * 100)}%" class="${used(k) > SLA[k.p] ? "late" : ""}"></i></div>` : ""}</button>`).join("");
     $$(".qt", el).forEach(b => b.onclick = () => { sel = +b.dataset.i; drawQueue(); drawDesk(); see($(".desk", el)); });
   };
@@ -952,7 +954,7 @@ function shift(el, done, rnd) {
     $("#shClock", el).textContent = "Shift " + fmt(t);
     $$(".qt", el).forEach((b, i) => {
       const k = q[i]; if (!k || k.st === "closed") return;
-      $(".tm", b).textContent = "open " + fmt(used(k));
+      $(".tm", b).textContent = openFor(k);
       const bar = $(".bar i", b); if (bar) { bar.style.width = Math.min(100, used(k) / SLA[k.p] * 100) + "%"; bar.classList.toggle("late", used(k) > SLA[k.p]); }
     });
   };
@@ -968,16 +970,16 @@ function shift(el, done, rnd) {
     const d = $(".desk", el), k = q[sel];
     if (!k) { d.innerHTML = `<div class="card"><h3>Your desk</h3><p class="muted">Pick a ticket from the queue. New ones keep coming in, so watch the clocks.</p></div>`; return; }
     if (k.st === "new") {
-      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><div class="field"><h4>Set the priority (impact times urgency)</h4><div class="prio">${PR.map(p => `<button class="pill" data-p="${p}">${p}</button>`).join("")}</div></div>`;
+      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><div class="field"><h4>Priority: how many people, and how much hurry?</h4><div class="prio">${PR.map(p => choice(`data-p="${p}"`, `${p} ${G.prio[p][0]}`, `${G.prio[p][1]} Close within ${fmt(SLA[p])}.`)).join("")}</div></div>`;
       $$(".pill", d).forEach(b => b.onclick = () => {
         const gap = Math.abs(PR.indexOf(b.dataset.p) - PR.indexOf(k.p));
-        k.prioPts = gap === 0 ? 20 : gap === 1 ? 10 : 0; k.prioMsg = gap === 0 ? `Priority ${k.p}: correct.` : `You said ${b.dataset.p}. The right call is ${k.p}.`;
+        k.prioPts = gap === 0 ? 20 : gap === 1 ? 10 : 0; k.prioMsg = gap === 0 ? `Priority ${k.p}: correct.` : `You said ${b.dataset.p}. The right call is ${k.p} ${G.prio[k.p][0].toLowerCase()}: ${G.prio[k.p][1][0].toLowerCase()}${G.prio[k.p][1].slice(1)}`;
         k.st = "work"; drawQueue(); drawDesk(); see(d);
       });
       return;
     }
     if (k.st === "work") {
-      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><p class="muted" style="margin:10px 0">${esc(k.prioMsg)} Each action adds work time to the SLA clock.</p><div class="cw"></div>`;
+      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><p class="muted" style="margin:10px 0">${esc(k.prioMsg)} Every action takes time from its clock.</p><div class="cw"></div>`;
       runCase($(".cw", d), k, s => { k.cs = s; k.st = "note"; setTimeout(() => { drawQueue(); drawDesk(); if (q[sel] === k) see(d); }, 700); }, { state: k.cs || (k.cs = { used: [], bad: [], log: {}, time: 0, wrong: 0, viol: false, over: false }), noNote: true, onCost: c => { k.extra += c * 4; tick(); } });
       return;
     }
@@ -991,14 +993,14 @@ function shift(el, done, rnd) {
         k.score = k.prioPts + Math.max(0, 50 - 15 * s.wrong - (s.viol ? 25 : 0)) + (k.met ? 20 : 0) + (best ? 10 : 0);
         k.st = "closed"; results.push(k); mark(k.n - 1, k.score >= PASS && k.prioPts === 20 && !s.wrong && !s.viol);
         $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
-        $("#shSla", el).textContent = "SLA met " + results.filter(r => r.met).length;
-        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Inside SLA." : "SLA breached."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
+        $("#shSla", el).textContent = "In time " + results.filter(r => r.met).length;
+        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Closed in time." : "Closed too late for its SLA, the agreed time."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
         sel = null; drawQueue(); atTop(el); // back to the queue
         if (results.length === pool.length) {
           cleanup && cleanup(); cleanup = null;
           const met = results.filter(r => r.met).length;
           S.stats.tickets += results.length; S.stats.sla += met;
-          return done(results.reduce((a, r) => a + r.score, 0) / results.length, `${fb}${met} of ${results.length} tickets inside SLA. ${results.map(r => esc(r.title) + ": " + r.score).join("; ")}.`);
+          return done(results.reduce((a, r) => a + r.score, 0) / results.length, `${fb}${met} of ${results.length} tickets closed in time. ${results.map(r => esc(r.title) + ": " + r.score).join("; ")}.`);
         } else if (q.length < pool.length && q.every(r => r.st === "closed")) { spawn(); next = t + 20; }
       });
     }
@@ -1015,7 +1017,7 @@ function classify(el, job, done) {
       ? `<div class="mail"><div class="mh"><div><strong>From:</strong> ${esc(it.from)}</div><div><strong>Subject:</strong> ${esc(it.subj)}</div></div><div class="mb"><p>${esc(it.body)}</p>${it.link ? `<p style="margin:0">Link goes to: <code>${esc(it.link)}</code></p>` : ""}</div></div>`
       : `<div class="note"><b>${job.noun || "Ticket"} ${i + 1}</b><p>"${esc(it.text)}"</p></div>`;
     el.innerHTML = `<div class="qhead"><span>${i + 1} of ${items.length}</span><span>Score so far ${i ? Math.round(total / i * 100) : 0}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>${card}
-      ${job.fields.map(f => `<div class="field"><h4>${esc(f.label)}</h4><div class="prio" data-f="${f.key}">${f.opts.map(o => `<button class="pill" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>`).join("")}
+      ${job.fields.map(f => `<div class="field"><h4>${esc(f.label)}</h4><div class="prio" data-f="${f.key}">${f.opts.map(o => choice(`data-v="${esc(o)}"`, f.name ? f.name[o] : o, f.say && f.say[o])).join("")}</div></div>`).join("")}
       <div class="row"><button class="btn" id="clSub" disabled>Submit</button></div><div class="fbx" role="status"></div>`;
     $$(".prio", el).forEach(g => $$(".pill", g).forEach(b => b.onclick = () => {
       if ($("#clSub", el).dataset.done) return;
@@ -1921,7 +1923,7 @@ function dispatch(el, n, done) {
   const draw = () => {
     const k = D.tickets[i];
     el.innerHTML = `<div class="qhead"><span>Ticket ${i + 1} of ${D.tickets.length}</span><span>Score so far ${i ? Math.round(total / i) : 0}</span></div><div class="meter"><i style="width:${i / D.tickets.length * 100}%"></i></div>
-      ${last}<div class="note"><b>${esc(k.t)}</b><div class="row" style="margin-top:8px"><span class="tag ${k.p === "P1" ? "p1" : ""}">${k.p}</span><span>Needs: <strong>${D.skills[k.s]}</strong></span>${k.train ? "<span>Low pressure: good for training</span>" : ""}</div></div>
+      ${last}<div class="note"><b>${esc(k.t)}</b><div class="row" style="margin-top:8px">${prioTag(k.p)}<span>Needs: <strong>${D.skills[k.s]}</strong></span>${k.train ? "<span>Low pressure: good for training</span>" : ""}</div></div>
       <div class="techs">${techs.map((t, n) => `<button class="tech" data-t="${n}"><b>${esc(t.n)}</b><div class="sk">${Object.keys(D.skills).map(s => `<span class="${s === k.s ? "need" : ""}">${D.skills[s]}</span><span class="pips ${s === k.s ? "need" : ""}" style="display:flex">${[1, 2, 3].map(p => `<i class="${t.sk[s] >= p ? "f" : ""}"></i>`).join("")}</span>`).join("")}</div><div class="load">Open tickets: ${t.load ? Array.from({ length: t.load }, () => "<i></i>").join("") : "none"}</div></button>`).join("")}</div>`;
     $$(".tech", el).forEach(b => b.onclick = () => {
       const t = techs[+b.dataset.t], v = value(t, k), vals = techs.map(x => value(x, k)), best = Math.max(...vals), bt = techs[vals.indexOf(best)];
