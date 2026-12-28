@@ -391,13 +391,13 @@ const row = (k, title, state, attr, o = {}) => `<li><button class="jb${o.cls || 
 const isLive = c => live && Object.keys(c).every(k => c[k] === S.cur[k]);
 function jobRow(j, act) {
   const s = S.done[j.id], at = `data-job="${j.id}"`;
-  if (isLive({ t: "job", id: j.id }) && touched && !demo) return row("pause", j.title, s == null ? "Paused" : `Paused. ${s >= PASS ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
+  if (isLive({ t: "job", id: j.id }) && !demo) return row("pause", j.title, s == null ? "Paused" : `Paused. ${s >= PASS ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
   if (s == null) return row(unlocked(j.stage) ? "none" : "lock", j.title, unlocked(j.stage) ? "Not started" : "Locked", at, { off: !unlocked(j.stage) });
   return s >= PASS ? row("ok", j.title, "Passed, best " + s, at) : row("bad", j.title, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${PASS}`, at, { act: act && "Try again" });
 }
 function examRow(i, act) {
   const s = S.exams[i], at = `data-exam="${i}"`, name = G.stages[i].cert + " exam", n = G.stages[i].jobs.length;
-  if (isLive({ t: "exam", st: i }) && touched) return row("pause", name, s == null ? "Paused" : `Paused. ${examPassed(i) ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
+  if (isLive({ t: "exam", st: i })) return row("pause", name, s == null ? "Paused" : `Paused. ${examPassed(i) ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
   if (examPassed(i)) return row("ok", name, "Passed, best " + s, at);
   if (!unlocked(i) || !examOpen(i)) return row("lock", name, (s == null ? "" : `Best ${s}, you need ${EXAM_PASS}. `) + `Pass all ${n} jobs first`, at, { off: 1 });
   return s == null ? row("none", name, "Not started", at, { cls: " exam" }) : row("bad", name, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${EXAM_PASS}`, at, { act: act && "Try again" });
@@ -445,7 +445,7 @@ const PAGES = {
       : best != null ? `Your best is ${best}, you need ${EXAM_PASS}. Read the lessons below again first: your mistakes came from there.`
       : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS} or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
     return `${!first && !tipShut("moved") ? `<section class="card tip"><p><strong>New: separate screens.</strong> All jobs, also the ones to retry, are under Jobs. Your scores are under Progress.${IN_APP ? " Sync is the cloud at the top." : ""}</p><button class="btn ghost" id="tipOk">OK</button></section>` : ""}
-      ${live ? `<section class="note"><span class="who">Paused</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">Continue</button></section>` : ""}
+      ${live && !demo ? `<section class="note"><span class="who">Paused</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">Continue</button></section>` : ""}
       ${wrong.length ? `${live && S.cur.t === "redo" ? "" : `<section class="${live ? "card" : "note"}"><span class="who">${live ? "Then" : "Do this first"}</span><b>What went wrong last time</b><p>Only the tasks you got wrong, without a score. Do one right and it's gone from here.</p><button class="btn${live ? " ghost" : ""}" id="hmRedo">Practise</button></section>`}<section class="card"><h2>To do again</h2><ol class="jobs">${wrong.slice(0, 3).map(id => redoRow(id)).join("")}</ol>${wrong.length > 3 ? `<p class="muted newer">And ${wrong.length - 3} more under Jobs.</p>` : ""}</section>` : ""}
       ${live && after && after.t !== "end" && !isLive(after) ? `<section class="card"><h2>After that</h2><ol class="jobs">${openRow(after, true)}</ol></section>` : ""}
       ${live ? "" : `<section class="${wrong.length ? "card nextup" : "note"}"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn${wrong.length ? " ghost" : ""}" id="hmGo">${live ? "Continue" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>`}

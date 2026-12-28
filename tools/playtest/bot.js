@@ -91,9 +91,9 @@ addEventListener("load", async () => {
     q("#brEx").click(); await w(50); let n = 0;
     while (q(".coach")) {
       if (++n > 60) throw new Error("the example goes round: " + q(".coach").textContent);
-      for (let k = 0; k < 40 && !q(".coach button") && !q(".aim"); k++) await w(100); // some screens need a moment
+      for (let k = 0; k < 40 && !q(".coach button:not(#coSkip)") && !q(".aim"); k++) await w(100); // some screens need a moment
       if (q(".aim#wrT")) { const t0 = q(".coach p").textContent; q("#wrT").value = "Tom no sound headset, windows used speaker, chose headset, test"; q("#wrT").dispatchEvent(new Event("input", { bubbles: true })); await w(50); if (q(".coach p").textContent !== t0) throw new Error("the writing example takes a heap of words"); q("#wrT").value = ""; }
-      const at = q(".coach p").textContent, b = q(".coach button"), aim = q(".aim"), off = qa(".eng button:not([disabled])").find(x => x.offsetWidth && !(aim && (aim === x || aim.contains(x)))); if (off) { off.click(); await w(5); if (q(".coach p").textContent !== at) throw new Error("another button works too at: " + at); }
+      const at = q(".coach p").textContent, b = q(".coach button:not(#coSkip)"), aim = q(".aim"), off = qa(".eng button:not([disabled])").find(x => x.offsetWidth && !(aim && (aim === x || aim.contains(x)))); if (off) { off.click(); await w(5); if (q(".coach p").textContent !== at) throw new Error("another button works too at: " + at); }
       if (b) b.click(); else must(aim, "what to tap at: " + at).click();
       await w(450); if (q(".coach") && q(".coach p").textContent === at) throw new Error("stuck in the example: " + at);
     }
@@ -295,6 +295,7 @@ addEventListener("load", async () => {
         const t = title(), j = byTitle[t];
         if (j) must(q("#brGo"), "lesson before " + t);
         if (j && j.kind === "portal" && !q("#brEx")) throw new Error("a settings job without the example: " + t);
+        if (q("#brEx") && !log.some(x => /skip: ok/.test(x))) { q("#brEx").click(); await w(50); must(q("#coSkip"), "Skip the example in " + t).click(); await w(60); if (!q("#brGo") || q(".coach") || j.id in save().done) throw new Error("Skip the example doesn't open the job itself: " + t); log.push(t + ", example skip: ok"); }
         if (q("#brEx")) { await example(); if (j.id in save().done || save().miss?.[j.id]) throw new Error("an example counts: " + t); log.push(t + ", example: ok"); }
         else if (q("#brWarm")) { q("#brWarm").click(); await guided(); must(q("#wmGo"), "the end of the warm-up of " + t).click(); if (j.id in save().done) throw new Error("a warm-up gives a score: " + t); log.push(t + ", warm-up: ok"); } else begin();
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
