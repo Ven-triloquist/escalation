@@ -642,7 +642,7 @@ const incident = [
 
 const incidentRansom = [
   { s: "07:52. Finance reports files on their share renamed to .lockd, with a ransom note in every folder. Endpoint alerts point to file server FS02.", c: [
-      { t: "Declare a major incident, take FS02 off the network and call Security", p: 20, f: "Contain first. Isolating the host stops the spread and keeps it running for the forensics." },
+      { t: "Declare a major incident, take FS02 off the network and call Security", p: 20, f: "Contain first. Isolating the server stops the spread and keeps it running for the forensics." },
       { t: "Power off FS02 at once, call Security and declare a major incident", p: 8, f: "It stops the encryption, but you lose the evidence in memory that Security wants. Taking it off the network was better." },
       { t: "Restore the share from last night's backup so Finance can work", p: 2, f: "The attacker may still be inside. Restore now and it gets encrypted again." }
     ] },
