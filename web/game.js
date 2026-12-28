@@ -470,7 +470,7 @@ const PAGES = {
   },
   progress: () => {
     const nJobs = allJobs.filter(j => passed(j.id)).length, nEx = G.stages.filter((s, i) => examPassed(i)).length, tk = S.stats.tickets;
-    return `<section class="card"><h2>${esc(G.ranks[allDone() ? N : curStage()])}</h2>${meter(nJobs + nEx, allJobs.length + N, "The whole way to full administrator")}<p>${allDone() ? nJobs < allJobs.length ? `${nJobs} of ${allJobs.length} jobs passed. The new ones are extra.` : "Every job and every exam passed." : `${nJobs + nEx} of ${allJobs.length + N} steps to full administrator.`}</p><p class="muted">L1, L2 and L3 in your job title are the support lines of real IT: L1 answers the first call, L2 takes what L1 can't solve, L3 the hardest. They are not the stage numbers.</p>
+    return `<section class="card"><h2>${esc(G.ranks[allDone() ? N : curStage()])}</h2>${meter(nJobs + nEx, allJobs.length + N, "The whole way to full administrator")}<p>${allDone() ? nJobs < allJobs.length ? `${nJobs} of ${allJobs.length} jobs passed. The new ones are extra.` : "Every job and every exam passed." : `${nJobs + nEx} of ${allJobs.length + N} steps to full administrator: every job and every exam counts as one step.`}</p><p class="muted">L1, L2 and L3 in your job title are the support lines of real IT: L1 answers the first call, L2 takes what L1 can't solve, L3 the hardest. They are not the stage numbers.</p>
         ${nJobs || nEx || tk ? `<div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP from your best scores</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>` : `<p class="muted">Your scores appear here after your first job.</p>`}</section>
       <section class="card"><h2>Certificates</h2><ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed: " + S.exams[i] : S.exams[i] != null ? `Best ${S.exams[i]}, not passed` : "Not yet"}</span></li>`).join("")}</ul></section>
       ${examPassed(0) || labCount() ? `<section class="card"><h2>${OUTSIDE}</h2><p class="muted">You don't need this: everything you have to know is in the game. It's for those who also like to work with real equipment.${labCount() ? ` You did ${labCount()} so far.` : ""}</p>${outBtn}</section>` : ""}`;
@@ -675,7 +675,7 @@ const nextWord = n => n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "
 function result(score, pass, title, det, retry, lesson, promo = "", kept = null) {
   live = false;
   const nextLabel = nextWord(nextTarget()), id = deck && deck.id, bad = id ? missOf(id).length : 0;
-  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : kept != null ? `Not this time. You passed before: your best stays ${kept}.` : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? `<button class="btn" id="rsLesson">${title.includes("exam") && (String(det).match(/data-job=/g) || []).length > 1 ? "Read the first lesson" : "Read the lesson"}</button>` : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}${bad ? '<button class="btn ghost" id="rsRedo">Practise what went wrong</button>' : ""}<button class="btn ghost" id="rsJobs">All jobs</button></div>${bad ? `<p class="muted back">${bad} ${bad === 1 ? "is" : "are"} on your list to do again. Practise ${bad === 1 ? "it" : "them"} now or from Home.${title === "Daily shift" ? "" : ` ${pass ? "Play" : "Try"} again starts a new round that begins with what you missed.`}</p>` : ""}</div>`;
+  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : kept != null ? `Not this time. You passed before: your best stays ${kept}.` : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? `<button class="btn" id="rsLesson">${title.includes("exam") && jobById(lesson) ? `Read the lesson: ${esc(jobById(lesson).title)}` : "Read the lesson"}</button>` : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}${bad ? '<button class="btn ghost" id="rsRedo">Practise what went wrong</button>' : ""}<button class="btn ghost" id="rsJobs">All jobs</button></div>${bad ? `<p class="muted back">${bad} ${bad === 1 ? "is" : "are"} on your list to do again. Practise ${bad === 1 ? "it" : "them"} now or from Home.${title === "Daily shift" ? "" : ` ${pass ? "Play" : "Try"} again starts a new round that begins with what you missed.`}</p>` : ""}</div>`;
   $$(".rev", ws).forEach(r => ws.firstElementChild.append(r)); // the buttons come before the long list
   bindJobs(ws);
   const lb = $("#rsLesson", ws); if (lb) lb.onclick = () => openJob(lesson);
@@ -944,7 +944,7 @@ function runCase(el, c, onEnd, o = {}) {
       s.time += f.cost; o.onCost && o.onCost(f.cost);
       if (!f.ok) { s.wrong++; s.waste = (s.waste || 0) + (f.cost || 0); s.bad.push(i); say("f" + i, f.r, "bad"); return show("f" + i); }
       if (f.needs && f.needs.some(n => ![].concat(n).some(m => s.used.includes(m)))) { // [[0, 2]]: either check shows it
-      s.viol = true; say("f" + i, f.needMsg, "bad"); }
+      s.viol = true; s.guess = f.needMsg !== ""; if (f.needMsg !== "") say("f" + i, f.needMsg || "Right fix, but nothing you checked showed the cause: that was a guess. Next time look for what proves it first.", "bad"); } // empty needMsg: the examples, where the bar explains
       else if (!f.needs && !s.used.length) { s.viol = true; s.guess = true; say("f" + i, "Right fix, but you checked nothing first: that was a guess. Next time look before you fix.", "bad"); } // the rule: a fix without knowing the cause costs
       say("f" + i, f.r, "good"); s.over = true; show("f" + i);
       onEnd(s);
@@ -990,7 +990,10 @@ function shift(el, done, rnd) {
       <div class="row">${k.st === "new" ? '<span class="tag">New</span>' : prioTag(k.p)}<span class="tm">${k.st === "closed" ? (k.met ? "Closed in time" : "Closed late") : openFor(k)}</span></div>
       ${k.st !== "new" ? `<div class="bar"><i style="width:${Math.min(100, used(k) / SLA[k.p] * 100)}%" class="${used(k) > SLA[k.p] ? "late" : ""}"></i></div>` : ""}</button>`).join("");
     $$(".qt", el).forEach(b => b.onclick = () => { sel = +b.dataset.i; drawQueue(); drawDesk(); see($(".desk", el)); });
+    more();
   };
+  // On a phone the queue is one row that scrolls sideways: say when open tickets are out of view, so none waits unseen.
+  const more = () => { const Q = $(".queue", el); if (!Q) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); } const r = Q.getBoundingClientRect(), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return x.left >= r.right - 8 || x.right <= r.left + 8; }).length; m.textContent = n ? `${n} more open ticket${n > 1 ? "s" : ""} in this row: swipe it sideways.` : ""; };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
     $$(".qt", el).forEach((b, i) => {
@@ -1035,7 +1038,7 @@ function shift(el, done, rnd) {
         k.st = "closed"; results.push(k); mark(k.n - 1, k.score >= PASS && k.prioPts === 20 && !s.wrong && !s.viol);
         $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
         $("#shSla", el).textContent = "In time " + results.filter(r => r.met).length;
-        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Closed in time." : "Closed too late for its SLA, the agreed time."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.guess ? "You fixed it without checking anything first: −25." : s.viol ? "Fixed before the check that proves the cause: −25." : ""} ${+b.dataset.n === 0 && s.guess ? "That note names facts you never checked, so it counts for nothing." : best ? "Good note." : "That note won't help the next tech: say what it was, what you did and how you know it works, and only what really happened."}</div>`;
+        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Closed in time." : "Closed too late for its SLA, the agreed time."} ${s.wrong ? s.wrong + (s.wrong > 1 ? " wrong fixes." : " wrong fix.") : ""} ${s.guess ? "You fixed it without checking anything first: −25." : s.viol ? "Fixed before the check that proves the cause: −25." : ""} ${+b.dataset.n === 0 && s.guess ? "That note names facts you never checked, so it counts for nothing." : best ? "Good note." : "That note won't help the next tech: say what it was, what you did and how you know it works, and only what really happened."}</div>`;
         sel = null; drawQueue(); atTop(el); // back to the queue
         if (results.length === pool.length) {
           cleanup && cleanup(); cleanup = null;
@@ -1601,7 +1604,7 @@ function shell(el, job, done) {
     const lab = job.mode === "lab", srv = job.mode === "srv" || (lab && !!sc.check), steps = sc.steps, cost = steps ? 2 : srv ? 12 : 15;
     const pc = lab && !!sc.pc, c = lab ? Object.assign((pc ? CMD : LX).open(sc), { hints: 0, fails: 0 }) : { sc, fs: new Map(Object.entries(sc.files || {})), dirs: sc.dirs || [], meta: { ...(sc.meta || {}) }, home: sc.home || "/", cwd: sc.home || "/", user: sc.user || "admin", host: sc.host || "wargame", st: ps ? sc.state() : JSON.parse(JSON.stringify(sc.state || {})), pen: 0, notes: [], solved: false, hints: 0, fails: 0, at: 0 };
     const nix = !win && !ps && !pc; // a Linux machine
-    if (keep && nix) Object.assign(c, keep.c);
+    if (keep && (nix || ps)) Object.assign(c, keep.c);
     const runner = ps ? runPS : win ? WIN[sc.id] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { submit(a[0]); return null; } };
     const fin = [["hint", steps ? "the command for this step, again" : redo || job.warm ? "a tip for the next step" : "a tip for the next step. It costs points"], ...steps ? [] : [srv ? ["check", lab ? "is it done? Or tap Check my work" : "is it fixed?"] : ["submit abc12", "give the password you found, here abc12"]], ["startover", "put this task back as it was. It costs nothing"]];
     const help = ps ? PS_LAB_HELP : win ? WIN_HELP : pc ? (steps ? PC_HELP.replace(/\nIs it done\?[^\n]*$/, "\nEach step shows the command to type.") : PC_HELP) : steps ? "Each step shows the command to type, and what it does.\n" + LX.help(fin) : sc.cmds || !lab ? LX.help([...sc.cmds || WAR_HELP, ...fin]) : LAB_HELP + (sc.check ? "Is it done? Type check, or tap Check my work." : "Found it? submit <password>");
@@ -1612,7 +1615,7 @@ function shell(el, job, done) {
       <div class="term"><div class="tb"><span id="tTi">${esc(ps ? "Windows PowerShell" : win || pc ? "Command Prompt" : c.user + "@" + c.host)}</span>${pc ? '<button class="tbx" id="tAdm">Run as administrator</button>' : sc.par ? `<b id="tTime">0:00 of ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
       <div class="out" id="tOut"${steps ? ' data-steps="1"' : ""}></div><form class="inrow" id="tForm" autocomplete="off"><span class="pr" id="tPr"></span><input id="tIn" aria-label="Command" placeholder="Type here" spellcheck="false" autocapitalize="off" autocorrect="off"></form></div>
       ${`<div class="ted" hidden></div><div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${pc ? '<button class="sw" data-k="tab" aria-label="Finish the name">Tab</button>' : ""}${(pc || win ? ["\\", '"', "*", "/", ">", "|", "%", ":", "."] : ps ? ["|", "-", "$", "{", "}", "(", ")", '"', "*", ".", "_", "="] : job.id === "bashscript" ? ["$", '"', "[", "]", ";", "(", ")", "=", "|", ">"] : ["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"]).map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>`}
-      <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button>${nix ? '<button class="btn ghost" id="tAgain">Start over</button>' : ""}</div><div class="nx"></div>`;
+      <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button>${nix || ps ? '<button class="btn ghost" id="tAgain">Start over</button>' : ""}</div><div class="nx"></div>`;
     const out = $("#tOut", el), inp = $("#tIn", el);
     setTimeout(() => { if (!out.isConnected) return; const over = $("#tForm", el).getBoundingClientRect().bottom + 12 - innerHeight; if (over > 0 && scrollY < 5 && out.offsetHeight - over >= 110) { out.style.height = out.offsetHeight - over + "px"; addEventListener("resize", () => out.style.height = "", { once: true }); } }, 60); // a long task text: the black window gets lower, so the typing line is on the first screen
     new ResizeObserver(() => steps ? showStep(out) : newest(out)).observe(out); // the keyboard makes the window smaller: keep the newest answer in view
@@ -1639,7 +1642,7 @@ function shell(el, job, done) {
       const s = srv ? clamp(100 - cost * c.hints - 10 * c.fails - (steps ? 0 : c.pen) - (sc.par ? Math.max(0, (secs - sc.par) / 6) : 0)) : clamp(100 - cost * c.hints - (job.mode === "linux" ? 5 : 10) * c.fails - (steps ? 0 : c.pen)); // guided first steps: "nothing can break here"
       scores.push(s); mark(i, s >= PASS);
       const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
-      $(".nx", el).innerHTML = `<div class="fb good"><strong>${job.warm ? "Done" : "Solved"}${sc.par ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}.${job.warm ? "" : ` Score ${s}.`}</strong> ${job.warm ? "" : lostText([[c.hints, "hint", cost], [c.fails, srv ? "wrong check" : job.mode === "linux" ? "wrong answer" : "wrong try", srv ? 10 : job.mode === "linux" ? 5 : 10], [c.pen && !steps ? 1 : 0, "risky commands", c.pen], [srv && sc.par && secs > sc.par ? 1 : 0, "time over the target", Math.round((secs - sc.par) / 6)]])}${notes}${(lab || steps) && sc.why ? " " + esc(sc.why) : ""}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? (job.warm ? "Next part" : "Next") : "Finish"}</button>${job.warm && i + 1 < list.length ? '<button class="btn ghost" id="tJob">Stop here, start the job</button>' : ""}</div></div>`;
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>${job.warm ? "Done" : "Solved"}${sc.par ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}.${job.warm ? "" : ` Score ${s}.`}</strong> ${job.warm ? "" : lostText([[c.hints, "hint", cost], [c.fails, job.mode === "linux" || /^wargame/.test(job.id) ? "wrong password" : "wrong check", srv ? 10 : job.mode === "linux" ? 5 : 10], [c.pen && !steps ? 1 : 0, "risky commands", c.pen], [srv && sc.par && secs > sc.par ? 1 : 0, "time over the target", Math.round((secs - sc.par) / 6)]])}${notes}${(lab || steps) && sc.why ? " " + esc(sc.why) : ""}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? (job.warm ? "Next part" : "Next") : "Finish"}</button>${job.warm && i + 1 < list.length ? '<button class="btn ghost" id="tJob">Stop here, start the job</button>' : ""}</div></div>`;
       if ($("#tJob", el)) $("#tJob", el).onclick = () => { if (job.at) job.at(i + 1); openJob(job.id, true); }; // a warm-up can stop after every part
       $("#tNext", el).focus();
       $("#tNext", el).onclick = () => { i++; if (job.at) job.at(i); if (i < list.length) { run(); atTop(el); } else done(scores.reduce((x, y) => x + y, 0) / scores.length, `${each(list, scores)}. ${andList(srv ? [...sc.par ? ["Time"] : [], "hints", "failed checks", ...steps ? [] : ["risky commands"]] : ["Hints", job.mode === "linux" || /^wargame/.test(job.id) ? "wrong passwords" : "failed checks", ...job.mode === "linux" || /^netlab/.test(job.id) ? [] : ["risky commands"]])} cost points.`); };
@@ -1647,19 +1650,20 @@ function shell(el, job, done) {
     const exec = line => {
       print(prompt() + " " + line, "cmd");
       const raw = line.trim(); if (!raw) return;
-      hist.push(raw); hp = hist.length;
+      hist.push(raw); hp = hist.length; const f0 = c.fails;
+      const price = () => { const l = out.lastChild; if (c.fails > f0 && !job.warm && !redo && !demo && l && !/\(−\d+\)$/.test(l.textContent)) l.append(` (−${job.mode === "linux" ? 5 : 10})`); }; // a check that fails says what it cost, as the settings jobs do
       let argv = tok(raw); if (argv[0] === "sudo" && nix) argv = argv.slice(1); if (!argv.length) return print("usage: sudo <command>   runs the command as the administrator (root)", "err");
       const cmd = win || ps || pc ? (argv[0] || "").toLowerCase() : (argv[0] || ""), a = argv.slice(1), rawNoSudo = raw.replace(/^sudo\s+/, "");
       if (cmd === "clear" || (cmd === "cls" && !lab)) { out.innerHTML = ""; return; }
       if (cmd === "hint") return hint();
       if (cmd === "help" && !pc) return print(helpText(help));
-      if (nix && (cmd === "startover" || /^start\s*over$/i.test(raw))) return over();
+      if ((nix || ps) && (cmd === "startover" || /^start\s*over$/i.test(raw))) return over();
       if (nix && !lab && (cmd === "man" || a.includes("--help"))) { const n = cmd === "man" ? a[0] : cmd; return print(!n ? "man <command> explains a command. For example: man ls" : LX.MAN[n] || `No manual entry for ${n}`, n && !LX.MAN[n] ? "err" : ""); }
       if (lab) try {
         if (cmd === "check" && sc.check) { const m = sc.check(c); if (m) { if (!steps) c.fails++; print("Not yet: " + m, "err"); } else { c.solved = true; print("Everything works.", "okl"); } }
         else if (cmd === "submit" && !sc.check) submit(a[0]);
         else { const l = c.run(raw); if (c.clear) out.innerHTML = ""; l.forEach(x => print(pc && out.clientWidth < 520 ? x.t.replace(/^(\d\d\/\d\d\/\d{4}  \d\d:\d\d [AP]M) +(\S+) +/gm, "$1 $2 ") : x.t, x.c)); /* on a phone a line of dir fits then */ if (c.edit) edit(c.edit); if (steps && c.at >= steps.length) c.solved = true; }
-        setPr(); if (c.solved) finish(); return;
+        price(); setPr(); if (c.solved) finish(); return;
       } catch (x) { console.error(x); print("Something in this lab went wrong with that command. Your work is still here. Try it another way.", "err"); setPr(); return; }
       let r = runner(c, cmd, a, rawNoSudo);
       if (r === undefined && win && cmd === "hostname") r = "PC-" + sc.prompt.split("\\")[2].replace(">", "").toUpperCase();
@@ -1669,7 +1673,7 @@ function shell(el, job, done) {
       if (r === undefined && /^:?\s*>/.test(rawNoSudo) && !win) r = "";
       if (r === undefined) r = win ? `'${argv[0]}' is not recognized as an internal or external command,\noperable program or batch file.` : `${argv[0]}: command not found`;
       if (Array.isArray(r)) r.forEach(x => print(x.t, x.c)); else if (r) print(r, c.solved ? "okl" : "");
-      setPr();
+      price(); setPr();
       if (c.solved) finish();
     };
     const edit = e => { // nano: the file in a text box
@@ -1697,7 +1701,7 @@ function shell(el, job, done) {
     out.onclick = () => inp.focus();
     $("#tHint", el).onclick = () => { if (c.solved) return; hint(); inp.focus(); };
     $("#tHelp", el).onclick = () => { print("Commands", "cmd"); print(helpText(help)); inp.focus(); }; // a "cmd" line, so the list shows from its start
-    if (nix) $("#tAgain", el).onclick = () => { if (!c.solved && !$(".nx .fb", el)) over(); }; // also while the editor is open
+    if (nix || ps) $("#tAgain", el).onclick = () => { if (!c.solved && !$(".nx .fb", el)) over(); }; // also while the editor is open
     inp.focus({ preventScroll: true });
   };
   run();
@@ -1831,7 +1835,7 @@ function adGame(el, done) {
 }
 
 /* ---------- PowerShell lab: single commands at a prompt. The engine is in ps.js ---------- */
-const PS_LAB_HELP = "Useful here: Get-Command, Get-Help <command>, Get-ADUser, Search-ADAccount, Unlock-/Disable-ADAccount, Get-ADGroupMember, Add-ADGroupMember, Get-/Stop-/Start-Service, Get-ChildItem, Remove-Item, Import-Csv, Get-WinEvent, Where-Object, Sort-Object, Select-Object, ForEach-Object, -WhatIf, cls, hint, check";
+const PS_LAB_HELP = "Useful here: Get-Command, Get-Help <command>, Get-ADUser, Search-ADAccount, Unlock-/Disable-ADAccount, Get-ADGroupMember, Add-ADGroupMember, Get-/Stop-/Start-Service, Get-ChildItem, Remove-Item, Import-Csv, Get-WinEvent, Where-Object, Sort-Object, Select-Object, ForEach-Object, -WhatIf, cls, hint, check, startover (everything back as at the start)";
 function runPS(c, cmd, a, raw) {
   const sc = c.sc, w = c.st;
   if (cmd === "check" || cmd === "answer") {
@@ -1915,7 +1919,7 @@ function scripting(el, items, done) {
         return say("bad", `<strong>Not yet (${free ? "no points lost" : "−10"}).</strong> ${free ? `${esc(r.missing)} isn't part of this lab. If it is a real command, your script may well be right. Try it another way here. ` : ""}${esc(m)}`);
       }
       print(PSH.run(ta.value, t.world(0)).log); // the window shows the run that passed, not the errors of the one before
-      const sc = Math.max(45, clamp(100 - 10 * fails - 15 * hints)); finish(sc, `It works for both companies. Score ${sc}.${lostText([[fails, "failed run", 10], [hints, "hint", 15]])}${sc === 45 && 100 - 10 * fails - 15 * hints < 45 ? " A script that works counts at least 45." : ""}`);
+      const sc = Math.max(45, clamp(100 - 10 * fails - 15 * hints)); finish(sc, `It works for both companies. Score ${sc}.${lostText([[fails, "wrong check", 10], [hints, "hint", 15]])}${sc === 45 && 100 - 10 * fails - 15 * hints < 45 ? " A script that works counts at least 45." : ""}`);
     };
   };
   show();
@@ -2004,6 +2008,9 @@ function m365(el, done) {
 /* ---------- engine: write a note, a mail or an article ---------- */
 // A note is sentences, not a heap of key words: enough small linking words (the, was, to, he...) and at least two sentence ends.
 const LINK = new Set("a an the is was were are be been has had have he she it they his her their him them i we you my our to of in on at for from with by and but so then after because that this which who did not no".split(" "));
+// A point counts when a part of a sentence names it the way the facts are: "I did not remove it" doesn't count for "removed it".
+const NEG = /\b(not|never|no|nothing|nobody|none)\b|n't\b/i, parts = x => x.split(/[!?;,]+|[.:](?!\d)|\b(?:because|and|but|so)\b/i); /* 09:10 and 4.30 stay whole */
+const saysIt = (t, re, model) => { const r = new RegExp(re, "i"), sents = x => x.split(/(?<=[.!?])\s+/), ok = [], hit = []; for (const S of sents(model || "")) for (const x of parts(S)) if (r.test(x)) ok.push([NEG.test(x.replace(r, " ")), NEG.test(S.replace(r, " "))]); for (const S of sents(t)) for (const x of parts(S)) if (r.test(x)) hit.push([NEG.test(x.replace(r, " ")), NEG.test(S.replace(r, " "))]); /* "no more prompts": the no belongs to the point itself */ return hit.length > 0 && (!ok.length || hit.some(h => ok.some(o => o[0] === h[0] && o[1] === h[1]))); }; // both the part and its whole sentence say yes or no the same way
 const sentences = t => { const w = t.toLowerCase().match(/[a-z']+/g) || []; return w.filter(x => LINK.has(x)).length >= w.length * .1 && (t.match(/[.!?](\s|$)/g) || []).length >= 2; };
 function writeJob(el, items, done) {
   let i = 0; const scores = [];
@@ -2016,7 +2023,7 @@ function writeJob(el, items, done) {
       const t = $("#wrT", el).value.trim();
       if (t.split(/\s+/).filter(Boolean).length < 10) { $("#wrMsg", el).textContent = "Write at least ten words."; return; }
       if (!sentences(t)) { $("#wrMsg", el).textContent = "Write whole sentences, as you would to a colleague: who had what, what caused it, what you did, how you know it works. A list of words isn't a note."; return; }
-      const hit = it.need.map(n => new RegExp(n[1], "i").test(t)), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)); // shortcut: looks for key words only, a language model is needed to judge style
+      const hit = it.need.map(n => saysIt(t, n[1], it.model)), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)); // shortcut: looks for key words only, a language model is needed to judge style
       const s = clamp(hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length); scores.push(s); mark(i, s >= PASS);
       $("#wrT", el).disabled = true; $("#wrGo", el).hidden = true; $("#wrMsg", el).textContent = "";
       $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
@@ -2030,10 +2037,10 @@ function writeJob(el, items, done) {
 /* ---------- lessons, and the optional page with things to do outside the game ---------- */
 const cmdText = s => esc(s).replace(/(^|\s)(-{1,2}\w[\w-]{0,14})/g, '$1<span class="nw">$2</span>').replace(/`([^`]+)`/g, "<code>$1</code>"); // an option such as -aG never breaks after its hyphen
 const knowRow = ([w, m]) => `<div><dt${/\?$/.test(w) ? ' class="qm"' : /^([a-z]|\.{1,2}\/)/.test(w) && !/ in /.test(w) ? ' class="cm"' : ""}>${esc(w)}</dt><dd>${cmdText(m)}</dd></div>`; // cm: a command, in the terminal letter and without a colon you might type
-const knowParts = k => { const n = k.length > 8 ? Math.ceil(k.length / 6) : 1, z = Math.ceil(k.length / n); // a long lesson comes in small parts, one after the other
-  return Array.from({ length: n }, (_, i) => `${i ? `<button class="btn ghost kmore"${i > 1 ? " hidden" : ""}>Read part ${i + 1} of ${n}</button>` : ""}<dl${i ? " hidden" : ""}>${k.slice(i * z, i * z + z).map(knowRow).join("")}</dl>`).join(""); };
+const knowParts = (k, what = "Read part") => { const n = k.length > 8 ? Math.ceil(k.length / 6) : 1, z = Math.ceil(k.length / n); // a long lesson comes in small parts, one after the other
+  return Array.from({ length: n }, (_, i) => `${i ? `<button class="btn ghost kmore"${i > 1 ? " hidden" : ""}>${what} ${i + 1} of ${n}</button>` : ""}<dl${i ? " hidden" : ""}>${k.slice(i * z, i * z + z).map(knowRow).join("")}</dl>`).join(""); };
 document.addEventListener("click", e => { const b = e.target.closest(".kmore"); if (b) { const d = b.nextElementSibling; d.hidden = false; if (d.nextElementSibling?.matches(".kmore")) d.nextElementSibling.hidden = false; b.remove(); } }); // only the next part's button shows
-const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4>${knowParts(L.know)}<h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>${L.also ? `<h4>Also in the exam</h4><p>The exam asks about this too. Some of it also helps in the job.</p>${knowParts(L.also)}` : ""}`;
+const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4>${knowParts(L.know)}<h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>${L.also ? `<h4>Also in the exam</h4><p>The exam asks about this too. Some of it also helps in the job.</p>${knowParts(L.also, "Read more of Also in the exam: part")}` : ""}`;
 const link = (t, u) => esc(t) + (u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace("www.", ""))}</a>` : "");
 // Three real tasks per skill. Their keys in the save: id, id:2 and id:3 (the first one existed before the other two).
 const labKeys = id => [id, id + ":2", id + ":3"], LABS = ["Try it", "Build it", "Show it"], OUTSIDE = "Practise outside the game", outBtn = `<button class="btn ghost" id="readyGo">See the ideas</button>`;
@@ -2111,7 +2118,7 @@ function story(el, nodes, done, job) {
       $$(".opt", el).forEach((x, k) => { x.disabled = true; if (ch[k].p === top) x.classList.add("right"); });
       if (c.p < top) { b.classList.add("wrong"); miss.push([n.s, best]); }
       if (job.items) mark(i, c.p === top); else if (c.p < top || i + 1 === nodes.length) mark(0, !miss.length); // a story comes back as a whole
-      $(".fbx", el).innerHTML = `<div class="fb ${c.p === top ? "good" : "bad"}">${esc(c.f)}${call && c.p < top && i + 1 < nodes.length ? `<p class="muted" style="margin:8px 0 0">The call goes on as if you gave the best answer.</p>` : ""}<div class="row"><button class="btn" id="stN">${i + 1 < nodes.length ? "Next" : "Finish"}</button></div></div>`;
+      $(".fbx", el).innerHTML = `<div class="fb ${c.p === top ? "good" : "bad"}">${esc(c.f)}${c.p < top ? `<p style="margin:8px 0 0"><strong>The best answer:</strong> ${esc(best)}</p>` : ""}${call && c.p < top && i + 1 < nodes.length ? `<p class="muted" style="margin:8px 0 0">The call goes on as if you gave the best answer.</p>` : ""}<div class="row"><button class="btn" id="stN">${i + 1 < nodes.length ? "Next" : "Finish"}</button></div></div>`;
       $("#stN", el).focus();
       $("#stN", el).onclick = () => { i++; if (i < nodes.length) { draw(); atTop(el); } else done(pts / max * 100, `${pts} of ${max} points. ${job.end || "Coordinate, communicate, restore, verify, learn."}` + review(miss)); };
     });
