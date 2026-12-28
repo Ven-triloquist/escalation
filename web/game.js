@@ -749,7 +749,7 @@ function openEnd() {
 
 /* ---------- engine: quiz ---------- */
 function quiz(el, items, done, keepOrder) {
-  const miss = [], mm = keepOrder && deck && deck.k.length === items.length ? missOf(deck.id) : [];
+  const miss = [], mm = keepOrder && deck && !redo && deck.k.length === items.length ? missOf(deck.id) : [];
   const qs = (keepOrder ? items : shuffle(items)).map((it, n) => ({ ...it, back: mm.includes(deck && deck.k[n]), opts: shuffle(it.a.map((t, i) => ({ t, ok: i === 0 }))) }));
   let i = 0, right = 0;
   const show = () => {
