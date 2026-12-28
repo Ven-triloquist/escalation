@@ -171,7 +171,8 @@ const config = [
 ];
 
 /* ---------- think like a script, in PowerShell ---------- */
-const ps = t => { const r = PSH.run(t, {}); return { out: r.text.split("\n").map(x => x.trim()).filter(Boolean).join("\n"), err: r.errors || r.stopped, log: r.log }; };
+const psRun = (t, o) => { const r = PSH.run(t, o); r.log.forEach(x => { x.t = x.t.replace(" Commands (or Which commands?) shows what works here.", " The lesson shows what this job uses."); }); return r; }; // this job has no Commands button
+const ps = t => { const r = psRun(t, {}); return { out: r.text.split("\n").map(x => x.trim()).filter(Boolean).join("\n"), err: r.errors || r.stopped, log: r.log }; };
 const tidy = s => s.split("\n").map(x => x.replace(/\s+/g, " ").trim().toLowerCase()).filter(Boolean).join("\n");
 // Runs the script twice: as it is, and with other data in the first line. Printing the answer doesn't work.
 const twice = t => text => {
@@ -242,7 +243,7 @@ function play(el, job, items, done, UI) {
     if (edit) {
       const no$ = $(".cdno", el), st = $("#cdSt", el), root = $(".cded", el), fr = $(".cdfr", el); let tm = 0, fault = null; ta.value = drafts.get(key) ?? t.start;
       const draw = () => { const n = ta.value.split("\n").length; no$.textContent = Array.from({ length: n }, (x, k) => k + 1).join("\n"); no$.scrollTop = ta.scrollTop; };
-      const result = () => { if (fr) return frame(fr, ta.value, t.files); const o = $("#cdOut", el); if (t.lang === "ps") { const r = PSH.run(ta.value, {}); o.innerHTML = r.log.map(x => `<div class="${x.c}">${esc(x.show || x.t)}</div>`).join("") || '<div class="sys">It shows nothing, and there are no errors.</div>'; } else { const r = (t.lang === "json" ? json : yaml)(ta.value); o.innerHTML = `<div class="sys">${r.err ? `The program can't read ${esc(t.file)}.` : "This is what the program reads:"}</div><div class="${r.err ? "err" : ""}">${esc(r.err ? `Line ${r.err.line}: ${r.err.msg}` : tree(r.value))}</div>`; } };
+      const result = () => { if (fr) return frame(fr, ta.value, t.files); const o = $("#cdOut", el); if (t.lang === "ps") { const r = psRun(ta.value, {}); o.innerHTML = r.log.map(x => `<div class="${x.c}">${esc(x.show || x.t)}</div>`).join("") || '<div class="sys">It shows nothing, and there are no errors.</div>'; } else { const r = (t.lang === "json" ? json : yaml)(ta.value); o.innerHTML = `<div class="sys">${r.err ? `The program can't read ${esc(t.file)}.` : "This is what the program reads:"}</div><div class="${r.err ? "err" : ""}">${esc(r.err ? `Line ${r.err.line}: ${r.err.msg}` : tree(r.value))}</div>`; } };
       const lint = () => { fault = LINT[t.lang](ta.value); st.classList.toggle("bad", !!fault); st.disabled = !fault && t.lang !== "ps"; st.textContent = fault ? (t.lang === "html" ? `Something isn't right on line ${fault.line}. Tap here to go there.` : `Line ${fault.line}: ${fault.msg}`) : t.lang === "ps" ? "Run it, and look at the result" : t.lang === "html" ? (ta.value === t.start ? "Make your change in the code, then look at the page." : "No typing mistakes. Now look at the page: is it right?") : "The program can read this"; };
       const late = () => { clearTimeout(tm); tm = setTimeout(() => { if (!el.isConnected || over) return; lint(); if (t.lang !== "ps") result(); }, 350); }, changed = () => { drafts.set(key, ta.value); draw(); late(); };
       const view = v => { root.dataset.tab = v; $$("[data-v]", el).forEach(b => { const on = b.dataset.v === v; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on); }); if (v === "out") { ta.blur(); result(); } };
