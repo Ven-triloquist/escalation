@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0
+
+- **You see what a choice means, where you make it.** P1 to P4 now say what they are on the button: how many people, how much hurry, and how long you have. The same goes for teams, changes, phishing, settings, checks and accounts. "Words on this screen" explains the other terms of the task in front of you.
+- **An example first.** The first time you meet a new kind of screen, the game shows you where to tap, one step at a time. No clock and no score. After that you do it yourself. You can see the example again later.
+- **What went wrong comes back first.** Home starts with the tasks you got wrong, and you can practise just those. They stay there until you get them right, also after closing the game and on your other device. Play a job again and they come first, together with new ones.
+- **Believable wrong answers.** In conversations, repairs and ticket notes the longest answer was always the right one. More than 700 wrong answers in the whole game are now mistakes that people really make, about as long as the right one.
+- **Clear about points.** Each job says beforehand what costs points. In Directory admin and Cloud admin you hear right away when something isn't right yet, and you get a second try for half the points.
+- **Fairer tickets.** Some tickets said something else than the rule for priorities. Those are repaired, and after each choice you read why it's that priority.
+- **Commands with an example.** PowerShell, script, network and server tasks show the commands you can use, each with an example.
+- **More time to read.** The clock of the Live shift stands still while you read the lesson or the word list.
+
 ## 0.16.0
 
 - **The exams only ask what a lesson told you.** More than 60 of the 182 exam questions asked for something no lesson explained, such as counting network addresses, DHCP relay, phishing-proof sign-in or what an RPO is. Each of those now has a short explanation in a lesson. What the job itself doesn't need stands at the end, under "Also in the exam", and the exam page tells you where to find it.
