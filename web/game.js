@@ -24,6 +24,7 @@ function deal(id, all, n = all.length, easy) {
   if (redo && !k.length) k.push(0); // a practice round is never empty, even if its mistakes are gone
   const last = prev && prev.id === id ? prev.k : [];
   if (easy) k.sort((x, y) => m.includes(y) - m.includes(x) || last.includes(x) - last.includes(y) || x - y); // mistakes first, then what you didn't just play, then easy to hard
+  if (easy && last.length && k.every(x => last.includes(x))) { const keep = k.filter(x => m.includes(x)), rest = shuffle(k.filter(x => !m.includes(x))); if (rest.length > 1 && rest.every((x, i) => x === last[keep.length + i])) rest.push(rest.shift()); k.splice(0, k.length, ...keep, ...rest); } // the same tasks again: mistakes first, the rest in another order
   deck = { id, k }; return k.map(x => all[x]);
 }
 function dealEach(id, groups) { // one task from every group
@@ -1845,6 +1846,8 @@ function runPS(c, cmd, a, raw) {
     return msg;
   }
   c.ps = c.ps || PSH.session(); w.easy = true; w.hurt = 0;
+  const root = /^\s*(remove-item|rm|del|erase|ri|rd|rmdir)\b[^|;]*?\s['"]?[a-z]:\\?\*?['"]?(\s|$)/i.exec(raw); // the whole drive
+  if (root && !/-whatif\b/i.test(raw)) { if (!sc.steps) { c.pen += 25; c.notes.push("Tried to delete a whole drive."); } const d = raw.match(/\s['"]?([a-z]:)/i)[1].toUpperCase(); return [{ t: `That would delete everything on ${d}${d === "C:" ? ", Windows included" : ""}. Not here, and never at work.${sc.steps ? "" : " (−25)"}`, c: "err" }]; }
   if (sc.locked) w.lock = () => sc.locked(c);
   if (sc.guard) w.guard = f => !!sc.guard({ FullName: f });
   const r = PSH.run(raw, w, c.ps), said = bad => r.log.filter(x => (x.c === "err") === bad).map(x => x.t).join("\n"); c.pen += 25 * w.hurt;
@@ -2191,7 +2194,7 @@ Object.assign(COACH.jobs, {
   dispatch: j => {
     const D = G.dispatch, s = D.skills.hw ? "hw" : Object.keys(D.skills)[0], top = D.techs.findIndex(t => t.sk[s] === 3), low = D.techs.findIndex((t, i) => t.sk[s] <= 2 && i !== top), n = i => D.techs[i].n;
     COACH.board = [{ t: "The scanners at the front desk stopped, and visitors are waiting", p: "P2", s }, { t: "Clean the spare keyboards this week", p: "P4", s, train: true }];
-    return { play: el => dispatch(el, 2, () => {}), steps: [{ t: `This ticket has a priority and asks for one skill: ${D.skills[s]}. The bars show how good everybody is at it: one bar is a beginner, three bars an expert.`, look: ".note" }, { t: `P1 and P2 go to the strongest person who has room: three bars and at most one open ticket. That's ${n(top)}.`, at: `[data-t="${top}"]` }, { t: "The game says how good your choice was.", look: ".fb" }, { t: `This one has no hurry: good for training. Give it to someone who is still learning, such as ${n(low)}.`, at: `[data-t="${low}"]` }] };
+    return { play: el => dispatch(el, 2, () => {}), steps: [{ t: `This ticket has a priority and asks for one skill: ${D.skills[s]}. The bars show how good everybody is at it: one bar is a beginner, three bars an expert.`, look: ".note" }, { t: `P1 and P2 go to the strongest person who has room: three bars and at most one open ticket. That's ${n(top)}.`, at: `[data-t="${top}"]` }, { t: "The game says how good your choice was.", look: ".fb" }, { t: `This one has no hurry: good for training. Give it to someone who is still learning. Tap ${n(low)}.`, at: `[data-t="${low}"]` }] };
   },
   ad: j => ({ play: el => adGame(el, () => {}), kinds: ["unlock", "unverified", "leaver"],
     steps: [{ t: "Here is a request. The numbers show how many there are. Read it.", look: ".rqt" }, { t: "Find the person in the list and tap the name.", at: named(".ubtn") }, { t: "Below you see the account. It's locked, so unlock it.", at: "#aUnlock" }, { t: "The work is done, so say so. The game checks it right away.", at: "#rqDone" }, { t: "The next one. The caller can't prove who they are. You don't help with that, however much hurry there is.", look: ".rqt" }, { t: "So tap Decline.", at: "#rqDec" }, { t: "Somebody left. The account must be blocked and moved to the folder Leavers. First the name.", at: named(".ubtn") }, { t: "Disable blocks the account. The mail stays.", at: "#aToggle" }, { t: "Choose the folder Leavers.", at: "#aOu", fill: "Leavers" }, { t: "And move the account.", at: "#aMove" }, { t: "Done.", at: "#rqDone" }, { t: "Everything has an answer. Submit your work.", at: "#rqSub" }] }),

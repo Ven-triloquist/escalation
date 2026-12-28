@@ -17,6 +17,7 @@ window.GUIDE = (b, line, o, e) => { // one command finishes at most one step
   const [, c0, x0, x1] = GUIDE.cut(S, b.at); if (x1 && same(line) === same(c0.slice(x0, x1))) return tell("That's only the new part. The PC wants the whole line, as in the box: ↑ brings back your last one, so you only add to it.");
   const m = !(own && b.told) && ask(s[4]); if (m) return tell(m);
   if (near && !own && !b.dry) return tell(`Nearly. Look at the capitals, they matter here: ${cmdOf(s)}`);
+  if (!own && !b.dry && !b.edit && line !== SAVED && !(o + e).trim()) return tell(`That ran without an answer, but it isn't step ${b.at + 1} yet. Compare your line with the one in the box, letter by letter. hint shows it too.`); // silence would look as if the game froze
   if (!own || b.dry || (b.edit && (b.tries = (b.tries || 0) + 1) < 3)) return []; // the editor may open twice. Otherwise: the right command, and still not done: something it needs is gone. So nobody gets stuck
   const c = replay(b.sc, b.at); for (const k of Object.keys(c)) if (!OWN.includes(k)) b[k] = c[k]; b.edit = null; b.told = false; b.tries = 0;
   return [{ c: "sys", t: "\nThat's the right command, but something it needs was gone or changed. The lab put everything back as it should be at this step. Try it again." }];
