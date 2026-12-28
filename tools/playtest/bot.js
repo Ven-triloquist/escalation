@@ -197,7 +197,7 @@ addEventListener("load", async () => {
           else if (k === "cable") { mode("cable"); tap(a); tap(b); if (!/^Connected/.test(q(".nbsay").textContent)) throw new Error(q(".nbsay").textContent); mode("look"); }
           else { tap(a); for (const [f, v] of Object.entries(b)) { const x = must(f.startsWith("vlan:") ? qa(".nbset .nbf").find(l => l.textContent.includes("to " + f.slice(5)))?.querySelector("select") : q(`.nbset [data-f="${f}"]`), `field ${f} of ${a}`); if (x.type === "checkbox") { if (x.checked !== v) x.click(); } else { x.value = v; x.dispatchEvent(new Event("input")); x.dispatchEvent(new Event("change")); } } }
         }
-        qa("[data-g]").forEach(b => b.click()); if (qa(".polog div").length !== t.goals.length || qa("[data-g]:not(.nbok)").length) throw new Error("a test says no in " + t.title);
+        qa("[data-g]").forEach(b => { b.click(); if (qa(".polog div").length !== 1) throw new Error("old test results stay in " + t.title); }); if (qa("[data-g]:not(.nbok)").length) throw new Error("a test says no in " + t.title);
         q("#nbGo").click(); must(q("#nbN"), "solved: " + t.title + " " + q(".fbx").textContent).click(); await w(5);
       }
     },

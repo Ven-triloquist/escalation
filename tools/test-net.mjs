@@ -39,4 +39,23 @@ if (!redo(NB.basic, 2, s => JSON.parse(JSON.stringify(s).replace(/\.1"/g, '.254"
 if (!redo(NB.basic, 4, s => s.map(o => o[1] === "Server" && o[0] === "set" ? ["set", "Server", { ...o[2], "n1.ip": o[2].gw, "n2.name": "x", "n2.ip": o[2].ip }] : o))) no("the name may point to the router");
 if (!redo(NB.adv, 1, s => swap(s, '"10.0.0.1"', '"10.0.0.2"'))) no("Two branches passes with the line the other way round");
 for (const dns of ["8.8.8.8", "1.1.1.1"]) { const m = redo(NB.basic, 1, s => [...s, ["set", "Router", { "p1.dns": dns }]]); if (m) no(`${dns} is a real DNS server: ${m}`); }
+// A fix left out, alone or together with others, never passes (a player once skipped two that hid each other)
+for (const [kind, list] of [["basic", NB.basic], ["adv", NB.adv]]) list.forEach(make => { for (let round = 0; round < 30; round++) { const t = make(); if (t.solve.length > 6) return;
+  for (let m = 1; m < 2 ** t.solve.length - 1; m++) { const n = NB.fresh(t); try { t.solve.forEach((s, x) => !(m >> x & 1) && NB.apply(n, s)); } catch { continue; } if (!NB.judge(n, t)) return no(`${t.title}: passes without ${JSON.stringify(t.solve.filter((s, x) => m >> x & 1))}`); } } });
+{ const t = NB.basic[5](), n = NB.fresh({ kit: t.kit }), N = t.brief.match(/192\.168\.\d+/)[0]; t.kit.forEach(([, x]) => NB.apply(n, ["put", x])); [["cable", "Router", "Switch"], ["cable", "Ada", "Switch"], ["set", "Router", { "p1.ip": N + ".1" }], ["set", "Ada", { ip: N + ".11", gw: N + ".1" }], ["set", "Printer", { ip: N + ".1" }]].forEach(o => NB.apply(n, o));
+  expect("printer unplugged with the router's address", n, "Ada", "Printer", false, new RegExp(`Two devices use ${N}\\.1: Router and Printer`)); }
+expect("no address, typed", two({}, { ip: "10.0.0.2" }), "B", "A", false, /type one under Address/);
+{ const t = NB.basic[1](), n = NB.fresh(t); t.solve.filter(o => o[1] !== "Ada" || o[0] !== "set").forEach(o => NB.apply(n, o)); if (!/Tick "Get an address automatically" on Ada's PC/.test(NB.judge(n, t))) no("no address, automatic: " + NB.judge(n, t)); }
+// The Network lab: every command of its Commands list answers in every fault, also after the fix
+{ const src = (await import("node:fs")).readFileSync(new URL("../web/game.js", import.meta.url), "utf8"), part = src.slice(src.indexOf("/* Windows network lab */"), src.indexOf("/* sysadmin servers */"));
+  const { WIN, WIN_HELP } = new Function(part + "; return { WIN, WIN_HELP };")();
+  await import(new URL("../web/data.js", import.meta.url)); const find = x => Array.isArray(x) ? x.map(find).find(Boolean) : x && typeof x === "object" ? (x.id === "netlab" && x.scen ? x : Object.values(x).map(find).find(Boolean)) : null, lab = find(GAME.stages);
+  const cmds = [...WIN_HELP.split("\n").filter(l => /^[a-z]/.test(l) && !/^also:/i.test(l)).map(l => l.split(/\s{2,}/)[0].trim()), "netsh", "check"];
+  if (cmds.length < 15) no("WIN_HELP: only " + cmds.length + " commands found");
+  const say = (c, sc, raw) => { const argv = raw.match(/"[^"]*"|\S+/g).map(x => x.replace(/"/g, "")); return WIN[sc.id](c, argv[0].toLowerCase(), argv.slice(1), raw); };
+  for (const sc of lab.scen) { const all = { st: JSON.parse(JSON.stringify(sc.state)), notes: [], pen: 0, fails: 0 };
+    for (const raw of [...cmds, ...cmds]) for (const c of [{ st: JSON.parse(JSON.stringify(sc.state)), notes: [], pen: 0, fails: 0 }, all]) { const r = say(c, sc, raw); // fresh, and all in a row
+      if (r === undefined || /not recognized|undefined|NaN/.test(r)) no(`Network lab, ${sc.title}: ${raw} gives ${r}`); else if (/^tracert/.test(raw) && !/Tracing route|Unable to resolve/.test(r)) no(`Network lab, ${sc.title}: tracert gives ${r.slice(0, 60)}`); } }
+  const dhcp = lab.scen.find(x => x.id === "dhcp"), c = { st: JSON.parse(JSON.stringify(dhcp.state)), notes: [], pen: 0, fails: 0 }, gw = src.match(/cmd: "ping (\d+\.\d+\.\d+\.\d+)"/)[1];
+  if (!say(c, dhcp, "ipconfig /renew").includes("Default Gateway . . . . . . . . . : " + gw)) no("the example pings " + gw + ", which isn't the gateway Maria's PC gets"); }
 console.log(bad ? `${bad} problems` : "All network checks passed"); process.exitCode = bad ? 1 : 0;
