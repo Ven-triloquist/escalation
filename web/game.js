@@ -748,6 +748,7 @@ function quiz(el, items, done, keepOrder) {
   show();
 }
 
+const PIN = {}; // one letter per place on the board, the same in every question
 /* ---------- engine: PC build. The same decisions in 3D (pc3d.js) and in a drawing (flatPc): both can show, turn and place parts. ---------- */
 const need = src => need[src] || (need[src] = new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { delete need[src]; no(new Error("can't load " + src)); }; document.head.append(s); }));
 const VIEWKEY = "escalation-view"; // "3d" or "2d": what the player chose on this device
@@ -851,7 +852,7 @@ function build(el, done) {
     step = first => {
       clear(); pins.classList.add("wait"); Promise.resolve(view.look(name)).then(() => pins.classList.remove("wait")); if (held) view.hold(held);
       c.innerHTML = `<div class="fb"><strong tabindex="-1">${esc(text)}</strong><span class="sr kb">The choices are in the picture, just before this text (Shift + Tab).</span></div>`;
-      spots.forEach((s, i) => { const b = document.createElement("button"); b.className = "pin"; b.innerHTML = `<span>${s.t || "ABC"[i]}</span>`; b.setAttribute("aria-label", s.name); b.disabled = off.has(i); b.onclick = () => { off.add(i); b.disabled = true; focus(".choice strong"); pick(s, b); }; pins.append(b); view.pin(b, s.at); });
+      spots.forEach((s, i) => { const b = document.createElement("button"); b.className = "pin"; b.innerHTML = `<span>${s.t || (PIN[s.name] = PIN[s.name] || String.fromCharCode(65 + Object.keys(PIN).length % 26))}</span>`; b.setAttribute("aria-label", s.name); b.disabled = off.has(i); b.onclick = () => { off.add(i); b.disabled = true; focus(".choice strong"); pick(s, b); }; pins.append(b); view.pin(b, s.at); });
       see($(".blog", el)); see(c); see(fig); if (first) focus(".choice strong");
     };
     step(true);
@@ -1756,7 +1757,7 @@ function portal(el, items, done, id) {
       <div class="row"><button class="btn" id="poGo">Hand in</button><button class="btn ghost" id="poHint">Hint (−15)</button></div><div class="fbx" role="status"></div>`;
     const F = Object.assign({}, ...t.panes.map(p => p[2])), box = $(".fbx", el), log = $(".polog", el);
     const draw = () => $$("[data-k]", el).forEach(b => { const on = F[b.dataset.k][1][+b.dataset.x] === s[b.dataset.k]; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on); });
-    $$("[data-k]", el).forEach(b => b.onclick = () => { s[b.dataset.k] = F[b.dataset.k][1][+b.dataset.x]; draw(); });
+    $$("[data-k]", el).forEach(b => b.onclick = () => { s[b.dataset.k] = F[b.dataset.k][1][+b.dataset.x]; draw(); $$(".fb.bad", box).forEach(x => x.remove()); }); // an old "not yet" goes once you change something
     $$("[data-t]", el).forEach(b => b.onclick = () => { const [l, run] = t.tests[+b.dataset.t], d = document.createElement("div"); d.innerHTML = `<b>${esc(l)}</b>\n${esc(run(s))}`; log.appendChild(d); log.scrollTop = log.scrollHeight; });
     $("#poHint", el).onclick = () => { if (hints >= t.hints.length) return; box.insertAdjacentHTML("beforeend", `<div class="fb"><strong>Hint ${hints + 1}.</strong> ${esc(t.hints[hints])}</div>`); if (++hints === t.hints.length) $("#poHint", el).disabled = true; box.lastChild.scrollIntoView({ block: "nearest" }); };
     $("#poGo", el).onclick = () => {
