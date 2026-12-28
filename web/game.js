@@ -8,15 +8,15 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // What went wrong comes back first. S.miss keeps, per job or exam, the places of those tasks in their list. shortcut: new tasks go at the end of a list, else an old mistake points at another task
 let deck = null, redo = false; // deck: the round on screen. redo: a practice round with only what went wrong
 const missOf = id => (S.miss && S.miss[id] || {}).k || [];
-function order(id, keys, n) { const m = missOf(id), k = shuffle(keys).sort((x, y) => m.includes(y) - m.includes(x)); return redo ? k.filter(x => m.includes(x)) : k.slice(0, n); }
+function wrongFirst(id, keys, n) { const m = missOf(id), k = shuffle(keys).sort((x, y) => m.includes(y) - m.includes(x)); return redo ? k.filter(x => m.includes(x)) : k.slice(0, n); }
 function deal(id, all, n = all.length, easy) { // easy: tasks stand from easy to hard, and are played in that order. The first time, the easiest one is always there
-  const m = missOf(id), first = easy && S.done[id] == null && !redo, k = order(id, [...all.keys()].slice(+first), n - first);
+  const m = missOf(id), first = !!easy && S.done[id] == null && !redo, k = wrongFirst(id, [...all.keys()].slice(+first), n - first);
   if (first) k.push(0);
   if (easy) k.sort((x, y) => m.includes(y) - m.includes(x) || x - y);
   deck = { id, k }; return k.map(x => all[x]);
 }
 function dealEach(id, groups) { // one task from every group
-  let at = 0; const all = groups.flat(), k = groups.flatMap(g => { const keys = g.map((x, i) => at + i); at += g.length; return order(id, keys, 1); });
+  let at = 0; const all = groups.flat(), k = groups.flatMap(g => { const keys = g.map((x, i) => at + i); at += g.length; return wrongFirst(id, keys, 1); });
   deck = { id, k }; return k.map(x => all[x]);
 }
 function mark(i, ok) { // task i of this round went right or wrong
@@ -1623,7 +1623,7 @@ function adGame(el, done) {
     returner: () => { const p = nextP(), d = dept(); mk(p, "Leavers", { status: "Disabled" });
       return { text: `${p.name} rejoins ${d} today after a year abroad. The old account is still in Leavers. Bring it back for the new start.`, ok: () => { const u = find(p.id); return u && u.status === "Enabled" && u.ou === d && u.groups.includes(DG[d]) && u.pwReset && u.mustChange; }, why: `Enabled, moved to ${d}, ${DG[d]} added and a fresh password with must change. A year-old password should not work any more.` }; }
   };
-  const kinds = shuffle([...order("ad", ["admin", "unverified"], 1), ...order("ad", ["unlock", "reset", "leaver", "share", "newhire", "mover", "returner"], 5)]);
+  const kinds = shuffle([...wrongFirst("ad", ["admin", "unverified"], 1), ...wrongFirst("ad", ["unlock", "reset", "leaver", "share", "newhire", "mover", "returner"], 5)]);
   deck = { id: "ad", k: kinds };
   const tasks = kinds.map(k => T[k]());
   for (let n = 0; n < 2; n++) mk(nextP(), dept());
@@ -1802,7 +1802,7 @@ function m365(el, done) {
     snoop: () => { const u = mk({}); return { decline: true, text: `${u.name} wants access to the mailbox of hr@contoso.com "to see what they write about me". No approval.`, ok: () => !u.access.length, why: "Declined. Reading other people's mail needs a legal reason and approval, not curiosity." }; },
     policy: () => { const u = mk({}); u.dev[0].ok = false; u.dev[0].why = "Windows version no longer supported"; return { decline: true, text: `${u.name} asks to be excluded from the sign-in rules, because updating the laptop "takes too long".`, ok: () => !u.ca, why: "Declined. One exception is enough for an attacker. Plan the update at a good moment instead." }; }
   };
-  const kinds = shuffle([...order("m365", Object.keys(no), 1), ...order("m365", Object.keys(T), 5)]), tasks = kinds.map(k => (no[k] || T[k])());
+  const kinds = shuffle([...wrongFirst("m365", Object.keys(no), 1), ...wrongFirst("m365", Object.keys(T), 5)]), tasks = kinds.map(k => (no[k] || T[k])());
   deck = { id: "m365", k: kinds };
   mk({}); mk({});
   const order = shuffle(users); let sel = order[0], sure = "", asked = 0;

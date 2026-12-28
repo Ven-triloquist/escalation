@@ -8,7 +8,7 @@ const w = ms => new Promise(r => setTimeout(r, ms));
 const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
 const must = (x, what) => { if (!x) throw new Error("not found: " + what); return x; };
 const btn = (sel, t) => must(qa(sel).find(b => b.textContent.trim() === t.trim()), `${sel} "${t}"`);
-const over = () => !!q(".res .big");
+const over = () => !!(q(".res .big") || q("#rdNext, #rsNext")); // a result, or the end of a practice round
 
 if (/^(account|reset|wait)$/.test(window.MODE)) { // the Claude artifact: another browser saved different progress to the account
   const s = o => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null, ...o });
@@ -296,6 +296,32 @@ addEventListener("load", async () => {
     again: async () => { // every job a few more times, for the other random sets
       if (!sessionStorage.again) { sessionStorage.again = 1; localStorage.setItem(KEY, JSON.stringify({ ...save(), v: 1, stage: 4, finished: true, done: Object.fromEntries(jobs.map(j => [j.id, 70])) })); location.reload(); return "reload"; }
       for (const j of jobs.filter((x, k) => k % 4 === +window.PART)) { for (let n = 0; n < 12; n++) { await pickJob(G.stages.findIndex(s => s.jobs.includes(j)), `[data-job="${j.id}"]`); begin(); await PLAY[j.kind](j); expect(j.title + " again", 95); } log.push(j.title + ": 12 times"); }
+    },
+    // What went wrong: remembered, first on Home, and practised without a score, for every kind of job and every exam.
+    wrong: async () => {
+      const is = (x, what) => { if (!x) throw new Error("what went wrong: " + what); }, bad = id => (save().miss[id] || { k: [] }).k, two = j => j.kind === "ad" ? ["admin", "unlock"] : j.kind === "m365" ? ["snoop", "mailbox"] : [0, (j.items || j.cases || j.stories || j.pool || (j.scen && j.scen.flat()) || (j.groups && j.groups.flat()) || (j.kind === "shift" ? G.shiftTickets : G.dispatch.tickets)).length - 1];
+      const todo = [...jobs.filter(j => j.kind !== "build").map(j => [j.id, j, two(j)]), ...G.stages.map((x, i) => ["exam" + i, null, [0, x.exam.length - 1]])].filter((x, k) => k % 2 === +window.PART);
+      if (!sessionStorage.wrong) {
+        sessionStorage.wrong = 1; localStorage.setItem(KEY, JSON.stringify({ v: 1, gen: 0, stage: 4, finished: true, done: Object.fromEntries(jobs.map(j => [j.id, 70])), exams: { 0: 80, 1: 80, 2: 80, 3: 80, 4: 80, 5: 80 }, xp: 1, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, cur: null, miss: Object.fromEntries(todo.map(([id, , k], n) => [id, { t: n + 1, k }])) })); location.reload(); return "reload";
+      }
+      is(home() && q("#hmRedo") && qa("#page [data-redo]").length === 3, "it's the first thing on Home after a restart");
+      for (const [id, j] of todo.reverse()) {
+        await go(); is(q("#page [data-redo]").dataset.redo === id, "the newest is on top: " + id); q("#hmRedo").click(); await w(20); is(/^Practice: /.test(title()) && !q("#brGo"), "it starts right away: " + id);
+        await (j ? PLAY[j.kind](j) : quiz()); await w(20);
+        if (j && j.stories) { is(bad(id).length === 1, "one whole talk at a time"); q("#rdNext").click(); await w(20); await PLAY.story(j); }
+        is(/All done right/.test(q("#ws").textContent), `done right: ${id}, left ${bad(id)}, ${q("#ws").textContent.slice(0, 200)}`); is(!bad(id).length && !q(".res .big") && (!j || save().done[id] === 70), "gone from the list, without a score: " + id); log.push(id + ": practised");
+      }
+      await go(); is(!q("#hmRedo") && q("#hmGo"), "Home is normal again");
+      if (+window.PART) return;
+      const m = (a, b) => JSON.stringify(merge({ gen: 0, miss: a }, { gen: 0, miss: b }).miss), x = { parts: { t: 5, k: [3] } }, y = { parts: { t: 9, k: [] } };
+      is(m(x, y) === JSON.stringify(y) && m(y, x) === JSON.stringify(y) && m(undefined, x) === JSON.stringify(x) && m(x, undefined) === JSON.stringify(x) && !Object.keys(merge({ gen: 1 }, { gen: 0, miss: x }).miss).length, "on two devices the last round counts");
+      // for real: one wrong answer in a round, and the same question is in the next one
+      const start = async () => { await pickJob(0, '[data-job="parts"]'); begin(); await w(20); }, P = jobs.find(j => j.id === "parts"), it = () => P.items.find(x => x.q === q(".q").textContent);
+      await start(); const first = it(); for (let n = 0; q(".q") && !over(); n++) { const x = it(); qa(".opt").find(o => (o.textContent === x.a[0]) === n > 0).click(); q("#qn").click(); await w(5); }
+      is(bad("parts").length === 1 && q("#rsRedo") && /Play again starts a new round with it in it/.test(q("#ws").textContent), "the result says what happens with it");
+      q("#rsRetry").click(); await w(20); is(it() === first && /went wrong last time/.test(q("#ws").textContent), "Play again starts with it");
+      await pickJob(1, '[data-job="triage"]'); begin(); await w(20); await go(); is(q("#hmGo").textContent === "Continue" && !q("#hmRedo"), "a paused job goes first");
+      await tab("jobs"); q('#page [data-redo="parts"]').click(); await yes(); is(title() === "Practice: Know your parts" && /of 1$/.test(q(".qhead span").textContent), "only that question"); qa(".opt").find(o => o.textContent !== first.a[0]).click(); q("#qn").click(); is(/1 still to do again/.test(q("#ws").textContent), "wrong again: it stays"); log.push("a real mistake comes back");
     },
     monkey: async () => { // random clicks and typing everywhere: wrong answers must not break anything either
       localStorage.setItem(KEY, JSON.stringify({ ...save(), v: 1, stage: 4, finished: true }));
