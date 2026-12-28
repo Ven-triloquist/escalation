@@ -12,8 +12,8 @@ const over = () => !!(q(".res .big") || q("#rdNext, #rsNext")); // a result, or 
 
 if (/^(account|reset|wait)$/.test(window.MODE)) { // the Claude artifact: another browser saved different progress to the account
   const s = o => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null, ...o });
-  if (window.MODE !== "wait") localStorage.setItem(KEY, JSON.stringify(s({ done: { parts: 90 }, xp: 90 })));
-  window.CLOUD = s({ done: { bench: 80 }, xp: 80, daily: { "2026-12-20": 88 } });
+  if (window.MODE !== "wait") localStorage.setItem(KEY, JSON.stringify(s({ done: { parts: 90 }, xp: 90, miss: { parts: { t: 5, k: [3] }, gear: { t: 7, k: [1] } } })));
+  window.CLOUD = s({ done: { bench: 80 }, xp: 80, daily: { "2026-12-20": 88 }, miss: { parts: { t: 9, k: [] }, gear: { t: 2, k: [] }, bench: { t: 3, k: [1] } } });
   if (window.MODE === "reset") window.CLOUD = s({ gen: 1, done: { [window.MODE]: 1 } }); // progress was reset in another browser
   window.claude = { use: async n => n === "user" ? { id: async () => "u1" } : { doc: () => ({ get: async () => (await w(400), { exists: true, data: () => ({ state: window.CLOUD }) }), set: async v => { window.CLOUD = v.state; } }) } };
 }
@@ -83,6 +83,18 @@ addEventListener("load", async () => {
       }
       must(q("#tNext"), "steps done: " + sc.title).click(); await w(5);
     }
+  };
+  // A guided example: only what the bar says. Anything else must not work.
+  const example = async () => {
+    q("#brEx").click(); await w(50); let n = 0;
+    while (q(".coach")) {
+      if (++n > 60) throw new Error("the example goes round: " + q(".coach").textContent);
+      for (let k = 0; k < 40 && !q(".coach button") && !q(".aim"); k++) await w(100); // some screens need a moment
+      const at = q(".coach p").textContent, b = q(".coach button"), aim = q(".aim"), off = qa(".eng button:not([disabled])").find(x => x.offsetWidth && !(aim && (aim === x || aim.contains(x)))); if (off) { off.click(); await w(5); if (q(".coach p").textContent !== at) throw new Error("another button works too at: " + at); }
+      if (b) b.click(); else must(aim, "what to tap at: " + at).click();
+      await w(450); if (q(".coach") && q(".coach p").textContent === at) throw new Error("stuck in the example: " + at);
+    }
+    must(q("#wmGo"), "the end of the example").click(); await w(20);
   };
   const PLAY = {
     quiz,
@@ -279,7 +291,8 @@ addEventListener("load", async () => {
       for (let n = 0; title() && n < 80; n++) {
         const t = title(), j = byTitle[t];
         if (j) must(q("#brGo"), "lesson before " + t);
-        if (q("#brWarm")) { q("#brWarm").click(); await guided(); must(q("#wmGo"), "the end of the warm-up of " + t).click(); if (j.id in save().done) throw new Error("a warm-up gives a score: " + t); log.push(t + ", warm-up: ok"); } else begin();
+        if (q("#brEx")) { await example(); if (j.id in save().done || save().miss?.[j.id]) throw new Error("an example counts: " + t); log.push(t + ", example: ok"); }
+        else if (q("#brWarm")) { q("#brWarm").click(); await guided(); must(q("#wmGo"), "the end of the warm-up of " + t).click(); if (j.id in save().done) throw new Error("a warm-up gives a score: " + t); log.push(t + ", warm-up: ok"); } else begin();
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
         must(q("#rsNext"), "next button after " + t).click(); await w(5);
       }
@@ -313,8 +326,6 @@ addEventListener("load", async () => {
       }
       await go(); is(!q("#hmRedo") && q("#hmGo"), "Home is normal again");
       if (+window.PART) return;
-      const m = (a, b) => JSON.stringify(merge({ gen: 0, miss: a }, { gen: 0, miss: b }).miss), x = { parts: { t: 5, k: [3] } }, y = { parts: { t: 9, k: [] } };
-      is(m(x, y) === JSON.stringify(y) && m(y, x) === JSON.stringify(y) && m(undefined, x) === JSON.stringify(x) && m(x, undefined) === JSON.stringify(x) && !Object.keys(merge({ gen: 1 }, { gen: 0, miss: x }).miss).length, "on two devices the last round counts");
       // for real: one wrong answer in a round, and the same question is in the next one
       const start = async () => { await pickJob(0, '[data-job="parts"]'); begin(); await w(20); }, P = jobs.find(j => j.id === "parts"), it = () => P.items.find(x => x.q === q(".q").textContent);
       await start(); const first = it(); for (let n = 0; q(".q") && !over(); n++) { const x = it(); qa(".opt").find(o => (o.textContent === x.a[0]) === n > 0).click(); q("#qn").click(); await w(5); }
@@ -498,6 +509,7 @@ addEventListener("load", async () => {
       await w(1000); const s = save(), c = window.CLOUD;
       for (const [n, x] of [["browser", s], ["account", c]]) if (x.done.parts !== 90 || x.done.bench !== 80 || x.daily["2026-12-20"] !== 88) throw new Error(`${n} save lost scores: ${JSON.stringify(x.done)} ${JSON.stringify(x.daily)}`);
       log.push("both saves hold every best score");
+      for (const x of [s, c]) if (["parts", "gear", "bench"].map(id => x.miss[id].k.join()).join("/") !== "/1/1") throw new Error("the last round of what went wrong doesn't count: " + JSON.stringify(x.miss)); log.push("what went wrong: the last round counts");
     }
   };
   let bad = "";
