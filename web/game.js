@@ -1734,6 +1734,7 @@ function requests(el, word, tasks, declined, handIn) {
     const s = state(i);
     $(".rqn", box).innerHTML = tasks.map((t, k) => `<button class="${state(k)}" data-rq="${k}" aria-pressed="${k === i}" aria-label="${word} ${k + 1}, ${state(k)}">${k + 1}</button>`).join("");
     $(".rqt", box).textContent = tasks[i].text;
+    { const h = $(".rqs", box).textContent, shut = "This one is closed. Tap Reopen to change it."; if (s !== "open" && h === hint) say(shut); else if (s === "open" && h === shut) say(hint); }
     $(".row", box).innerHTML = (s === "open" ? `<button class="btn" id="rqDone">Done</button><button class="mini" id="rqDec">Decline</button>` : `<span>${s === "done" ? "Marked as done." : "Declined."}</span><button class="mini" id="rqOpen">Reopen</button>`) + `<button class="${left() ? "mini" : "btn"}" id="rqSub">Submit work</button>`;
     $$("[data-rq]", box).forEach(b => b.onclick = () => { say(hint); show(+b.dataset.rq); });
     if (s === "open") { $("#rqDone", box).onclick = () => mark(done); $("#rqDec", box).onclick = () => mark(declined); }
