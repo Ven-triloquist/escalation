@@ -192,9 +192,14 @@ body.kb .rq{position:static}
 .rq .rqs{margin:10px 0 0;font-size:14px;line-height:1.35;min-height:2.7em}
 .rq .row{margin-top:0;align-items:center}
 .rqn{display:flex;flex-wrap:wrap;gap:6px}
-.rqn button{flex:1 1 2em;min-height:44px;padding:0 2px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-weight:700}
+.rqn button{flex:1 1 36px;min-height:44px;padding:0 2px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-weight:700}
 .rqn button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
-.rqn .done::after{content:" \2713"}.rqn .declined::after{content:" \00d7"}
+.rqn .done::after{content:"\2713"}.rqn .declined::after{content:"\00d7"}.rqn :is(.done,.declined){white-space:nowrap}.rqn :is(.done,.declined)::after{font-size:max(.65em,12px);margin-left:2px}
+.rq .row{position:sticky;bottom:-14px;background:inherit;padding:6px 0;margin:-6px 0}.rq.more .row{box-shadow:0 -1px var(--noteink)}
+.ends td{white-space:normal}.jw{display:none}
+@media(max-width:600px){.ends thead{display:none}.ends tr,.cert .ends td:nth-child(n){display:block;text-align:left}.jw{display:inline}.ends td:first-child{border:0;font-weight:600;padding-bottom:0}}
+.jump{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;font-size:14px}.jump button{border:0;background:none;color:var(--blueink);font:inherit;font-weight:600;text-decoration:underline;padding:0;min-width:min-content;min-height:44px}
+@media(min-width:761px){.jump{display:none}}
 @media(max-width:760px){.ad.one{display:block}.rq{margin-bottom:16px}.ad.one *{scroll-margin-top:calc(var(--rq,0px) + 12px)}.ad.one .rq *{scroll-margin-top:0}}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}
@@ -279,7 +284,7 @@ details.labs summary small{color:var(--mut);font-size:14px;text-align:right}deta
 .lesson h4{margin:16px 0 6px;font-size:16px}
 .lesson dl{margin:0;display:grid;gap:8px}
 .lesson dt{font-weight:700;display:inline}
-.lesson dt::after{content:": "}
+.lesson dt::after{content:": "}.lesson dt.qm::after{content:" "}.lesson dl+.row,.lesson dl+.btn{margin-top:18px}
 .lesson dd{margin:0;display:inline;color:var(--mut)}
 .lesson ol{margin:0 0 16px;padding-left:1.4em;display:grid;gap:4px}
 details.lesson{border:1px solid var(--line);border-radius:10px;padding:0 14px}
@@ -318,8 +323,8 @@ button.nbcell:not(.on){border-color:var(--blueink);border-width:2px}.nbcell.pick
 .trow{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 12px;min-height:48px;font:14px/1.45 "JetBrains Mono",ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 .trow:focus-visible{outline-offset:-3px}.trow[aria-pressed=true]{background:var(--selbg);box-shadow:inset 4px 0 0 var(--blueink)}
 .trac{background:var(--selbg);box-shadow:inset 4px 0 0 var(--blueink);border-bottom:1px solid var(--line);padding:4px 12px 12px}.trac p{margin:0;font-weight:700}.trac .trm{margin-top:8px;color:var(--red)}
-.ted{margin-top:12px}.tstep code,.edst code{font:0.94em "JetBrains Mono",ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere;font-variant-ligatures:none;-webkit-box-decoration-break:clone;box-decoration-break:clone}.tstep span,.edst span,.out .sys span{display:inline-block;max-width:100%;overflow-wrap:anywhere}.tstep mark span{background:inherit}.tstep i,.edst i,.out .sys i{font-style:normal;white-space:nowrap}.tstep code.big{display:block;padding:8px 10px;margin-top:8px;white-space:pre-wrap}.edst{margin:0 0 8px;padding:10px 12px;border-radius:10px;background:var(--selbg)}.brtop{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line)}.brtop .row{margin-top:10px}.edno{margin:6px 0;color:var(--red);font-weight:600}.tstep mark,.edst mark{background:var(--note);color:var(--noteink);border-radius:3px}.ted[hidden],.ted:not([hidden])~:not(.tkeys),.ted:not([hidden])~.tkeys :is([data-k=up],[data-k=tab]){display:none}body.kb .ted:not([hidden])~.tkeys{position:sticky;bottom:0;background:var(--bg);padding:4px 0;z-index:3}body.kb #tEd{height:max(110px,45dvh)}html:has(.ted:not([hidden])):has(body.kb){scroll-padding-bottom:76px}body.kline .tkeys,body.kb .ted:not([hidden])~.tkeys{display:flex;flex-wrap:nowrap;overflow-x:auto}body.kline .tkeys .sw,body.kb .ted:not([hidden])~.tkeys .sw{flex:1 0 2.4em}
-.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(2.2em,11%),1fr));gap:4px;max-width:540px}.keys .sw{padding:8px 0;white-space:nowrap;text-align:center;font-family:"JetBrains Mono",ui-monospace,monospace}
+.ted{margin-top:12px}.tstep code,.edst code{font:0.94em "JetBrains Mono",ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere;font-variant-ligatures:none;-webkit-box-decoration-break:clone;box-decoration-break:clone}.tstep span,.edst span,.out .sys span,.out .okl span{display:inline-block;max-width:100%;overflow-wrap:anywhere}.tstep mark span{background:inherit}.tstep i,.edst i,.out .sys i,.out .okl i{font-style:normal;white-space:nowrap}.tstep code.big{display:block;padding:8px 10px;margin-top:8px;white-space:pre-wrap}.edst{margin:0 0 8px;padding:10px 12px;border-radius:10px;background:var(--selbg)}.brtop{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line)}.brtop .row{margin-top:10px}.edno{margin:6px 0;color:var(--red);font-weight:600}.tstep mark,.edst mark{background:var(--note);color:var(--noteink);border-radius:3px}.ted[hidden],.ted:not([hidden])~:not(.tkeys),.ted:not([hidden])~.tkeys :is([data-k=up],[data-k=tab]){display:none}body.kb .ted:not([hidden])~.tkeys{position:sticky;bottom:0;background:var(--bg);padding:4px 0;z-index:3}body.kb #tEd{height:max(110px,45dvh)}html:has(.ted:not([hidden])):has(body.kb){scroll-padding-bottom:76px}body.kline .tkeys,body.kb .ted:not([hidden])~.tkeys{display:flex;flex-wrap:nowrap;overflow-x:auto}body.kline .tkeys .sw,body.kb .ted:not([hidden])~.tkeys .sw{flex:1 0 2.4em}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(2.2em,12.5%),1fr));gap:4px;max-width:540px}.keys .sw{padding:8px 0;white-space:nowrap;text-align:center;font-family:"JetBrains Mono",ui-monospace,monospace}
 .mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:14px;overflow-wrap:anywhere}
 .fbx+.term{margin-top:16px}.term .tb{align-items:center;flex-wrap:wrap;justify-content:space-between}.tra .nbk{overflow-wrap:anywhere}
 .term .tbx{background:none;border:0;color:var(--note);font:inherit;min-height:44px;cursor:pointer;overflow-wrap:normal;text-align:right}.tstep{margin-top:10px!important;padding-top:10px;border-top:1px solid var(--line)}
@@ -331,7 +336,7 @@ button.nbcell:not(.on){border-color:var(--blueink);border-width:2px}.nbcell.pick
 .cdbox{display:flex;border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--bg)}.cdbox:focus-within{outline:2px solid var(--focus);outline-offset:1px}
 .cdno{flex:none;margin:0;padding:10px 8px;text-align:right;color:var(--mut);background:var(--panel);font:16px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace;overflow:hidden;user-select:none;contain:size;width:calc(3ch + 14px)}
 .cdbox textarea.code{flex:1;border:0;border-radius:0;outline:none;margin:0;padding:10px;line-height:1.5;resize:none;width:auto;background:transparent}
-body.kb .cdbox textarea.code{height:max(110px,calc(100dvh - 9em - 106px))}body.kb .cdkeys{position:sticky;bottom:0;background:var(--bg);padding:4px 0;z-index:3}
+body.kb .cdbox textarea.code{height:max(110px,calc(100dvh - 9em - 106px))}.cdkeys{grid-template-columns:repeat(auto-fill,minmax(max(2.2em,11%),1fr))}body.kb .cdkeys{position:sticky;bottom:0;background:var(--bg);padding:4px 0;z-index:3}
 .cdfr{display:block;width:100%;height:330px;border:1px solid var(--edge);border-radius:10px;background:#fff;color-scheme:light}.cdnote{margin:6px 0 0;font-size:14px}.cdread{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:10px;padding:12px;margin:12px 0}
 .cdo .term .out{height:auto;min-height:120px;max-height:340px}.cdpre{white-space:pre-wrap;overflow-wrap:anywhere}
 .cded[data-tab=code] .cdo,.cded[data-tab=out] .cdc{display:none}
@@ -373,7 +378,7 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;color:inherit;back
 </header>
 <main>
   <section class="page" id="page"></section>
-  <section class="ws" id="ws" aria-live="polite" hidden></section>
+  <section class="ws" id="ws" hidden></section>
 </main>
 <dialog class="ask" id="ask" aria-labelledby="askT"></dialog>
 <script src="data.js"></script>

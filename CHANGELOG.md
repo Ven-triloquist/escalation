@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0
+
+- **The exams only ask what a lesson told you.** More than 60 of the 182 exam questions asked for something no lesson explained, such as counting network addresses, DHCP relay, phishing-proof sign-in or what an RPO is. Each of those now has a short explanation in a lesson. What the job itself doesn't need stands at the end, under "Also in the exam", and the exam page tells you where to find it.
+- **Cloud admin on the phone.** Links under the name bring you straight to Licence, Sign-in, Mailbox or Devices, so you scroll less. With large letters, Done and Decline stay in view.
+- **Trace the attack.** Ticking every box at the end no longer passes, and neither does ticking just one.
+- **Bigger keys** above the keyboard in the black window and the editors.
+- **Your career** shows the exam score under the name of the stage, so nothing falls off a small screen.
+- **Closer to the real thing.** PowerShell knows Get-Process -Id and \A and \z in search patterns. In cmd, copy, type, del, move and ren take a comma between names, copy joins files with a +, dir says so when it doesn't know a switch, and shutdown /r /t 60 can still be stopped with /a. Settings files with an invisible mark in front are read.
+- **Sync.** "Keep the best of both" now keeps it, also when the first try fails and the other device is reset in the meantime.
+
 ## 0.15.2
 
 - **Writing a file on the phone.** When the editor opens, you see the text field, Save and the special keys together, with the end of the step above it. The field itself is a bit lower and scrolls.

@@ -559,3 +559,5 @@ function f { [CmdletBinding()] param([Parameter(ValueFromPipelineByPropertyName)
 "aXbxc" -csplit "x"; "aXbxc" -split "x"; "aXbxc" -split ([regex]"x")
 ---
 function f { [CmdletBinding()] param([Parameter(ValueFromPipelineByPropertyName)][string]$Name = "none", [Parameter(ValueFromPipelineByPropertyName)][int]$Size) process { "$Name $Size" } }; [pscustomobject]@{ Name = "A"; Size = 3 }, [pscustomobject]@{ Other = 1 }, [pscustomobject]@{ Size = 5 } | f
+---
+"abc123" -match '\A[a-z]+\d+\z'; "ab`n" -match '\Aab\Z'; "ab`n" -match '\Aab\z'; "xab" -match '\Aab'; 'C:\Apps\zip' -match 'C:\\Apps\\zip'

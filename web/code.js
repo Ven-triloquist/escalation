@@ -8,6 +8,7 @@ const curly = t => { const k = t.split("\n").findIndex(l => CURLY.test(l)); retu
 
 /* ---------- JSON, with a fault in plain words ---------- */
 function json(t) {
+  t = t.replace(/^\ufeff/, ""); // the invisible mark some editors put in front
   let i = 0, line = 1; const fail = (m, l = line) => { throw bad(l, m); }, name = c => c === undefined ? "the end of the file" : c;
   const ws = () => { const from = line; for (; /[ \t\r\n]/.test(t[i] || ""); i++) if (t[i] === "\n") line++; if (t[i] === "/" && /[/*]/.test(t[i + 1] || "") || t[i] === "#") fail("JSON has no comments. Take this away."); return from; };
   const text = () => { const l = line; let o = ""; i++; for (;;) { const c = t[i]; if (c === undefined || c === "\n") fail('a " is missing at the end of this text.', l); if (c === '"') { i++; return o; } if (c < " ") fail("there's a tab inside this text."); if (c === "\\") { const m = /^\\(?:(["\\/bfnrt])|u([0-9a-f]{4}))/i.exec(t.slice(i)); if (!m || (m[1] && !'"\\/bfnrt'.includes(m[1]))) fail("a \\ has a special meaning. Write \\\\ for one."); o += m[2] ? String.fromCharCode(parseInt(m[2], 16)) : { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" }[m[1]] ?? m[1]; i += m[0].length; } else { o += c; i++; } } };
@@ -29,11 +30,13 @@ function json(t) {
 
 /* ---------- a part of YAML: names, values, lists, notes. What it doesn't know, it says ---------- */
 function yaml(t) {
+  t = t.replace(/^\ufeff/, "");
   const fail = (l, m) => { throw bad(l, m); }, rows = [];
   const cut = s => { let q = ""; for (let k = 0; k < s.length; k++) { const c = s[k]; if (q) { if (c === q) q = ""; } else if ((c === '"' || c === "'") && (!k || /[\s[,:-]/.test(s[k - 1]))) q = c; else if (c === "#" && (!k || /\s/.test(s[k - 1]))) return s.slice(0, k).trimEnd(); } return s.trimEnd(); };
   const one = (s, l) => {
     if (/^["']/.test(s)) { const m = /^"((?:[^"\\]|\\.)*)"$/.exec(s) || /^'((?:[^']|'')*)'$/.exec(s); if (!m) fail(l, `a ${s[0]} is missing, or there's text after it.`); return s[0] === '"' ? m[1].replace(/\\(.)/g, (x, c) => ({ n: "\n", t: "\t" })[c] || c) : m[1].replace(/''/g, "'"); }
     if (s[0] === "[") { if (!s.endsWith("]")) fail(l, "a ] is missing."); const x = s.slice(1, -1).trim(); if (/[[\]{}]/.test(x)) fail(l, "this lab doesn't know lists inside each other on one line. Write them below each other."); return x ? x.split(/,\s*/).map(y => { if (!y) fail(l, "there's a comma too many."); return one(y.trim(), l); }) : []; }
+    if (/^\{\s*\}$/.test(s)) return {};
     if (/^[{&*|>!%@`]/.test(s)) fail(l, `this lab doesn't know ${s[0]} here. There's a simpler way to write it.`); if (/:(\s|$)/.test(s)) fail(l, "there's a second : in this line. If it belongs to the text, put quotes around the text.");
     if (/^(true|yes|on)$/i.test(s)) return true; if (/^(false|no|off)$/i.test(s)) return false; if (/^(null|~)?$/i.test(s)) return null; return /^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(s) && !/^[-+]?0\d/.test(s) ? Number(s) : s;
   };
@@ -45,7 +48,7 @@ function yaml(t) {
       if (/^-(\s|$)/.test(s) !== list) { if (list) { if (/^-\S/.test(s)) fail(l, "after the - comes a space."); return [o, k]; } fail(l, "a line with - stands between lines with a name. Is there too little or too much space in front?"); }
       if (list) { const x = /^-\s*/.exec(s)[0].length, y = s.slice(x); if (y && KEY.test(y) && !/^["'][^]*["']$/.test(y)) { rows[k] = { s: y, l, ind: ind + x }; const r = block(k, ind + x); o.push(r[0]); k = r[1]; } else if (y) { o.push(one(y, l)); k++; if (k < rows.length && rows[k].ind > ind) fail(rows[k].l, "this line has more space in front than the one above, but nothing can go there."); } else if (k + 1 < rows.length && rows[k + 1].ind > ind) { const r = block(k + 1, rows[k + 1].ind); o.push(r[0]); k = r[1]; } else { o.push(null); k++; } }
       else {
-        const m = KEY.exec(s); if (!m) fail(l, /^-\S/.test(s) ? "after the - comes a space." : /^[\w.-]+:\S/.test(s) ? "after the : comes a space." : "this is no name: value, and no - for a list."); const n = m[1].replace(/^(["'])(.*)\1$/, "$2"); if (Object.hasOwn(o, n)) fail(l, `${n} is there twice. Only one would count.`); let v;
+        const m = KEY.exec(s); if (!m) fail(l, /^-\S/.test(s) ? "after the - comes a space." : /^[\w.-]+:\S/.test(s) ? "after the : comes a space." : /^[{[]/.test(s) ? `this lab doesn't know ${s[0]} here. There's a simpler way to write it.` : "this is no name: value, and no - for a list."); const n = m[1].replace(/^(["'])(.*)\1$/, "$2"); if (Object.hasOwn(o, n)) fail(l, `${n} is there twice. Only one would count.`); let v;
         if (m[2]) { v = one(m[2], l); k++; if (k < rows.length && rows[k].ind > ind) fail(rows[k].l, "this line has more space in front than the one above, but nothing can go there."); } else { k++; const deeper = k < rows.length && (rows[k].ind > ind || (rows[k].ind === ind && /^-(\s|$)/.test(rows[k].s))); if (deeper) { const r = block(k, rows[k].ind); v = r[0]; k = r[1]; } else v = null; }
         Object.defineProperty(o, n, { value: v, enumerable: true, configurable: true, writable: true });
       }

@@ -11,7 +11,7 @@ const draw = (a, n, id) => { const k = shuffle(a.map((x, i) => i)); if (id && S.
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.15.2"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.16.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -76,6 +76,7 @@ const SYNC_KEY = "escalation-sync-code";
 const IN_APP = !!(window.chrome && window.chrome.webview) || /EscalationApp/.test(navigator.userAgent);
 const DEVICE = /Android/.test(navigator.userAgent) ? "this phone" : "this PC";
 const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const KEEP_KEY = "escalation-sync-keep"; // the code for which "Keep the best of both" still has to reach the cloud
 const sync = { code: null, status: "idle", at: null, busy: false, again: false, timer: 0, entering: false, draft: "", err: "", last: null, t0: 0, choice: null, found: "", asking: false, look: 0 };
 try { sync.code = localStorage.getItem(SYNC_KEY); } catch (e) { /* no storage */ }
 const fmtCode = c => c.replace(/(.{4})(?=.)/g, "$1-");
@@ -115,6 +116,7 @@ async function syncNow() {
     if (r.ok) { remote = await r.json().then(x => x.state).catch(() => null); if (!remote || typeof remote !== "object") throw new Error("the server gave an answer the game can't read"); }
     else if (r.status !== 404) throw new Error("the server answered " + r.status);
     if (!gone()) {
+      if (remote && (remote.gen || 0) > (S.gen || 0) && keeping() === code) { S.gen = remote.gen; saveLocal(); } // just chose to keep everything: a reset on the other device in between doesn't empty it
       const merged = remote ? merge(S, remote) : S;
       merged.cur = S.cur;
       if (progKey(merged) !== progKey(S)) { S = merged; saveLocal(); renderAll(); if (redraw) redraw(); }
@@ -122,6 +124,7 @@ async function syncNow() {
         const p = await fetch(SYNC_URL + code, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: { ...S, cur: null } }) });
         if (!p.ok) throw new Error("the server answered " + p.status);
       }
+      if (!gone()) keeping(null);
       sync.status = "ok"; sync.at = new Date(); sync.why = "";
     }
   } catch (e) {
@@ -132,7 +135,8 @@ async function syncNow() {
   renderSync();
   if (sync.again || (gone() && sync.code)) { sync.again = false; syncNow(); }
 }
-function setCode(c) { sync.code = c; try { if (c) localStorage.setItem(SYNC_KEY, c); else localStorage.removeItem(SYNC_KEY); } catch (e) { /* no storage */ } }
+function keeping(c) { try { if (c) localStorage.setItem(KEEP_KEY, c); else if (c === null) localStorage.removeItem(KEEP_KEY); return localStorage.getItem(KEEP_KEY); } catch (e) { return null; } }
+function setCode(c) { sync.code = c; keeping(null); try { if (c) localStorage.setItem(SYNC_KEY, c); else localStorage.removeItem(SYNC_KEY); } catch (e) { /* no storage */ } }
 const hasProgress = s => [s.done, s.exams, s.daily, s.labs].some(o => Object.keys(o || {}).length) || !!s.stage;
 const inShort = s => { const n = allJobs.filter(j => ((s.done || {})[j.id] || 0) >= PASS).length, x = G.stages.filter((_, i) => ((s.exams || {})[i] || 0) >= EXAM_PASS).length; return `stage ${s.finished ? N : (s.stage || 0) + 1}, ${n} ${n === 1 ? "job" : "jobs"} and ${x} ${x === 1 ? "exam" : "exams"} passed`; };
 // Looks up a code. Returns what went wrong, "" when it is connected or waits for the player's choice, or null when the player gave up.
@@ -160,7 +164,7 @@ async function connectCode(raw) {
 function join(c, remote, both) {
   const cur = S.cur, gen = remote.gen || 0;
   S = both ? merge({ ...S, gen }, { ...remote, gen }) : Object.assign(fresh(), remote);
-  S.cur = cur; saveLocal(); setCode(c); tipOff("moved"); tipOff("offer"); openSt = null;
+  S.cur = cur; saveLocal(); setCode(c); if (both) keeping(c); tipOff("moved"); tipOff("offer"); openSt = null;
   Object.assign(sync, { choice: null, entering: false, draft: "", err: "", status: "idle", last: null, found: inShort(S) });
   syncNow();
 }
@@ -460,7 +464,7 @@ function renderPage() {
   on("readyGo", () => leaveFor({ t: "ready" }, openReady));
   on("stSync", () => sub("sync"));
   on("reset", () => ask("Erase all progress?", "You start again as a trainee." + (sync.code ? " This also resets your other synced devices." : ""), "Keep it", "Erase it", () => {
-    const g = (S.gen || 0) + 1; stop(); live = false; ws.innerHTML = ""; S = fresh(); S.gen = g; openSt = null; drafts.clear(); persist(); show(["home"]);
+    const g = (S.gen || 0) + 1; stop(); live = false; ws.innerHTML = ""; S = fresh(); S.gen = g; keeping(null); openSt = null; drafts.clear(); persist(); show(["home"]);
   }));
   $$("details[data-s]", pageEl).forEach(d => d.ontoggle = () => { openSt[d.open ? "add" : "delete"](+d.dataset.s); });
   if (at === "sync") bindSync();
@@ -571,10 +575,11 @@ function openWarm(j, tasks) { // guided steps before a job that asks something n
     $("#wmGo", el).onclick = () => openJob(j.id, true); $("#wmLes", el).onclick = () => openJob(j.id); atTop(el); $("#wmGo", el).focus({ preventScroll: true });
   });
 }
+const alsoAt = st => `at the end of the lessons${G.stages[st].jobs.some(j => G.lessons[j.id].also) ? "" : " of earlier stages"}`;
 function openExam(st) {
   page({ t: "exam", st });
   const s = G.stages[st], n = s.ask || 8;
-  const el = frame(`${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. The real-world equivalent is ${s.realCert}.`);
+  const el = frame(`${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. Some questions come from "Also in the exam", ${alsoAt(st)}. The real-world equivalent is ${s.realCert}.`);
   quiz(el, pickQs(s.exam, n), (sc, det) => finishExam(st, sc, det));
 }
 function result(score, pass, title, det, retry, lesson, promo = "") {
@@ -611,7 +616,7 @@ function finishExam(st, sc, det) {
     if (!st) det += `<p class="todo">Everything you need is in the game. Do you also like to work with real equipment? See <strong>${OUTSIDE}</strong> under Progress.</p>`;
   }
   persist(); renderAll();
-  result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", det + (sc >= EXAM_PASS ? "" : `<p class="todo"><strong>Play these again first.</strong> They're your lowest scores in this stage.</p><ol class="jobs">${lowest(st)}</ol>`), () => openExam(st), "", promo);
+  result(sc, sc >= EXAM_PASS, G.stages[st].cert + " exam", det + (sc >= EXAM_PASS ? "" : `<p class="todo"><strong>Play these again first.</strong> They're your lowest scores in this stage. And read "Also in the exam" ${alsoAt(st)}: some questions come from there.</p><ol class="jobs">${lowest(st)}</ol>`), () => openExam(st), "", promo);
 }
 /* ---------- daily shift: the same six tickets for everyone on one day, best score per day ---------- */
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
@@ -639,9 +644,9 @@ function openDaily() {
 
 function openEnd() {
   page({ t: "end" }, false);
-  const rows = G.stages.map((s, i) => `<tr><td>${esc(s.name)}</td><td>${s.jobs.map(j => S.done[j.id] ?? "–").join(" / ")}</td><td>${S.exams[i] ?? "–"}</td></tr>`).join("");
+  const rows = G.stages.map((s, i) => `<tr><td>${esc(s.name)}<br>Exam ${S.exams[i] ?? "–"}</td><td><span class="jw">Jobs </span>${s.jobs.map(j => S.done[j.id] ?? "–").join(" / ")}</td></tr>`).join("");
   ws.innerHTML = `<div class="cert"><h2>${esc(G.ranks[N])}</h2><p class="muted">You went from your first screw to running everything: hardware, tickets, networks, the domain, Azure, scripts, backups, security and projects.</p>
-    <div class="scroll"><table><thead><tr><th>Stage</th><th>Job scores</th><th>Exam</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="scroll"><table class="ends"><thead><tr><th>Stage</th><th>Job scores</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p style="margin-top:14px"><strong>${S.xp.toLocaleString("en")} XP</strong> earned, ${S.stats.tickets} live tickets handled.</p>
     <h3>If you want to do this for real</h3><p>Each stage has ideas to try on real equipment. For certificates, a common path is A+, then Network+, then Endpoint Administrator (MD-102) or CCNA, then Azure Administrator (AZ-104) or Windows Server Administrator (AZ-802). A few old machines or virtual ones at home are enough to practise on.</p>
     <div class="row"><button class="btn" id="replay">Replay a stage</button><button class="btn ghost" id="endOut">${OUTSIDE}</button></div></div>`;
@@ -657,7 +662,7 @@ function quiz(el, items, done, keepOrder) {
   const show = () => {
     const it = qs[i];
     el.innerHTML = `<div class="qhead"><span>Question ${i + 1} of ${qs.length}</span><span>${right} correct</span></div><div class="meter"><i style="width:${i / qs.length * 100}%"></i></div>
-      <h3 class="q" tabindex="-1">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fb" hidden></div>`;
+      <h3 class="q" tabindex="-1">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fbx" role="status"><div class="fb" hidden></div></div>`;
     $$(".opt", el).forEach(b => b.onclick = () => {
       const o = it.opts[+b.dataset.k];
       if (o.ok) { right++; missedQ.delete(it.q); } else { miss.push([it.q, it.a[0]]); missedQ.add(it.q); }
@@ -693,8 +698,8 @@ function pcSvg() {
   <rect class="slot" x="68" y="148" width="104" height="14" rx="2"/><rect class="slot" x="56" y="184" width="214" height="9" rx="2"/>
   <rect class="slot" x="52" y="33" width="24" height="14" rx="2"/>${holes(53, 34, 4, 2)}<rect class="slot" x="272" y="66" width="14" height="66" rx="2"/>${holes(273, 67, 2, 12)}
   <rect x="182" y="33" width="16" height="7" rx="1" fill="#e6e8ec"/><rect x="142" y="209" width="16" height="7" rx="1" fill="#e6e8ec"/><rect x="273" y="146" width="12" height="22" rx="1" fill="#2456c8"/>
-  <g fill="#dfe3e6">${[250, 257, 264].map((x, i) => `<rect data-led="${["cpu", "dram", "boot"][i]}" x="${x}" y="34" width="5" height="4" rx="1"/>`).join("")}</g>
-  <g fill="#fff" text-anchor="middle" style="font:700 2.2px sans-serif">${[252.5, 259.5, 266.5].map((x, i) => `<text x="${x}" y="42.4">${["CPU", "DRAM", "BOOT"][i]}</text>`).join("")}</g>
+  <g fill="#dfe3e6">${[250, 258, 266].map((x, i) => `<rect data-led="${["cpu", "dram", "boot"][i]}" x="${x}" y="34" width="5" height="4" rx="1"/>`).join("")}</g>
+  <g fill="#fff" text-anchor="middle" style="font:700 2.2px sans-serif">${[252.5, 260.5, 268.5].map((x, i) => `<text x="${x}" y="42.4">${["CPU", "DRAM", "BOOT"][i]}</text>`).join("")}</g>
   ${text(146, 52, "CPU")}${text(226, 158, "memory")}${text(120, 145, "M.2")}${text(226, 204, "graphics card")}${text(210, 318, "power supply", "start")}
   <g data-p="cpu" class="pt"><g class="turn"><rect x="123" y="63" width="46" height="46" rx="3" fill="#2a6b50"/><rect x="129" y="69" width="34" height="34" rx="3" fill="#c7cdd9"/><path d="M124 98v10h10z" fill="#ffc928"/></g></g>
   <circle data-p="paste" class="pt" cx="146" cy="86" r="8" fill="#f1f3f7"/>
@@ -831,6 +836,7 @@ function build(el, done) {
 /* ---------- engine: troubleshooting case ---------- */
 function runCase(el, c, onEnd, o = {}) {
   const s = o.state || (o.state = { used: [], bad: [], log: {}, time: 0, wrong: 0, viol: false, over: false });
+  el.setAttribute("aria-live", "polite"); // these three show the answer in a redrawn page
   const checks = c.checks, fixes = c.fixesOrder || (c.fixesOrder = shuffle(c.fixes.map((f, i) => i)));
   const say = (k, t, cls) => { (s.log[k] = s.log[k] || []).push([t, cls]); };
   const ans = k => (s.log[k] || []).map(l => `<p class="ans ${l[1]}" data-k="${k}">${esc(l[0])}</p>`).join(""); // right under the button you tapped
@@ -958,7 +964,7 @@ function classify(el, job, done) {
       : `<div class="note"><b>${job.noun || "Ticket"} ${i + 1}</b><p>"${esc(it.text)}"</p></div>`;
     el.innerHTML = `<div class="qhead"><span>${i + 1} of ${items.length}</span><span>Score so far ${i ? Math.round(total / i * 100) : 0}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>${card}
       ${job.fields.map(f => `<div class="field"><h4>${esc(f.label)}</h4><div class="prio" data-f="${f.key}">${f.opts.map(o => `<button class="pill" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>`).join("")}
-      <div class="row"><button class="btn" id="clSub" disabled>Submit</button></div><div class="fbx"></div>`;
+      <div class="row"><button class="btn" id="clSub" disabled>Submit</button></div><div class="fbx" role="status"></div>`;
     $$(".prio", el).forEach(g => $$(".pill", g).forEach(b => b.onclick = () => {
       if ($("#clSub", el).dataset.done) return;
       $$(".pill", g).forEach(x => x.classList.toggle("sel", x === b)); pick[g.dataset.f] = b.dataset.v;
@@ -1429,8 +1435,8 @@ function shell(el, job, done) {
       ${`<div class="ted" hidden></div><div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${pc ? '<button class="sw" data-k="tab" aria-label="Finish the name">Tab</button>' : ""}${(pc || win ? ["\\", '"', "*", "/", ">", "|", "%", ":", "."] : ps ? ["|", "-", "$", "{", "}", "(", ")", '"', "*", ".", "_", "="] : job.id === "bashscript" ? ["$", '"', "[", "]", ";", "(", ")", "=", "|", ">"] : ["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"]).map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>`}
       <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button></div><div class="nx"></div>`;
     const out = $("#tOut", el), inp = $("#tIn", el);
-    const whole = x => esc(x).replace(/\w*(?:-\w+)+/g, m => `<span>${m.replace(/\w?-\w/g, "<i>$&</i>")}</span>`); // -Descending and Sort-Object stay in one piece
-    const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (steps && cls === "sys") d.innerHTML = whole(t); else d.textContent = t; out.appendChild(d); if (steps) showStep(out); else out.scrollTop = out.scrollHeight; };
+    const whole = x => esc(x).replace(/\S*-\w\S*/g, m => `<span>${m.replace(/\w?-\w/g, "<i>$&</i>")}</span>`); // -Descending and Sort-Object stay in one piece
+    const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (steps && /^(sys|okl)$/.test(cls)) d.innerHTML = whole(t); else d.textContent = t; out.appendChild(d); if (steps) showStep(out); else out.scrollTop = out.scrollHeight; };
     const stepHtml = () => { const [t, k, x0, x1] = GUIDE.cut(steps, c.at), code = (x, on) => `<code${on}>${esc(x)}</code>`; return `<strong>Step ${c.at + 1} of ${steps.length}.</strong> ${t.split("`").map((x, n) => n % 2 ? code(x, "") : whole(x)).join("")}${k ? `<code class="big">${x1 > x0 ? whole(k.slice(0, x0)) + "<mark>" + whole(k.slice(x0, x1)) + "</mark>" + whole(k.slice(x1)) : whole(k)}</code>` : ""}`; }; // what you type looks different from the sentence
     const setPr = () => { const p = prompt(); $("#tPr", el).textContent = p; if (pc) { $("#tTi", el).textContent = (c.admin ? "Administrator: " : "") + "Command Prompt"; $("#tAdm", el).textContent = c.admin ? "Normal window" : "Run as administrator"; } if (steps && c.at < steps.length) $("#tStep", el).innerHTML = stepHtml(); };
     let tm = null;
@@ -1514,7 +1520,7 @@ function requests(el, word, tasks, declined, handIn) {
   const hint = `Do the work for this ${word.toLowerCase()}, then tap Done or Decline. It's checked when you submit.`;
   box.innerHTML = `<div class="rqn" role="group" aria-label="${word}s"></div><p class="rqt" tabindex="-1"></p><div class="row"></div><p class="rqs" role="status">${hint}</p>`;
   const say = t => { $(".rqs", box).textContent = t; el.style.setProperty("--rq", box.offsetHeight + "px"); };
-  const show = k => { i = k; draw(); atTop(el); $(".rqt", box).focus({ preventScroll: true }); };
+  const show = k => { i = k; draw(); box.scrollTop = 0; atTop(el); $(".rqt", box).focus({ preventScroll: true }); };
   const mark = set => {
     if (twice()) return;
     set.add(i); say(`${word} ${i + 1} ${set === done ? "marked as done" : "declined"}.` + (left() ? "" : " That was the last one. Your work is checked when you submit."));
@@ -1529,7 +1535,7 @@ function requests(el, word, tasks, declined, handIn) {
     if (s === "open") { $("#rqDone", box).onclick = () => mark(done); $("#rqDec", box).onclick = () => mark(declined); }
     else $("#rqOpen", box).onclick = () => { if (twice()) return; done.delete(i); declined.delete(i); say(`${word} ${i + 1} is open again.`); show(i); };
     $("#rqSub", box).onclick = () => { const n = left(), w = word.toLowerCase() + (n === 1 ? "" : "s"); if (n) ask(`Submit with ${n} ${w} open?`, `You haven't marked ${n === 1 ? "it" : "them"} as done or declined. Your work as it is now counts as your score.`, "Keep working", "Submit", handIn); else handIn(); };
-    el.style.setProperty("--rq", box.offsetHeight + "px");
+    el.style.setProperty("--rq", box.offsetHeight + "px"); box.classList.toggle("more", box.scrollHeight > box.clientHeight + 2); // a line shows that the text goes on under the buttons
   };
   draw();
   return say;
@@ -1771,12 +1777,14 @@ function m365(el, done) {
     const u = sel;
     $(".ulist", el).innerHTML = order.map((x, i) => `<button class="pill${x === u ? " sel" : ""}" data-u="${i}">${esc(x.name)}</button>`).join("");
     $("#cdDet", el).innerHTML = `<h3>${esc(u.name)}</h3><p class="muted">${esc(u.upn)}</p>
+      <div class="jump">Go to ${["Licence", "Sign-in", "Mailbox", "Devices"].map(x => `<button data-j="${x}">${x}</button>`).join("")}</div>
       <h4>Account</h4><p>Sign-in ${u.blocked ? "<strong>blocked</strong>" : "allowed"}${u.pw ? " · new password" : ""}${u.revoked ? " · sessions revoked" : ""}</p><div class="ctl">${b("block", u.blocked ? "Allow sign-in" : "Block sign-in")}${b("pw", "Reset password")}${b("revoke", "Revoke sessions")}</div>
       <h4>Licence</h4><p>${u.lic ? "Microsoft 365 Business Premium" : "<strong>No licence</strong>"} · Usage location: ${u.loc || "<strong>not set</strong>"}</p><div class="ctl">${u.loc ? "" : b("loc", "Set location: Netherlands")}${b("lic", u.lic ? "Remove licence" : "Assign Business Premium")}</div>
       <h4>Sign-in methods</h4><div class="chips">${u.mfa.map(m => `<span class="chip">${esc(m)}<button aria-label="Remove ${esc(m)}" data-a="mfa" data-x="${esc(m)}">×</button></span>`).join("") || '<span class="muted">None registered</span>'}${u.tap ? '<span class="chip">Temporary Access Pass&nbsp;</span>' : ""}</div><div class="ctl">${b("tap", "Give Temporary Access Pass")}${b("ca", u.ca ? "Undo exception" : "Exclude from sign-in rules")}</div>
       <h4>Sign-in log</h4><div class="slog">${u.log.map(esc).join("\n")}</div>
       <h4>Mailbox</h4><p>${u.lic ? (u.shared ? "Shared mailbox" : "User mailbox") : "No mailbox"}${u.fwd ? ` · <strong>forwards everything to ${esc(u.fwd)}</strong>` : ""}</p><div class="ctl">${u.fwd ? b("fwd", "Remove forwarding") : ""}${b("shared", u.shared ? "Back to user mailbox" : "Make shared mailbox")}${["info@", "orders@", "press@", "hr@"].map(x => b("access", (u.access.includes(x) ? "Remove " : "Give ") + x, x)).join("")}</div>
       <h4>Devices</h4>${u.dev.map((d, i) => `<div class="dev"><strong>${esc(d.name)}</strong> <span class="muted">${esc(d.os)} · ${d.own}</span><p>${d.state === "Managed" ? (d.ok ? "Compliant" : `<strong class="st-Locked">Not compliant</strong>`) : `<strong>${d.state}</strong>`}${d.why ? " · " + esc(d.why) : ""}${d.os === "Windows 11" ? ` · key ID ${d.key}${d.shown ? ", key read out" : ""}` : ""}</p>${d.state === "Managed" ? `<div class="ctl">${b("sync", "Sync", String(i))}${d.os === "Windows 11" ? (d.bitlocker ? "" : b("enc", "Turn on BitLocker", String(i))) + b("key", "Read recovery key", String(i)) : ""}${b("retire", "Retire", String(i))}${b("wipe", "Wipe", String(i))}</div>` : ""}</div>`).join("")}`;
+    $$("[data-j]", el).forEach(x => x.onclick = () => { const h = $$("h4", $("#cdDet", el)).find(y => y.textContent.startsWith(x.dataset.j)); h.tabIndex = -1; h.focus({ preventScroll: true }); h.scrollIntoView(); });
     $$("[data-u]", el).forEach(x => x.onclick = () => { sel = order[+x.dataset.u]; sure = ""; draw(); see($("#cdDet", el)); });
     $$("[data-a]", el).forEach(x => x.onclick = () => {
       const { a, x: v } = x.dataset;
@@ -1800,7 +1808,7 @@ function writeJob(el, items, done) {
     const it = items[i];
     el.innerHTML = `<div class="qhead"><span>${esc(it.kind)}</span><span>${i + 1} of ${items.length}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>
       <div class="note"><b>${esc(it.title)}</b><ul>${it.facts.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>
-      <div class="field"><label for="wrT"><strong>Your text</strong></label><textarea id="wrT" rows="6" maxlength="1500" placeholder="Write it in your own words"></textarea></div><div class="row"><button class="btn" id="wrGo">Check my text</button><span class="muted" id="wrMsg" role="status"></span></div><div class="fbx"></div>`;
+      <div class="field"><label for="wrT"><strong>Your text</strong></label><textarea id="wrT" rows="6" maxlength="1500" placeholder="Write it in your own words"></textarea></div><div class="row"><button class="btn" id="wrGo">Check my text</button><span class="muted" id="wrMsg" role="status"></span></div><div class="fbx" role="status"></div>`;
     $("#wrGo", el).onclick = () => {
       const t = $("#wrT", el).value.trim();
       if (t.split(/\s+/).filter(Boolean).length < 10) { $("#wrMsg", el).textContent = "Write at least ten words."; return; }
@@ -1817,7 +1825,7 @@ function writeJob(el, items, done) {
 
 /* ---------- lessons, and the optional page with things to do outside the game ---------- */
 const cmdText = s => esc(s).replace(/(^|\s)(-{1,2}\w[\w-]{0,14})/g, '$1<span class="nw">$2</span>'); // an option such as -aG never breaks after its hyphen
-const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4><dl>${L.know.map(([w, m]) => `<div><dt>${esc(w)}</dt><dd>${cmdText(m)}</dd></div>`).join("")}</dl><h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`;
+const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4><dl>${L.know.map(([w, m]) => `<div><dt${/\?$/.test(w) ? ' class="qm"' : ""}>${esc(w)}</dt><dd>${cmdText(m)}</dd></div>`).join("")}</dl><h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>${L.also ? `<h4>Also in the exam</h4><p>The exam asks about this too. Some of it also helps in the job.</p><dl>${L.also.map(([w, m]) => `<div><dt${/\?$/.test(w) ? ' class="qm"' : ""}>${esc(w)}</dt><dd>${cmdText(m)}</dd></div>`).join("")}</dl>` : ""}`;
 const link = (t, u) => esc(t) + (u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace("www.", ""))}</a>` : "");
 // Three real tasks per skill. Their keys in the save: id, id:2 and id:3 (the first one existed before the other two).
 const labKeys = id => [id, id + ":2", id + ":3"], LABS = ["Try it", "Build it", "Show it"], OUTSIDE = "Practise outside the game", outBtn = `<button class="btn ghost" id="readyGo">See the ideas</button>`;
@@ -1849,6 +1857,7 @@ function openReady() {
 
 /* ---------- engine: dispatch board ---------- */
 function dispatch(el, n, done) {
+  el.setAttribute("aria-live", "polite");
   // A new board every run: tickets from the pool, and the team starts with a random workload.
   const D = { ...G.dispatch, tickets: pick(G.dispatch.tickets, n) }, techs = D.techs.map(t => ({ ...t, sk: { ...t.sk }, load: Math.floor(Math.random() * 3) }));
   let i = 0, total = 0, last = ""; const miss = [];
@@ -1885,7 +1894,7 @@ function story(el, nodes, done, job) {
   const draw = () => {
     const n = nodes[i], ch = shuffle(n.c);
     el.innerHTML = `<div class="qhead"><span>Decision ${i + 1} of ${nodes.length}</span><span>${pts} points</span></div><div class="meter"><i style="width:${i / nodes.length * 100}%"></i></div>
-      ${said.length ? `<div class="talk">${said.join("")}</div>` : ""}<div class="note">${who ? `<span class="who">${esc(who)}</span>` : ""}<p style="margin:0;font-size:18px">${esc(n.s)}</p></div><div class="opts" style="margin-top:14px">${ch.map((c, k) => `<button class="opt" data-k="${k}">${esc(c.t)}</button>`).join("")}</div><div class="fbx"></div>`;
+      ${said.length ? `<div class="talk">${said.join("")}</div>` : ""}<div class="note">${who ? `<span class="who">${esc(who)}</span>` : ""}<p style="margin:0;font-size:18px">${esc(n.s)}</p></div><div class="opts" style="margin-top:14px">${ch.map((c, k) => `<button class="opt" data-k="${k}">${esc(c.t)}</button>`).join("")}</div><div class="fbx" role="status"></div>`;
     $$(".opt", el).forEach(b => b.onclick = () => {
       const c = ch[+b.dataset.k], top = Math.max(...n.c.map(x => x.p)); pts += c.p;
       const best = n.c.find(x => x.p === top).t, call = job.stories && who; // the caller's next line answers the best reply

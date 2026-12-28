@@ -22,7 +22,7 @@ const ask = ps({ title: "Ask and read", state: () => ({ services: svcs() }),
     ["Don't know the right command? Search with a star: Get-Command *service*", used(/^(get-command|gcm)\s+(-name\s+)?\S*service/i), "Get-Command *service*", "Five commands with service in the name. Look at the verbs: one looks, the others change."],
     ["How does Start-Service work? Get-Help Start-Service", used(/^(get-help|help|man)\s+start-service/i), "Get-Help Start-Service", "Between [ ] stands what you may leave out. In real life, add -Examples: that's the quickest way to learn."],
     ["Start the service.", b => on(b, "Spooler"), "Start-Service Spooler", "No message means: it worked. That's the same as in cmd."],
-    ["Never believe it, look. Is it running now?", used(/^get-service\s+(-name\s+)?spooler/i, /Running/), "Get-Service Spooler", "Running. Look, change, look again: that's how every admin works."]
+    ["Never believe it, look. Is it running now?", used(/^\(?\s*get-service\s*($|.*spooler)/i, /Running/), "Get-Service Spooler", "Running. Look, change, look again: that's how every admin works."]
   ] });
 
 const pipe = ps({ title: "The pipe: less, and in order", state: () => ({ services: svcs() }),
