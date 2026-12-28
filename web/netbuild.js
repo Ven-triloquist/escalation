@@ -185,7 +185,7 @@ return { num, txt, faces, ends, get, cable, field, work, test, judge, fresh, app
 /* ---------- the screen. Uses the helpers of game.js ---------- */
 const NB_NAMES = { pc: "PC", printer: "Printer", server: "Server", switch: "Switch", router: "Router", net: "Line of the provider" };
 const NB_ICON = { pc: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>', printer: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>', server: '<rect x="5" y="3" width="14" height="7" rx="1"/><rect x="5" y="14" width="14" height="7" rx="1"/><path d="M8 6.5h2M8 17.5h2"/>', switch: '<rect x="2" y="8" width="20" height="8" rx="1.5"/><path d="M6 12h1M10 12h1M14 12h1M18 12h1"/>', router: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10M10 9l2-2 2 2M10 15l2 2 2-2"/>', net: '<path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A4.6 4.6 0 0 1 17 18z"/>' };
-window.netbuild = (el, items, done, { $, $$, esc, clamp, see, each }) => {
+window.netbuild = (el, items, done, { $, $$, esc, clamp, see, each, PASS, mark }) => {
   let i = 0; const scores = [];
   const show = () => {
     const t = items[i](), net = NB.fresh(t); let sel = null, mode = "look", from = null, fails = 0, hints = 0, over = false;
@@ -248,7 +248,7 @@ window.netbuild = (el, items, done, { $, $$, esc, clamp, see, each }) => {
     $("#nbGo", el).onclick = () => {
       const m = NB.judge(net, t); $$(".fb.bad", box).forEach(x => x.remove());
       if (m) { fails++; box.insertAdjacentHTML("beforeend", `<div class="fb bad"><strong>Not yet (−10).</strong> ${esc(m)}</div>`); see(box.lastChild); return; }
-      const sc = clamp(100 - 10 * fails - 15 * hints); scores.push(sc); over = true; draw(); panel(); $$("[data-g],[data-m],#nbGo,#nbHint", el).forEach(b => { b.disabled = true; });
+      const sc = clamp(100 - 10 * fails - 15 * hints); scores.push(sc); mark(i, sc >= PASS); over = true; draw(); panel(); $$("[data-g],[data-m],#nbGo,#nbHint", el).forEach(b => { b.disabled = true; });
       box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong> ${esc(t.why)}<div class="row"><button class="btn" id="nbN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       $("#nbN", el).focus(); $("#nbN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items.map((x, k) => ({ title: names[k] })), scores)}. Handing in too early and hints cost points. Testing is free.`); };
     };

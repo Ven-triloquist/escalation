@@ -73,7 +73,7 @@ return { cases, at };
 })();
 
 /* ---------- the screen. Uses the helpers of game.js ---------- */
-window.traceGame = (el, items, done, { $, $$, esc, clamp, see, atTop, each, shuffle, PASS }) => {
+window.traceGame = (el, items, done, { $, $$, esc, clamp, see, atTop, each, shuffle, PASS, mark }) => {
   let i = 0; const scores = [], names = [];
   const show = () => {
     const c = items[i](), rows = c.src.flatMap(([n, r], s) => r.map(x => ({ ...x, s }))); let tab = 0, flt = "", pick1 = null, q = 0, miss = 0, hints = 0, hinted = false; names[i] = c.title;
@@ -113,7 +113,7 @@ window.traceGame = (el, items, done, { $, $$, esc, clamp, see, atTop, each, shuf
       $("#trEnd", Q).onclick = () => {
         const on = $$("[data-a]", Q).map(x => x.checked); if (!on.some(Boolean)) return; let wrong = 0;
         const fb = acts.map(([t, good, why], k) => { const ok = on[k] === !!good; if (!ok) wrong += good ? 1.5 : 2; /* ticking everything, or just one, doesn't pass */ return ok && !good ? "" : `<li class="${ok ? "y" : "n"}">${ok ? "Right" : good ? "Forgotten" : "Wrong"}: ${esc(t)}${why ? `. ${esc(why)}` : ""}</li>`; }).join("");
-        const sc = clamp(100 - 8 * miss - 10 * hints - 10 * wrong); scores.push(sc); Q.hidden = true;
+        const sc = clamp(100 - 8 * miss - 10 * hints - 10 * wrong); scores.push(sc); mark(i, sc >= PASS); Q.hidden = true;
         box.innerHTML = `<div class="fb ${sc >= PASS ? "good" : "bad"}"><strong>Case closed. Score ${sc}.</strong><ul class="chk">${fb}</ul><h4>What happened</h4><ol>${c.line.map(x => `<li>${esc(x)}</li>`).join("")}</ol><p>${esc(c.why)}</p><button class="btn" id="trNx">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
         see(box); $("#trNx", el).focus({ preventScroll: true });
         $("#trNx", el).onclick = () => { i++; if (i < items.length) { show(); atTop(el); $(".trq", el).focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(names.map(t => ({ title: t })), scores)}. Wrong lines, hints and wrong decisions cost points.`); };

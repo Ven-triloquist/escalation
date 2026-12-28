@@ -211,7 +211,7 @@ think.flat().forEach(t => { if (t.needs) { const c = t.check; t.check = x => { c
 const KEYS = { html: ["<", ">", "/", '"', "=", ":"], json: ['"', ":", ",", "[ ]", "{ }", "2 spaces"], yaml: ["2 spaces", "-", ":", '"', "#"], ps: ["$", "( )", "{ }", '"', "-", "="] };
 const LINT = { html, json: t => json(t).err || null, yaml: t => yaml(t).err || null, ps: t => curly(t) };
 function play(el, job, items, done, UI) {
-  const { $, $$, esc, clamp, see, atTop, each, shuffle, drafts } = UI; let i = 0; const scores = [];
+  const { $, $$, esc, clamp, see, atTop, each, shuffle, drafts, PASS, mark } = UI; let i = 0; const scores = [];
   const show = () => {
     const t = items[i], key = job.id + "/" + t.title, edit = t.type === "edit"; let fails = 0, hints = 0, over = false, busy = false;
     const gapped = t.type === "choose" && t.gap ? t.good.replace(t.gap, "____" + (t.gap.endsWith('"') ? '"' : "")) : t.code || t.good, code = s => `<pre class="code cdread" tabindex="0" aria-label="The ${t.gap || t.lang ? "script" : "message"}">${esc(s)}</pre>`;
@@ -229,7 +229,7 @@ function play(el, job, items, done, UI) {
     const box = $(".fbx", el), ta = $("#cdT", el);
     const say = (cls, html) => { box.insertAdjacentHTML("beforeend", `<div class="fb ${cls}">${html}</div>`); see(box.lastChild); }, para = s => `<span class="cdpre">${esc(s)}</span>`;
     const win = (sc, extra = "") => {
-      over = true; scores.push(sc); drafts.drop(key); $$("button,textarea", el).forEach(b => { if (b.dataset.v) return; if (b.tagName === "TEXTAREA") b.readOnly = true; else b.disabled = true; });
+      over = true; scores.push(sc); mark(i, sc >= PASS); drafts.drop(key); $$("button,textarea", el).forEach(b => { if (b.dataset.v) return; if (b.tagName === "TEXTAREA") b.readOnly = true; else b.disabled = true; });
       box.innerHTML = `<div class="fb good"><strong>Right. Score ${sc}.</strong> ${extra}${esc(t.why)}${t.py ? `<details><summary>The same in Python and Bash</summary><p>You don't have to learn them now. Look for the same three parts: the list, the loop and the text.</p><h4>Python</h4><pre class="code">${esc(t.py)}</pre><h4>Bash</h4><pre class="code">${esc(t.sh)}</pre></details>` : ""}<div class="row"><button class="btn" id="cdN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       const n = $("#cdN", el); n.focus({ preventScroll: true }); see(box.lastChild); n.onclick = () => { i++; if (i < items.length) { show(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. A wrong answer or check costs points, and a hint 15. Trying things out is free.`); };
     };

@@ -4,17 +4,33 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const shuffle = (a, rnd = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const missedQ = new Set(); // questions answered wrong: they come back first the next time. shortcut: forgotten when the game closes, save them if that turns out to matter
-const pickQs = (a, n) => shuffle(a).sort((x, y) => missedQ.has(y.q) - missedQ.has(x.q)).slice(0, n);
 const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from a bigger pool: every run plays a new set
-const draw = (a, n, id) => { const k = shuffle(a.map((x, i) => i)); if (id && S.done[id] == null) k.sort((x, y) => !y - !x); return k.slice(0, n).sort((x, y) => x - y).map(i => a[i]); }; // tasks stand from easy to hard, and are played in that order. The first time, the easiest one is always there
+// What went wrong comes back first. S.miss keeps, per job or exam, the places of those tasks in their list. shortcut: new tasks go at the end of a list, else an old mistake points at another task
+let deck = null, redo = false; // deck: the round on screen. redo: a practice round with only what went wrong
+const missOf = id => (S.miss && S.miss[id] || {}).k || [];
+function order(id, keys, n) { const m = missOf(id), k = shuffle(keys).sort((x, y) => m.includes(y) - m.includes(x)); return redo ? k.filter(x => m.includes(x)) : k.slice(0, n); }
+function deal(id, all, n = all.length, easy) { // easy: tasks stand from easy to hard, and are played in that order. The first time, the easiest one is always there
+  const m = missOf(id), first = easy && S.done[id] == null && !redo, k = order(id, [...all.keys()].slice(+first), n - first);
+  if (first) k.push(0);
+  if (easy) k.sort((x, y) => m.includes(y) - m.includes(x) || x - y);
+  deck = { id, k }; return k.map(x => all[x]);
+}
+function dealEach(id, groups) { // one task from every group
+  let at = 0; const all = groups.flat(), k = groups.flatMap(g => { const keys = g.map((x, i) => at + i); at += g.length; return order(id, keys, 1); });
+  deck = { id, k }; return k.map(x => all[x]);
+}
+function mark(i, ok) { // task i of this round went right or wrong
+  const k = deck && deck.k[i]; if (k == null) return;
+  const old = missOf(deck.id), rest = old.filter(x => x !== k); if (ok && rest.length === old.length) return;
+  S.miss = { ...S.miss, [deck.id]: { t: Date.now(), k: ok ? rest : [...rest, k].slice(-30) } }; saveLocal();
+}
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
 const VERSION = "0.16.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
-const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
+const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, miss: {}, finished: false, cur: null });
 let S = fresh();
 let cleanup = null;
 // Every start opens on the main screen. A job that is open stays as it is behind the other screens ("live"), and its clock stands still.
@@ -83,7 +99,7 @@ const fmtCode = c => c.replace(/(.{4})(?=.)/g, "$1-");
 const normCode = t => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const newCode = () => { const b = new Uint8Array(12); crypto.getRandomValues(b); return [...b].map(x => ALPHA[x % ALPHA.length]).join(""); };
 const sorted = o => Object.keys(o || {}).sort().map(k => [k, o[k]]);
-const progKey = s => JSON.stringify([s.gen || 0, s.stage || 0, !!s.finished, sorted(s.done), sorted(s.exams), s.stats || {}, sorted(s.daily), sorted(s.labs)]);
+const progKey = s => JSON.stringify([s.gen || 0, s.stage || 0, !!s.finished, sorted(s.done), sorted(s.exams), s.stats || {}, sorted(s.daily), sorted(s.labs), sorted(s.miss)]);
 const sum = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
 function merge(a, b) {
   if ((a.gen || 0) !== (b.gen || 0)) return Object.assign(fresh(), JSON.parse(JSON.stringify((a.gen || 0) > (b.gen || 0) ? a : b)));
@@ -94,6 +110,8 @@ function merge(a, b) {
   for (const [k, v] of Object.entries(b.daily || {})) m.daily[k] = Math.max(m.daily[k] ?? 0, +v || 0);
   m.labs = m.labs || {};
   for (const [k, v] of Object.entries(b.labs || {})) if (Math.abs(v) > Math.abs(m.labs[k] || 0)) m.labs[k] = v; // the last tick or untick wins
+  m.miss = m.miss || {};
+  for (const [k, v] of Object.entries(b.miss || {})) if (v && Array.isArray(v.k) && (v.t || 0) > (m.miss[k]?.t || 0)) m.miss[k] = v; // the device where this was played last knows best
   m.stage = Math.max(a.stage || 0, b.stage || 0);
   m.finished = !!(a.finished || b.finished);
   m.stats = { tickets: Math.max(a.stats?.tickets || 0, b.stats?.tickets || 0), sla: Math.max(a.stats?.sla || 0, b.stats?.sla || 0) };
@@ -285,6 +303,7 @@ function titleOf(c) {
   if (c.t === "exam") return G.stages[c.st].cert + " exam";
   if (c.t === "end") return "Your career";
   if (c.t === "daily") return "Daily shift";
+  if (c.t === "redo") return "Practice: " + redoName(c.id);
   if (c.t === "ready") return OUTSIDE;
   return "Escalation";
 }
@@ -372,6 +391,7 @@ const lowest = st => allJobs.filter(j => j.stage === st).sort((a, b) => (S.done[
 const openRow = (c, act) => c.t === "job" ? jobRow(jobById(c.id), act) : c.t === "exam" ? examRow(c.st, act) : row("pause", titleOf(c), "Paused", 'id="pgLive"', { act: act && "Continue" });
 function bindJobs(box) {
   $$(".jb[data-job]", box).forEach(b => b.onclick = () => leaveFor({ t: "job", id: b.dataset.job }, () => openJob(b.dataset.job)));
+  $$(".jb[data-redo]", box).forEach(b => b.onclick = () => leaveFor({ t: "redo", id: b.dataset.redo }, () => openRedo(b.dataset.redo)));
   $$(".jb[data-exam]", box).forEach(b => b.onclick = () => leaveFor({ t: "exam", st: +b.dataset.exam }, () => openExam(+b.dataset.exam)));
 }
 const realList = st => `<ul class="real">${st.real.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : `<strong>${esc(r.t)}</strong>`}<span>${esc(r.d)}</span></li>`).join("")}</ul>`;
@@ -402,7 +422,7 @@ const PAGES = {
   wait: () => `<p class="muted" role="status">Looking for your progress…</p>`,
   home: () => {
     const c = continueTo(), j = c.t === "job" && jobById(c.id), st = curStage(), s = G.stages[st], first = !hasProgress(S);
-    const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, late = lateJobs().length;
+    const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, late = lateJobs().length, wrong = live ? [] : redoList();
     const best = c.t === "job" ? S.done[c.id] : c.t === "exam" ? S.exams[c.st] : null;
     const label = live ? "Paused" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : first ? "Your first job" : c.t === "exam" ? "Next: the exam" : "Next job";
     const text = live ? "You left this halfway, and its clock stands still. It's gone when you start something else or close the game."
@@ -410,7 +430,8 @@ const PAGES = {
       : best != null ? `Your best is ${best}, you need ${EXAM_PASS}. Play the jobs below again first, they're your lowest scores in this stage.`
       : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS} or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
     return `${!first && !tipShut("moved") ? `<section class="card tip"><p><strong>New: separate screens.</strong> All jobs, also the ones to retry, are under Jobs. Your scores are under Progress.${IN_APP ? " Sync is the cloud at the top." : ""}</p><button class="btn ghost" id="tipOk">OK</button></section>` : ""}
-      <section class="note"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">${live ? "Continue" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>
+      ${wrong.length ? `<section class="note"><span class="who">Do this first</span><b>What went wrong last time</b><p>Only the tasks you got wrong, without a score. Do one right and it's gone from here.</p><button class="btn" id="hmRedo">Practise</button></section><section class="card"><h2>To do again</h2><ol class="jobs">${wrong.slice(0, 3).map(id => redoRow(id)).join("")}</ol>${wrong.length > 3 ? `<p class="muted newer">And ${wrong.length - 3} more under Jobs.</p>` : ""}</section>` : ""}
+      <section class="${wrong.length ? "card nextup" : "note"}"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn${wrong.length ? " ghost" : ""}" id="hmGo">${live ? "Continue" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>
       ${!live && best != null && !j ? `<section class="card"><h2>Play these again first</h2><ol class="jobs">${lowest(c.st)}</ol></section>` : ""}
       <section class="card">${allDone() ? `<h2>You reached the top</h2><p>You're a full administrator in the game. Want to use it outside the game too? There are ideas for every skill you learned.</p>${outBtn}`
         : `<h2>Your goal: ${esc(G.ranks[st + 1])}</h2>${meter(inStage, s.jobs.length + 1, "Progress to your next promotion")}<p>${todo && S.exams[st] != null ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"} in this stage. You tried the ${esc(s.cert)} exam before, so it's open already.` : todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"}, then the ${esc(s.cert)} exam.${newHere(s) ? ` ${newHere(s) === 1 ? "It's" : "They're"} new in this stage and count${newHere(s) === 1 ? "s" : ""} for the exam.` : ""}` : `All jobs passed. Only the ${esc(s.cert)} exam is left.`}</p>`}
@@ -424,6 +445,7 @@ const PAGES = {
     const box = (t, text, rows) => rows.length ? `<section><h2>${t}</h2>${text ? `<p class="muted">${text}</p>` : ""}<ol class="jobs">${rows.join("")}</ol></section>` : "";
     return `${hasProgress(S) ? `<p class="muted lead">Play anything again. Your best score stays.</p>` : ""}
       ${box("Paused", "It's gone when you start something else or close the game.", live ? [openRow(S.cur, 1)] : [])}
+      ${box("What went wrong", "Only those tasks, without a score.", redoList().filter(id => !isLive({ t: "redo", id })).map(id => redoRow(id, 1)))}
       ${box("Try again", "", again.map(c => openRow(c, 1)))}
       ${box(allDone() ? "New jobs" : "New in earlier stages", "These jobs were added after you passed the exam.", late.map(j => jobRow(j)))}
       <section><h2>All stages</h2>${G.stages.map((s, i) => {
@@ -456,6 +478,7 @@ function renderPage() {
   on("wlGo", startNew);
   on("wlCode", () => { sync.entering = true; sub("sync"); $("#syCode", pageEl).focus(); });
   on("hmGo", () => live ? resume() : go(continueTo()));
+  on("hmRedo", () => openRedo(redoList()[0]));
   on("pgLive", resume);
   on("tipOk", () => { tipOff("moved"); tipOff("offer"); renderPage(); $("#ttl").focus({ preventScroll: true }); });
   on("ofGo", () => { tipOff("offer"); sub("sync"); });
@@ -536,7 +559,7 @@ function nextTarget() {
 function go(n) { if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
 function goNext() { go(nextTarget()); }
 function page(cur, open = true) { // jobs, exams and the other full pages start here. open: there is something to come back to
-  stop(); S.cur = cur; touched = false; live = open; redraw = null;
+  stop(); S.cur = cur; deck = null; redo = false; touched = false; live = open; redraw = null;
   show([...stack.filter(s => s !== "work"), "work"]);
   saveLocal();
 }
@@ -547,7 +570,7 @@ const drafts = (() => {
   const keep = () => { try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) { /* storage may be full or blocked */ } };
   return { get: k => Object.hasOwn(d, k) && typeof d[k] === "string" ? d[k] : undefined, set: (k, v) => { delete d[k]; if (v.length < 2e4) d[k] = v; Object.keys(d).slice(0, -40).forEach(x => delete d[x]); keep(); }, drop: k => { delete d[k]; keep(); }, clear: () => { d = {}; keep(); } };
 })();
-const UI = { $, $$, esc, clamp, see, atTop, each, shuffle, PASS, drafts }; // for the screens in netbuild.js, trace.js and code.js
+const UI = { $, $$, esc, clamp, see, atTop, each, shuffle, PASS, drafts, mark }; // for the screens in netbuild.js, trace.js and code.js
 function openJob(id, now) { // the lesson comes first, so no clock runs while you read. now: start right away
   page({ t: "job", id }, !!now);
   const j = jobById(id), L = G.lessons[id], el = frame(j.intro), warm = G.warm[id], fresh = S.done[id] == null;
@@ -561,10 +584,16 @@ function openJob(id, now) { // the lesson comes first, so no clock runs while yo
     return;
   }
   el.insertAdjacentHTML("beforebegin", `<details class="lesson"><summary>Read the lesson again</summary>${briefing(L)}</details>`);
-  const fin = (sc, det) => finishJob(j, sc, det);
-  ({ quiz: () => quiz(el, pickQs(j.items, j.ask || j.items.length), fin), build: () => build(el, fin), trouble: () => trouble(el, draw(j.cases, j.ask || j.cases.length, id), fin), shift: () => shift(el, fin),
-     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? pick(j.items, j.ask) : pick(j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, draw(j.items, j.ask, id), fin), portal: () => portal(el, draw(j.items, j.ask, id), fin), script: () => scripting(el, draw(j.items, j.ask, id), fin), code: () => CODE.play(el, j, j.groups.map(x => pick(x, 1)[0]), fin, UI), netbuild: () => netbuild(el, draw(j.items, j.ask, id), fin, UI), trace: () => traceGame(el, draw(j.items, j.ask, id), fin, UI) })[j.kind]();
+  play(j, el, (sc, det) => finishJob(j, sc, det));
 }
+function play(j, el, fin) {
+  const id = j.id;
+  ({ quiz: () => quiz(el, deal(id, j.items, j.ask), fin, true), build: () => build(el, fin), trouble: () => trouble(el, deal(id, j.cases, j.ask, true), fin), shift: () => shift(el, fin),
+     classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? deal(id, j.items, j.ask) : deal(id, j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, deal(id, j.items, j.ask, true), fin), portal: () => portal(el, deal(id, j.items, j.ask, true), fin), script: () => scripting(el, deal(id, j.items, j.ask, true), fin), code: () => CODE.play(el, j, dealEach(id, j.groups), fin, UI), netbuild: () => netbuild(el, deal(id, j.items, j.ask, true), fin, UI), trace: () => traceGame(el, deal(id, j.items, j.ask, true), fin, UI) })[j.kind]();
+  if (deck) cameBack(el, deck.id, deck.k);
+}
+// Says on screen that a mistake came back.
+function cameBack(el, id, keys) { const m = missOf(id), n = keys.filter(k => m.includes(k)).length; if (n && !redo) el.insertAdjacentHTML("beforebegin", `<p class="muted back">${n === keys.length ? n === 1 ? "This one went wrong last time, so it's back." : "These went wrong last time, so they're back." : `${n} of these went wrong last time, so ${n === 1 ? "it's" : "they're"} back.`}</p>`); }
 const warmAt = id => Math.max(0, Math.min((G.warm[id] || [0]).length - 1, Math.floor(drafts.get("warm/" + id)) || 0)); // the part where you stopped
 function openWarm(j, tasks) { // guided steps before a job that asks something new (firststeps.js). Nothing is saved
   page({ t: "job", id: j.id });
@@ -580,16 +609,38 @@ function openExam(st) {
   page({ t: "exam", st });
   const s = G.stages[st], n = s.ask || 8;
   const el = frame(`${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. Some questions come from "Also in the exam", ${alsoAt(st)}. The real-world equivalent is ${s.realCert}.`);
-  quiz(el, pickQs(s.exam, n), (sc, det) => finishExam(st, sc, det));
+  quiz(el, deal("exam" + st, s.exam, n), (sc, det) => finishExam(st, sc, det), true);
+  cameBack(el, deck.id, deck.k);
 }
+// A practice round: only what went wrong. It has no score, so nobody passes a job with two easy tasks.
+const redoName = id => /^exam\d$/.test(id) ? G.stages[id[4]].cert + " exam" : jobById(id).title;
+const redoOpen = id => /^exam\d$/.test(id) ? !!G.stages[id[4]] && unlocked(+id[4]) : !!jobById(id) && unlocked(jobById(id).stage);
+const redoList = () => Object.keys(S.miss || {}).filter(id => missOf(id).length && redoOpen(id)).sort((a, b) => S.miss[b].t - S.miss[a].t);
+const redoRow = (id, act) => row("bad", redoName(id), `${missOf(id).length} to do again`, `data-redo="${id}"`, { act: act && "Practise" });
+function openRedo(id) {
+  page({ t: "redo", id }); redo = true;
+  const j = jobById(id), el = frame("Only what went wrong. No score: do it right once, and it's gone from your list."), end = (sc, det) => finishRedo(id, det);
+  if (j) { el.insertAdjacentHTML("beforebegin", `<details class="lesson"><summary>Read the lesson again</summary>${briefing(G.lessons[id])}</details>`); play(j, el, end); }
+  else quiz(el, deal(id, G.stages[id[4]].exam), end, true);
+}
+function finishRedo(id, det) {
+  stop(); live = false; persist(); renderAll();
+  const n = missOf(id).length, next = n ? id : redoList()[0], t = nextTarget();
+  ws.innerHTML = `<div class="card"><h2>${n ? `${n} still to do again` : "All done right"}</h2><p>${n ? "They stay on your list, and come back first when you play this again." : `Nothing from ${esc(redoName(id))} is on your list any more.`}</p>${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${next ? `<button class="btn" id="rdNext">${n ? "Practise again" : "Practise: " + esc(redoName(next))}</button>` : ""}<button class="btn${next ? " ghost" : ""}" id="rsNext">${esc(nextWord(t))}</button><button class="btn ghost" id="rsJobs">All jobs</button></div></div>`;
+  $$(".rev", ws).forEach(r => ws.firstElementChild.append(r));
+  if (next) $("#rdNext", ws).onclick = () => openRedo(next);
+  $("#rsNext", ws).onclick = goNext; $("#rsJobs", ws).onclick = () => tab("jobs");
+  $(".row .btn", ws).focus({ preventScroll: true }); atTop(ws);
+}
+const nextWord = n => n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "exam" ? "Next: " + G.stages[n.st].cert + " exam" : "See your career";
 function result(score, pass, title, det, retry, lesson, promo = "") {
   live = false;
-  const n = nextTarget();
-  const nextLabel = n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "exam" ? "Next: " + G.stages[n.st].cert + " exam" : "See your career";
-  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? '<button class="btn" id="rsLesson">Read the lesson</button>' : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}<button class="btn ghost" id="rsJobs">All jobs</button></div></div>`;
+  const nextLabel = nextWord(nextTarget()), id = deck && deck.id, bad = id ? missOf(id).length : 0;
+  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? '<button class="btn" id="rsLesson">Read the lesson</button>' : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}${bad ? '<button class="btn ghost" id="rsRedo">Practise what went wrong</button>' : ""}<button class="btn ghost" id="rsJobs">All jobs</button></div>${bad ? `<p class="muted back">${bad} ${bad === 1 ? "is" : "are"} on your list to do again. Practise ${bad === 1 ? "it" : "them"} now or from Home.${title === "Daily shift" ? "" : ` ${pass ? "Play" : "Try"} again starts a new round with ${bad === 1 ? "it" : "them"} in it.`}</p>` : ""}</div>`;
   $$(".rev", ws).forEach(r => ws.firstElementChild.append(r)); // the buttons come before the long list
   bindJobs(ws);
   const lb = $("#rsLesson", ws); if (lb) lb.onclick = () => openJob(lesson);
+  if (bad) $("#rsRedo", ws).onclick = () => openRedo(id);
   $("#rsRetry", ws).onclick = retry; $("#rsJobs", ws).onclick = () => tab("jobs");
   const nb = $("#rsNext", ws); if (nb) nb.onclick = goNext;
   (nb || lb || $("#rsRetry", ws)).focus({ preventScroll: true }); atTop(ws);
@@ -665,7 +716,7 @@ function quiz(el, items, done, keepOrder) {
       <h3 class="q" tabindex="-1">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fbx" role="status"><div class="fb" hidden></div></div>`;
     $$(".opt", el).forEach(b => b.onclick = () => {
       const o = it.opts[+b.dataset.k];
-      if (o.ok) { right++; missedQ.delete(it.q); } else { miss.push([it.q, it.a[0]]); missedQ.add(it.q); }
+      mark(i, o.ok); if (o.ok) right++; else miss.push([it.q, it.a[0]]);
       $$(".opt", el).forEach((x, k) => { x.disabled = true; if (it.opts[k].ok) x.classList.add("right"); });
       if (!o.ok) b.classList.add("wrong");
       const fb = $(".fb", el);
@@ -866,7 +917,7 @@ function trouble(el, cases, done) {
     el.innerHTML = `<div class="qhead"><span>Machine ${i + 1} of ${cases.length}</span><span>Par ${c.par} min</span></div><div class="meter"><i style="width:${i / cases.length * 100}%"></i></div><div class="cs"></div><div class="nx"></div>`;
     runCase($(".cs", el), { ...c, fixesOrder: null }, s => {
       const sc = clamp(100 - 25 * s.wrong - (s.viol ? 30 : 0) - 4 * Math.max(0, s.time - c.par));
-      scores.push(sc);
+      scores.push(sc); mark(i, sc >= PASS && !s.wrong && !s.viol);
       $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? s.wrong + " wrong fix" + (s.wrong > 1 ? "es" : "") + " cost you parts and time." : "No wasted parts."}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next machine" : "Finish"}</button></div></div>`;
       $("#cn", el).focus();
       $("#cn", el).onclick = () => { i++; if (i < cases.length) { next(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(cases, scores)}. Investigate first: checks are cheap, wrong parts are not.`); };
@@ -878,7 +929,8 @@ function trouble(el, cases, done) {
 /* ---------- engine: live shift ---------- */
 function shift(el, done, rnd) {
   const SLA = { P1: 75, P2: 110, P3: 160, P4: 220 }, PR = ["P1", "P2", "P3", "P4"];
-  const pool = pick(G.shiftTickets, 6, rnd); // rnd is seeded for the daily shift
+  if (rnd) deck = { id: "shift", k: pick([...G.shiftTickets.keys()], 6, rnd) }; // the daily shift: rnd is seeded, the same tickets for everyone
+  const pool = rnd ? deck.k.map(k => G.shiftTickets[k]) : deal("shift", G.shiftTickets, 6);
   const q = []; let sel = null, t = 0, next = 22, paused = false, results = [];
   el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">SLA met 0</span><button class="mini" id="shPause">Pause</button></div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
   const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -937,7 +989,7 @@ function shift(el, done, rnd) {
         const s = k.cs, best = +b.dataset.n === 0;
         k.met = used(k) <= SLA[k.p];
         k.score = k.prioPts + Math.max(0, 50 - 15 * s.wrong - (s.viol ? 25 : 0)) + (k.met ? 20 : 0) + (best ? 10 : 0);
-        k.st = "closed"; results.push(k);
+        k.st = "closed"; results.push(k); mark(k.n - 1, k.score >= PASS && k.prioPts === 20 && !s.wrong && !s.viol);
         $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
         $("#shSla", el).textContent = "SLA met " + results.filter(r => r.met).length;
         const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Inside SLA." : "SLA breached."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
@@ -956,7 +1008,7 @@ function shift(el, done, rnd) {
 
 /* ---------- engine: classify (triage, phishing) ---------- */
 function classify(el, job, done) {
-  const items = pick(job.items, job.ask || job.items.length), miss = []; let i = 0, total = 0;
+  const items = deal(job.id, job.items, job.ask), miss = []; let i = 0, total = 0;
   const show = () => {
     const it = items[i], pick = {};
     const card = job.render === "mail"
@@ -979,7 +1031,7 @@ function classify(el, job, done) {
         pts += got === right ? 1 : f.near && gap === 1 ? .5 : 0;
         $$(".pill", g).forEach(x => { x.classList.remove("sel"); if (x.dataset.v === right) x.classList.add("right"); else if (x.dataset.v === got) x.classList.add("wrong"); x.disabled = true; });
       });
-      pts /= job.fields.length; total += pts; if (pts < 1) miss.push([it.subj || it.text, it.why]);
+      pts /= job.fields.length; total += pts; mark(i, pts === 1); if (pts < 1) miss.push([it.subj || it.text, it.why]);
       $(".fbx", el).innerHTML = `<div class="fb ${pts === 1 ? "good" : "bad"}"><strong>${pts === 1 ? "Spot on." : pts > 0 ? "Partly right." : "Not this time."}</strong> ${esc(it.why)}<div class="row"><button class="btn" id="clN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       $("#clN", el).focus();
       $("#clN", el).onclick = () => { i++; if (i < items.length) { show(); atTop(el); } else done(total / items.length * 100, `${Math.round(total * 10) / 10} of ${items.length} points.` + review(miss)); };
@@ -1414,11 +1466,11 @@ function shell(el, job, done) {
   // A fresh set every run: one server from the job's pool, three of the six network faults,
   // or one wargame level per tier with a made-up password.
   const word = () => pick(G.wargameWords, 1)[0] + (10 + Math.floor(Math.random() * 90));
-  const deal = () => Array.isArray(job.scen[0]) ? job.scen.map(tier => pick(tier, 1)[0]) : draw(job.scen, job.ask || 3, job.id);
-  const list = job.mode === "srv" ? [SRV[pick(job.pool, 1)[0]]]
-    : job.mode === "lab" ? deal().map(make => { const pw = word(); return { ...make(pw), pw }; }) // machines from linuxjobs.js
-    : job.mode !== "linux" ? deal().map(x => typeof x === "function" ? x() : x)
-    : job.scen.map(tier => { const t = pick(tier, 1)[0], pw = word(); return { ...t, pw, files: t.files(pw), hints: t.hints(pw) }; });
+  const set = () => job.warm ? job.scen.flat() : Array.isArray(job.scen[0]) ? dealEach(job.id, job.scen) : deal(job.id, job.scen, job.ask || 3, true);
+  const list = job.mode === "srv" ? deal(job.id, job.pool, 1).map(x => SRV[x])
+    : job.mode === "lab" ? set().map(make => { const pw = word(); return { ...make(pw), pw }; }) // machines from linuxjobs.js
+    : job.mode !== "linux" ? set().map(x => typeof x === "function" ? x() : x)
+    : set().map(t => { const pw = word(); return { ...t, pw, files: t.files(pw), hints: t.hints(pw) }; });
   let i = 0; const scores = [], skip = job.from || 0; // parts of a warm-up done before
   const run = () => {
     const sc = list[i], win = job.mode === "win", ps = job.mode === "ps";
@@ -1450,7 +1502,7 @@ function shell(el, job, done) {
       inp.disabled = true;
       const secs = Math.round((clock() - t0) / 1000);
       const s = srv ? clamp(100 - cost * c.hints - 10 * c.fails - c.pen - (sc.par ? Math.max(0, (secs - sc.par) / 6) : 0)) : clamp(100 - cost * c.hints - (job.mode === "linux" ? 5 : 10) * c.fails - c.pen);
-      scores.push(s);
+      scores.push(s); mark(i, s >= PASS);
       const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
       $(".nx", el).innerHTML = `<div class="fb good"><strong>${job.warm ? "Done" : "Solved"}${sc.par ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}.${job.warm ? "" : ` Score ${s}.`}</strong> Hints used: ${c.hints}.${notes}${(lab || steps) && sc.why ? " " + esc(sc.why) : ""}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
       $("#tNext", el).focus();
@@ -1571,7 +1623,8 @@ function adGame(el, done) {
     returner: () => { const p = nextP(), d = dept(); mk(p, "Leavers", { status: "Disabled" });
       return { text: `${p.name} rejoins ${d} today after a year abroad. The old account is still in Leavers. Bring it back for the new start.`, ok: () => { const u = find(p.id); return u && u.status === "Enabled" && u.ou === d && u.groups.includes(DG[d]) && u.pwReset && u.mustChange; }, why: `Enabled, moved to ${d}, ${DG[d]} added and a fresh password with must change. A year-old password should not work any more.` }; }
   };
-  const kinds = shuffle([pick(["admin", "unverified"], 1)[0], ...pick(["unlock", "reset", "leaver", "share", "newhire", "mover", "returner"], 5)]);
+  const kinds = shuffle([...order("ad", ["admin", "unverified"], 1), ...order("ad", ["unlock", "reset", "leaver", "share", "newhire", "mover", "returner"], 5)]);
+  deck = { id: "ad", k: kinds };
   const tasks = kinds.map(k => T[k]());
   for (let n = 0; n < 2; n++) mk(nextP(), dept());
   const all = shuffle(users); users.length = 0; users.push(...all);
@@ -1627,6 +1680,7 @@ function adGame(el, done) {
   const handIn = () => {
     const ok = tasks.map((t, i) => !!t.ok() && (t.decline ? declined.has(i) : !declined.has(i)));
     const dels = users.filter(x => x.deleted).length, admins = users.filter(x => !x.deleted && x.groups.includes("Domain Admins")).length;
+    ok.forEach((v, i) => mark(i, v));
     const score = ok.filter(Boolean).length / tasks.length * 100 - 15 * dels - 25 * admins;
     done(score, `<p>${ok.filter(Boolean).length} of ${tasks.length} requests done right.</p><div class="rev"><h4>Request by request</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
   };
@@ -1671,7 +1725,7 @@ function portal(el, items, done) {
       const bad = t.bad ? t.bad(s) : "", msg = bad || t.check(s);
       $$(".fb.bad", box).forEach(x => x.remove());
       if (msg) { if (bad) unsafe.add(bad); else fails++; box.insertAdjacentHTML("beforeend", `<div class="fb bad"><strong>${bad ? "Stop, this does damage (−20)." : "Not yet (−10)."}</strong> ${esc(msg)}</div>`); box.lastChild.scrollIntoView({ block: "nearest" }); return; }
-      const sc = clamp(100 - 10 * fails - 15 * hints - 20 * unsafe.size); scores.push(sc);
+      const sc = clamp(100 - 10 * fails - 15 * hints - 20 * unsafe.size); scores.push(sc); mark(i, sc >= PASS);
       $$("[data-k],[data-t],#poGo,#poHint", el).forEach(b => { b.disabled = true; });
       box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong> ${esc(t.why)}<div class="row"><button class="btn" id="poN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       $("#poN", el).focus(); $("#poN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Handing in too early, hints and unsafe settings cost points. Testing is free.`); };
@@ -1706,7 +1760,7 @@ function scripting(el, items, done) {
     $("#scHelp", el).onclick = () => print([{ t: "Get-Help <command> explains a command, in your script or here.\n\n" + PSH.commands().filter(c => c.includes("-")).sort().join("  "), c: "" }]);
     $("#scHint", el).onclick = () => { if (hints >= t.hints.length) return; say("", `<strong>Hint ${hints + 1}.</strong> <span class="mono">${esc(t.hints[hints])}</span>`); if (++hints === t.hints.length) { $("#scHint", el).disabled = true; $("#scShow", el).hidden = false; } };
     const finish = (sc, head) => {
-      scores.push(sc); drafts.drop("script/" + t.title); $$("#scRun,#scGo,#scHint,#scShow,#scNew,[data-ins]", el).forEach(b => { b.disabled = true; }); ta.readOnly = true;
+      scores.push(sc); mark(i, sc >= PASS); drafts.drop("script/" + t.title); $$("#scRun,#scGo,#scHint,#scShow,#scNew,[data-ins]", el).forEach(b => { b.disabled = true; }); ta.readOnly = true;
       box.innerHTML = `<div class="fb good"><strong>${head}</strong> ${esc(t.learn)}<details${sc > 40 ? "" : " open"}><summary>One good script</summary><pre class="code">${esc(t.good)}</pre></details><div class="row"><button class="btn" id="scN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       $("#scN", el).focus(); $("#scN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Run is free. A wrong check costs 10, a hint 15, and a script that works is always worth 45 or more.`); };
     };
@@ -1748,7 +1802,8 @@ function m365(el, done) {
     snoop: () => { const u = mk({}); return { decline: true, text: `${u.name} wants access to the mailbox of hr@contoso.com "to see what they write about me". No approval.`, ok: () => !u.access.length, why: "Declined. Reading other people's mail needs a legal reason and approval, not curiosity." }; },
     policy: () => { const u = mk({}); u.dev[0].ok = false; u.dev[0].why = "Windows version no longer supported"; return { decline: true, text: `${u.name} asks to be excluded from the sign-in rules, because updating the laptop "takes too long".`, ok: () => !u.ca, why: "Declined. One exception is enough for an attacker. Plan the update at a good moment instead." }; }
   };
-  const tasks = shuffle([no[pick(Object.keys(no), 1)[0]], ...pick(Object.keys(T), 5).map(k => T[k])]).map(f => f());
+  const kinds = shuffle([...order("m365", Object.keys(no), 1), ...order("m365", Object.keys(T), 5)]), tasks = kinds.map(k => (no[k] || T[k])());
+  deck = { id: "m365", k: kinds };
   mk({}); mk({});
   const order = shuffle(users); let sel = order[0], sure = "", asked = 0;
   el.innerHTML = `<div class="ad one" aria-live="off"><div class="note rq"></div>
@@ -1795,6 +1850,7 @@ function m365(el, done) {
   const handIn = () => {
     const ok = tasks.map((t, i) => !!t.ok() && !!t.decline === declined.has(i));
     const lost = users.flatMap(u => u.dev).filter(d => d.state === "Wiped").length - tasks.filter((t, i) => ok[i] && /on the train/.test(t.text)).length, holes = users.filter(u => u.ca).length;
+    ok.forEach((v, i) => mark(i, v));
     done(ok.filter(Boolean).length / tasks.length * 100 - 20 * Math.max(0, lost) - 20 * holes, `<p>${ok.filter(Boolean).length} of ${tasks.length} tickets done right.</p><div class="rev"><h4>Ticket by ticket</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${lost > 0 ? `<p style="margin-top:8px">${lost} device(s) wiped that shouldn't be: −${20 * lost}.</p>` : ""}${holes ? `<p>${holes} exception(s) left in the sign-in rules: −${20 * holes}.</p>` : ""}`);
   };
   const say = requests(el, "Ticket", tasks, declined, handIn);
@@ -1813,7 +1869,7 @@ function writeJob(el, items, done) {
       const t = $("#wrT", el).value.trim();
       if (t.split(/\s+/).filter(Boolean).length < 10) { $("#wrMsg", el).textContent = "Write at least ten words."; return; }
       const hit = it.need.map(n => new RegExp(n[1], "i").test(t)), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)); // shortcut: looks for key words only, a language model is needed to judge style
-      const s = clamp(hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length); scores.push(s);
+      const s = clamp(hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length); scores.push(s); mark(i, s >= PASS);
       $("#wrT", el).disabled = true; $("#wrGo", el).hidden = true; $("#wrMsg", el).textContent = "";
       $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
       $("#wrN", el).focus();
@@ -1859,7 +1915,7 @@ function openReady() {
 function dispatch(el, n, done) {
   el.setAttribute("aria-live", "polite");
   // A new board every run: tickets from the pool, and the team starts with a random workload.
-  const D = { ...G.dispatch, tickets: pick(G.dispatch.tickets, n) }, techs = D.techs.map(t => ({ ...t, sk: { ...t.sk }, load: Math.floor(Math.random() * 3) }));
+  const D = { ...G.dispatch, tickets: deal("dispatch", G.dispatch.tickets, n) }, techs = D.techs.map(t => ({ ...t, sk: { ...t.sk }, load: Math.floor(Math.random() * 3) }));
   let i = 0, total = 0, last = ""; const miss = [];
   const value = (t, k) => { const s = t.sk[k.s]; const hi = k.p === "P1" || k.p === "P2"; const fit = hi ? (s === 3 ? 60 : s === 2 ? 30 : 0) : k.train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40); return fit + Math.max(0, 40 - 15 * t.load); };
   const draw = () => {
@@ -1869,7 +1925,7 @@ function dispatch(el, n, done) {
       <div class="techs">${techs.map((t, n) => `<button class="tech" data-t="${n}"><b>${esc(t.n)}</b><div class="sk">${Object.keys(D.skills).map(s => `<span class="${s === k.s ? "need" : ""}">${D.skills[s]}</span><span class="pips ${s === k.s ? "need" : ""}" style="display:flex">${[1, 2, 3].map(p => `<i class="${t.sk[s] >= p ? "f" : ""}"></i>`).join("")}</span>`).join("")}</div><div class="load">Open tickets: ${t.load ? Array.from({ length: t.load }, () => "<i></i>").join("") : "none"}</div></button>`).join("")}</div>`;
     $$(".tech", el).forEach(b => b.onclick = () => {
       const t = techs[+b.dataset.t], v = value(t, k), vals = techs.map(x => value(x, k)), best = Math.max(...vals), bt = techs[vals.indexOf(best)];
-      const sc = v / best * 100; total += sc;
+      const sc = v / best * 100; total += sc; mark(i, v === best);
       let why = "";
       if (v < best) {
         if ((k.p === "P1" || k.p === "P2") && t.sk[k.s] < 3) why = `a ${k.p} needs your strongest ${D.skills[k.s].toLowerCase()} person`;
@@ -1901,6 +1957,7 @@ function story(el, nodes, done, job) {
       if (call) said.push(`<p>${esc(n.s)}</p><p class="me2">${esc(best)}</p>`);
       $$(".opt", el).forEach((x, k) => { x.disabled = true; if (ch[k].p === top) x.classList.add("right"); });
       if (c.p < top) { b.classList.add("wrong"); miss.push([n.s, best]); }
+      if (job.items) mark(i, c.p === top); else if (c.p < top || i + 1 === nodes.length) mark(0, !miss.length); // a story comes back as a whole
       $(".fbx", el).innerHTML = `<div class="fb ${c.p === top ? "good" : "bad"}">${esc(c.f)}${call && c.p < top && i + 1 < nodes.length ? `<p class="muted" style="margin:8px 0 0">The call goes on as if you gave the best answer.</p>` : ""}<div class="row"><button class="btn" id="stN">${i + 1 < nodes.length ? "Next" : "Finish"}</button></div></div>`;
       $("#stN", el).focus();
       $("#stN", el).onclick = () => { i++; if (i < nodes.length) { draw(); atTop(el); } else done(pts / max * 100, `${pts} of ${max} points. ${job.end || "Coordinate, communicate, restore, verify, learn."}` + review(miss)); };
