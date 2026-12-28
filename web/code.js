@@ -62,7 +62,7 @@ function yaml(t) {
   } catch (e) { if (!e.msg) throw e; return { err: e }; }
 }
 // The parts a short Python example is made of, in plain words, so the text above it fits that example.
-const partsOf = py => { const l = [[/^\s*def /m, "the function"], [/=\s*\[/, "the list"], [/^\s*\w+\s*=(?!=)\s*(?![\s[])/m, "the box with a name"], [/^\s*(for|while) /m, "the loop"], [/^\s*if /m, "the question"], [/\+=/, "the sum"], [/print\(/, "the text"]].filter(x => x[0].test(py)).map(x => x[1]); return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0] || "the text"; };
+const partsOf = py => { const l = [[/^\s*def /m, "the function"], [/(=|\bin)\s*\[/, "the list"], [/^\s*\w+\s*=(?!=)\s*(?![\s[])/m, "the box with a name"], [/^\s*(for|while) /m, "the loop"], [/^\s*if /m, "the question"], [/\+=/, "the sum"], [/print\(/, "the text"]].filter(x => x[0].test(py)).map(x => x[1]); return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0] || "the text"; };
 const kind = v => v === null ? "empty" : Array.isArray(v) ? "a list" : typeof v === "object" ? "a group" : typeof v === "string" ? `the text "${v}"` : typeof v === "number" ? `the number ${v}` : `${v} (yes or no)`;
 const same = (want, got, at = "") => { // "" when equal, else the first difference in words
   const n = at || "the file"; if (got === undefined) return `${n} is missing.`; if (want === null || typeof want !== "object") return want === got ? "" : typeof want === typeof got ? `${n} is ${kind(got)}, and it should be ${kind(want)}.` : `${n} is ${kind(got)}. The program wants ${typeof want === "number" ? "a number, so without quotes" : typeof want === "boolean" ? "true or false, so without quotes" : "text"}.`;

@@ -945,7 +945,7 @@ function runCase(el, c, onEnd, o = {}) {
       s.time += f.cost; o.onCost && o.onCost(f.cost);
       if (!f.ok) { s.wrong++; s.waste = (s.waste || 0) + (f.cost || 0); s.bad.push(i); say("f" + i, f.r, "bad"); return show("f" + i); }
       if (f.needs && f.needs.some(n => ![].concat(n).some(m => s.used.includes(m)))) { // [[0, 2]]: either check shows it
-      s.viol = true; s.guess = f.needMsg !== ""; if (f.needMsg !== "") say("f" + i, f.needMsg || "Right fix, but nothing you checked showed the cause: that was a guess. Next time look for what proves it first.", "bad"); } // empty needMsg: the examples, where the bar explains
+      s.viol = true; s.guess = !s.used.length && f.needMsg !== ""; if (f.needMsg !== "") say("f" + i, f.needMsg || "Right fix, but nothing you checked showed the cause: that was a guess. Next time look for what proves it first.", "bad"); } // empty needMsg: the examples, where the bar explains
       else if (!f.needs && !s.used.length) { s.viol = true; s.guess = true; say("f" + i, "Right fix, but you checked nothing first: that was a guess. Next time look before you fix.", "bad"); } // the rule: a fix without knowing the cause costs
       say("f" + i, f.r, "good"); s.over = true; show("f" + i);
       onEnd(s);
@@ -994,7 +994,7 @@ function shift(el, done, rnd) {
     more();
   };
   // On a phone the queue is one row that scrolls sideways: say when open tickets are out of view, so none waits unseen.
-  const more = () => { const Q = $(".queue", el); if (!Q) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); } const r = Q.getBoundingClientRect(), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return x.left >= r.right - 8 || x.right <= r.left + 8; }).length; m.textContent = n ? `${n} more open ticket${n > 1 ? "s" : ""} in this row: swipe it sideways.` : ""; };
+  const more = () => { const Q = $(".queue", el); if (!Q) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); } const r = Q.getBoundingClientRect(), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return x.left >= r.right - 8 || x.right <= r.left + 8; }).length; m.textContent = n ? `${n} open ticket${n > 1 ? "s" : ""} out of view in this row: swipe it sideways.` : ""; };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
     $$(".qt", el).forEach((b, i) => {
@@ -1033,13 +1033,13 @@ function shift(el, done, rnd) {
       const notes = k.noteOrder || (k.noteOrder = shuffle(k.notes.map((n, i) => i)));
       d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span></div>${fixed.map(l => `<p class="ans ${l[1]}" style="margin-top:12px">${esc(l[0])}</p>`).join("")}<div class="field"><h4>Pick the ticket note to close it with</h4><div class="opts">${notes.map(i => `<button class="opt" data-n="${i}">${esc(k.notes[i])}</button>`).join("")}</div></div>`;
       $$(".opt", d).forEach(b => b.onclick = () => {
-        const s = k.cs, best = +b.dataset.n === 0 && !s.guess; // a note can only hold what you found
+        const s = k.cs, best = +b.dataset.n === 0 && !s.viol; // a note can only hold what you found
         k.met = used(k) <= SLA[k.p];
         k.score = k.prioPts + Math.max(0, 50 - 15 * s.wrong - (s.viol ? 25 : 0)) + (k.met ? 20 : 0) + (best ? 10 : 0);
         k.st = "closed"; results.push(k); mark(k.n - 1, k.score >= PASS && k.prioPts === 20 && !s.wrong && !s.viol);
         $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
         $("#shSla", el).textContent = "In time " + results.filter(r => r.met).length;
-        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Closed in time." : "Closed too late for its SLA, the agreed time."} ${s.wrong ? s.wrong + (s.wrong > 1 ? " wrong fixes." : " wrong fix.") : ""} ${s.guess ? "You fixed it without checking anything first: −25." : s.viol ? "Fixed before the check that proves the cause: −25." : ""} ${+b.dataset.n === 0 && s.guess ? "That note names facts you never checked, so it counts for nothing." : best ? "Good note." : "That note won't help the next tech: say what it was, what you did and how you know it works, and only what really happened."}</div>`;
+        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Closed in time." : "Closed too late for its SLA, the agreed time."} ${s.wrong ? s.wrong + (s.wrong > 1 ? " wrong fixes." : " wrong fix.") : ""} ${s.guess ? "You fixed it without checking anything first: −25." : s.viol ? "Fixed before the check that proves the cause: −25." : ""} ${+b.dataset.n === 0 && s.viol ? "That note names a cause you never checked, so it counts for nothing." : best ? "Good note." : "That note won't help the next tech: say what it was, what you did and how you know it works, and only what really happened."}</div>`;
         sel = null; drawQueue(); atTop(el); // back to the queue
         if (results.length === pool.length) {
           cleanup && cleanup(); cleanup = null;
@@ -1610,7 +1610,7 @@ function shell(el, job, done) {
     const fin = [["hint", steps ? "the command for this step, again" : redo || job.warm ? "a tip for the next step" : "a tip for the next step. It costs points"], ...steps ? [] : [srv ? ["check", lab ? "is it done? Or tap Check my work" : "is it fixed?"] : ["submit abc12", "give the password you found, here abc12"]], ["startover", "put this task back as it was. It costs nothing"]];
     const help = ps ? PS_LAB_HELP : win ? WIN_HELP : pc ? (steps ? PC_HELP.replace(/\nIs it done\?[^\n]*$/, "\nEach step shows the command to type.") : PC_HELP) : steps ? "Each step shows the command to type, and what it does.\n" + LX.help(fin) : sc.cmds || !lab ? LX.help([...sc.cmds || WAR_HELP, ...fin]) : LAB_HELP + (sc.check ? "Is it done? Type check, or tap Check my work." : "Found it? submit <password>");
     const prompt = () => lab ? c.prompt() : ps ? "PS C:\\>" : win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
-    const t0 = keep ? keep.t0 : clock(), hist = []; let hp = 0, hn = c.hints;
+    const t0 = keep ? keep.t0 : clock(), hist = [], shown = keep && keep.c.shown || []; let hp = 0, hn = shown.length ? shown[shown.length - 1] + 1 : 0; // shown: the hints taken, by number (one you'd already typed is skipped)
     el.innerHTML = `${list.length + skip > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1 + skip} of ${list.length + skip}</span></div><div class="meter"><i style="width:${(i + skip) / (list.length + skip) * 100}%"></i></div>` : ""}
       <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p>${steps ? '<p id="tStep" class="tstep"></p>' : ""}</div>${sc.use ? `<details class="lesson"><summary>Commands for this task</summary><ul class="uses">${sc.use.map(u => { const k = u.search(/: (?=[a-z])/); return `<li><code>${esc(u.slice(0, k))}</code> ${esc(u.slice(k + 2))}</li>`; }).join("")}</ul></details>` : ""}
       <div class="term"><div class="tb"><span id="tTi">${esc(ps ? "Windows PowerShell" : win || pc ? "Command Prompt" : c.user + "@" + c.host)}</span>${pc ? '<button class="tbx" id="tAdm">Run as administrator</button>' : sc.par ? `<b id="tTime">0:00 of ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
@@ -1628,14 +1628,14 @@ function shell(el, job, done) {
     if (sc.par) { tm = setInterval(() => { const s = Math.floor((clock() - t0) / 1000); const n = $("#tTime", el); if (n) n.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} of ${Math.floor(sc.par / 60)}:00`; }, 1000); cleanup = () => clearInterval(tm); }
     print(ps ? "Windows PowerShell\nPractice lab. Get-Command lists what works here." : win || pc ? "Microsoft Windows [Version 10.0.26100]\n(c) Microsoft Corporation. All rights reserved." : `Welcome to ${c.host}. Type help for commands.`, "sys");
     if (keep) print(`You started over. Everything is back as it was at the start.${job.warm ? "" : " Your hints and mistakes still count."}`, "sys");
-    if (keep && !steps) (sc.hints || []).slice(0, hn).forEach(h => print("Hint: " + h, "sys hintl")); // hints you already took stay readable
+    if (keep && !steps) shown.forEach(k => print("Hint: " + sc.hints[k], "sys hintl")); // hints you already took stay readable
     if (steps) print(GUIDE.line(steps, 0), "sys");
     setPr();
-    const seen = new Set(), hint = () => { if (steps) { if (c.at < steps.length) print("Hint: " + steps[c.at][2], "sys"); if (!seen.has(c.at)) c.hints++; seen.add(c.at); return; } const L = (sc.hints || []).length; let n = hn; while (n < L && didHint(sc.hints[n])) n++; if (n < L) { print("Hint: " + sc.hints[n], "sys hintl"); hn = n + 1; c.hints++; } else print(hn < L ? "You already typed what the next hint says. Read its answer again: what you need is in it." : "No more hints. You've got this.", "sys"); };
+    const seen = new Set(), hint = () => { if (steps) { if (c.at < steps.length) print("Hint: " + steps[c.at][2], "sys"); if (!seen.has(c.at)) c.hints++; seen.add(c.at); return; } const L = (sc.hints || []).length; let n = hn; while (n < L && didHint(sc.hints[n])) n++; if (n < L) { shown.push(n); print("Hint: " + sc.hints[n], "sys hintl"); hn = n + 1; c.hints++; } else print(hn < L ? "You already typed what the next hint says. Read its answer again: what you need is in it." : "No more hints. You've got this.", "sys"); };
     // A hint whose command (after its last colon) you already typed is skipped, for free.
     const didHint = h => { const m = /:\s*([^:]+?)\.?$/.exec(h); return !!m && m[1].length > 3 && hist.some(x => x.trim() === m[1].trim()); };
     const submit = w => { const p = (w || "").replace(/^<(.*)>$/, "$1"); if (p === sc.pw) { c.solved = true; return print("Correct. Level complete.", "okl"); } if (!p || p !== w) return print("Type submit, a space, and then the password itself. Without the < >.", "sys"); c.fails++; print(`Wrong password.${job.warm || redo ? "" : ` (−${job.mode === "linux" ? 5 : 10})`}`, "err"); };
-    const over = () => { if (tm) clearInterval(tm); cleanup = null; run({ t0, c: { hints: c.hints, fails: c.fails, pen: c.pen, notes: c.notes } }); atTop(el); };
+    const over = () => { if (tm) clearInterval(tm); cleanup = null; run({ t0, c: { hints: c.hints, fails: c.fails, pen: c.pen, notes: c.notes, shown } }); atTop(el); };
     const finish = () => {
       if (tm) clearInterval(tm); cleanup = null;
       inp.disabled = true;
@@ -1846,8 +1846,6 @@ function runPS(c, cmd, a, raw) {
     return msg;
   }
   c.ps = c.ps || PSH.session(); w.easy = true; w.hurt = 0;
-  const root = /^\s*(remove-item|rm|del|erase|ri|rd|rmdir)\b[^|;]*?\s['"]?[a-z]:\\?\*?['"]?(\s|$)/i.exec(raw); // the whole drive
-  if (root && !/-whatif\b/i.test(raw)) { if (!sc.steps) { c.pen += 25; c.notes.push("Tried to delete a whole drive."); } const d = raw.match(/\s['"]?([a-z]:)/i)[1].toUpperCase(); return [{ t: `That would delete everything on ${d}${d === "C:" ? ", Windows included" : ""}. Not here, and never at work.${sc.steps ? "" : " (−25)"}`, c: "err" }]; }
   if (sc.locked) w.lock = () => sc.locked(c);
   if (sc.guard) w.guard = f => !!sc.guard({ FullName: f });
   const r = PSH.run(raw, w, c.ps), said = bad => r.log.filter(x => (x.c === "err") === bad).map(x => x.t).join("\n"); c.pen += 25 * w.hurt;
@@ -2011,9 +2009,9 @@ function m365(el, done) {
 /* ---------- engine: write a note, a mail or an article ---------- */
 // A note is sentences, not a heap of key words: enough small linking words (the, was, to, he...) and at least two sentence ends.
 const LINK = new Set("a an the is was were are be been has had have he she it they his her their him them i we you my our to of in on at for from with by and but so then after because that this which who did not no".split(" "));
-// A point counts when a part of a sentence names it the way the facts are: "I did not remove it" doesn't count for "removed it".
-const NEG = /\b(not|never|no|nothing|nobody|none)\b|n't\b/i, parts = x => x.split(/[!?;,]+|[.:](?!\d)|\b(?:because|and|but|so)\b/i); /* 09:10 and 4.30 stay whole */
-const saysIt = (t, re, model) => { const r = new RegExp(re, "i"), sents = x => x.split(/(?<=[.!?])\s+/), ok = [], hit = []; for (const S of sents(model || "")) for (const x of parts(S)) if (r.test(x)) ok.push([NEG.test(x.replace(r, " ")), NEG.test(S.replace(r, " "))]); for (const S of sents(t)) for (const x of parts(S)) if (r.test(x)) hit.push([NEG.test(x.replace(r, " ")), NEG.test(S.replace(r, " "))]); /* "no more prompts": the no belongs to the point itself */ return hit.length > 0 && (!ok.length || hit.some(h => ok.some(o => o[0] === h[0] && o[1] === h[1]))); }; // both the part and its whole sentence say yes or no the same way
+// A point counts when its key words are there. For what you did, "I did not remove it" doesn't count for "removed it".
+const NEG = /(\bnot|\bnever|n't)\s+(\w+\s+)?$/i;
+const saysIt = (t, re, what = "") => { const r = new RegExp(re, "gi"); if (!/what you did/i.test(what)) return r.test(t); for (const m of t.matchAll(r)) if (!NEG.test(t.slice(Math.max(0, m.index - 30), m.index)) && !/^\w*\s+(no|nothing)\b/i.test(t.slice(m.index))) return true; return false; }; // "changed no setting" neither
 const sentences = t => { const w = t.toLowerCase().match(/[a-z']+/g) || []; return w.filter(x => LINK.has(x)).length >= w.length * .1 && (t.match(/[.!?](\s|$)/g) || []).length >= 2; };
 function writeJob(el, items, done) {
   let i = 0; const scores = [];
@@ -2026,7 +2024,7 @@ function writeJob(el, items, done) {
       const t = $("#wrT", el).value.trim();
       if (t.split(/\s+/).filter(Boolean).length < 10) { $("#wrMsg", el).textContent = "Write at least ten words."; return; }
       if (!sentences(t)) { $("#wrMsg", el).textContent = "Write whole sentences, as you would to a colleague: who had what, what caused it, what you did, how you know it works. A list of words isn't a note."; return; }
-      const hit = it.need.map(n => saysIt(t, n[1], it.model)), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)); // shortcut: looks for key words only, a language model is needed to judge style
+      const hit = it.need.map(n => saysIt(t, n[1], n[0])), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)); // shortcut: looks for key words only, a language model is needed to judge style
       const s = clamp(hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length); scores.push(s); mark(i, s >= PASS);
       $("#wrT", el).disabled = true; $("#wrGo", el).hidden = true; $("#wrMsg", el).textContent = "";
       $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
@@ -2155,7 +2153,7 @@ COACH.run = (el, steps, end) => {
     point(); low(); setTimeout(keep, 50);
   };
   const next = () => { if (aim) aim.classList.remove("aim"); $$(".lookat", el).forEach(x => x.classList.remove("lookat")); aim = null; i++; if (i < steps.length) show(); else { over(); end(); } };
-  const no = (e, quiet) => { e.preventDefault(); e.stopImmediatePropagation(); bar.classList.remove("again"); void bar.offsetWidth; bar.classList.add("again"); if (!quiet && !$(".cowrong", bar)) $("p", bar).insertAdjacentHTML("afterend", `<p class="cowrong">${aim ? "Not that one: tap the one with the yellow ring." : "First read this, then tap Next."}</p>`); };
+  const no = (e, quiet) => { e.preventDefault(); e.stopImmediatePropagation(); bar.classList.remove("again"); void bar.offsetWidth; bar.classList.add("again"); if (!quiet && !$(".cowrong", bar)) $("p", bar).insertAdjacentHTML("afterend", `<p class="cowrong">${steps[i].why || (aim ? "Not that one: tap the one with the yellow ring." : "First read this, then tap Next.")}</p>`); }; // why: what a typing step still misses
   el.addEventListener("click", e => {
     if (!bar.isConnected || !e.target.closest("button,input,select,textarea,label,a,summary")) return;
     const s = steps[i]; if (!aim || !aim.contains(e.target)) return no(e);
@@ -2188,7 +2186,7 @@ Object.assign(COACH.jobs, {
   triage: j => ({ play: el => classify(el, { ...j, ask: 1, items: [{ text: "My mouse is broken. I have a spare one, but can I get a new one this week?", p: "P4", r: "Fix at L1", why: "One person, who can go on working with the spare mouse. No hurry, and you can hand out a mouse yourself." }] }, () => {}),
     steps: [{ t: "Read the ticket. Ask yourself two things: how many people can't work, and how much hurry is there?", look: ".note" }, { t: "One person, with a spare mouse. That can wait, so tap P4.", at: '[data-v="P4"]' }, { t: "Who can solve this? You can hand out a mouse yourself.", at: '[data-v="Fix at L1"]' }, { t: "Submit. You get points for the priority and for the right place.", at: "#clSub" }, { t: "Below stands why. Read it, also when you were right.", look: ".fbx" }] }),
   write: j => { const model = "Tom had no sound in his headset. Cause: Windows used the speakers of the screen. Chose the headset. Tom heard the test sound."; return { play: el => writeJob(el, [{ kind: "Ticket note", title: "Close this ticket", facts: ["Tom, Sales. No sound in his headset.", "Windows used the speakers of the screen.", "You chose the headset.", "Tom heard the test sound."], need: [["What the user reported", "sound"], ["The cause", "speaker|screen"], ["What you did", "chose|chosen|set"], ["How you know it works", "test|heard"]], model }], () => {}),
-    steps: [{ t: "These are the facts. A colleague must understand your note without calling you.", look: ".note" }, { t: "The list says what has to be in it. Write a note with those four points in your own words, or let it be typed for you.", at: "#wrT", fill: model, ok: v => v.trim().split(/\s+/).length >= 10 && sentences(v) && [/sound/i, /speaker|screen/i, /chose|chosen|set/i, /test|heard/i].every(r => r.test(v)) }, { t: "Check it. The game looks for each point of the list.", at: "#wrGo", until: ".fbx .fb" }, { t: "Every point is found. In the job you write it yourself, in your own words.", look: ".fbx" }] }; },
+    steps: [{ t: "These are the facts. A colleague must understand your note without calling you.", look: ".note" }, { t: "The list says what has to be in it. Write a note with those four points in your own words, or let it be typed for you.", at: "#wrT", fill: model, why: "Not yet: write at least ten words, in whole sentences, with all four points from the list.", ok: v => v.trim().split(/\s+/).length >= 10 && sentences(v) && [/sound/i, /speaker|screen/i, /chose|chosen|set/i, /test|heard/i].every(r => r.test(v)) }, { t: "Check it. The game looks for each point of the list.", at: "#wrGo", until: ".fbx .fb" }, { t: "Every point is found. In the job you write it yourself, in your own words.", look: ".fbx" }] }; },
   shift: j => ({ play: el => shift(el, () => {}),
     steps: [{ t: "This is the queue: tickets that wait for you. In this example the clock stands still. Tap the ticket.", at: ".qt" }, { t: "First the priority. One person is held up, so P3. Each priority has its own time to close.", at: '[data-p="P3"]' }, { t: "Now find the cause. In the job every minute of work takes 4 seconds off the clock, so a 6 min fix takes 24 seconds.", at: '[data-c="0"]' }, { t: "The sound goes to the screen. Look at the setting.", at: '[data-c="1"]' }, { t: "You know the cause, so fix it.", at: '[data-f="0"]' }, { t: "Last, choose the note that tells a colleague what it was, what you did and how you know it works.", at: '.desk [data-n="0"]' }, { t: "Closed. In the job six tickets come in one after another. Take the highest priority first, and use Pause when you need it.", look: ".desk" }] }),
   dispatch: j => {
@@ -2271,7 +2269,7 @@ const wordsIn = text => {
 const textOf = r => { let t = ""; const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".term, code, pre, textarea, .opts, .trow") && !n.parentElement.closest(".hintl") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }); while (w.nextNode()) t += w.currentNode.textContent + " "; return t; }; // not inside commands, logs or answers
 // In a question with answers to tap, a meaning that says what one of the answers says would give the answer away: leave that word out.
 const KEYW = t => new Set((t.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(w => !LINK.has(w) && !/^(that|this|with|from|what|when|your|which|they|them|there|then|than|only|also|into|more|some)$/.test(w)).map(w => w.replace(/(?<=...)(s|ed|ing)$/, "")));
-const giveaway = (l, opts, q = "") => { if (!opts.length) return l; const o = opts.map(KEYW), about = q.trim().length <= 60 && /^(what|why|which|how)\b/i.test(q.trim()); return l.filter(w => { if (about) return false; /* a short question about the word itself: its meaning is the answer */ const m = KEYW(w[1]); return !o.some(s => s.size && [...m].filter(x => s.has(x)).length >= Math.min(2, s.size)); }); }; // a one-word answer (RAM) counts when the meaning names it
+const giveaway = (l, opts, q = "") => { if (!opts.length) return l; const o = opts.map(KEYW), short = q.trim().length <= 60 && /^(what|why|which|how)\b/i.test(q.trim()); return l.filter(w => { if (short && KEYW(q.replace(new RegExp(w[2].source, "g"), " ")).size <= 2) return false; /* a short question about this word itself ("Why keep a knowledge base?"): its meaning is the answer */ const m = KEYW(w[1]); return !o.some(s => s.size && [...m].filter(x => s.has(x)).length >= Math.min(2, s.size)); }); }; // a one-word answer (RAM) counts when the meaning names it
 function aids(el, j) {
   const cost = COST[j.kind] ? COST[j.kind](j) : ""; if (cost && !demo && !redo) el.insertAdjacentHTML("beforebegin", `<p class="muted cost">${esc(cost)}</p>`);
   const box = document.createElement("details"); box.className = "lesson words"; box.hidden = true; box.innerHTML = "<summary></summary><dl></dl>";
