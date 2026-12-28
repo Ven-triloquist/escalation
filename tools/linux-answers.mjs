@@ -13,7 +13,7 @@ export const PC = {
   "On your own: no network at all": ["ADMIN", "ipconfig /renew", "ping 8.8.8.8"],
   "On your own: one site is gone": ["ADMIN", "ipconfig /flushdns", "ping intranet.contoso.com"],
   "The lost price offer": ['findstr /s /m /c:"Harbour Foods" Documents\\*.txt', "copy Documents\\Offers\\2026\\po-2044.txt Desktop"],
-  "Errors in a pile of logs": ["findstr /s ERROR C:\\Kassa\\Logs\\*.log > Desktop\\errors.txt"],
+  "Errors in a pile of logs": ["findstr /s ERROR C:\\Tills\\Logs\\*.log > Desktop\\errors.txt"],
   "The program that hangs": ["tasklist /v", "taskkill /pid 7588 /f"],
   "A drive that's gone": ["net use S: /delete", "net use S: \\\\FS02\\sales /persistent:yes"],
   "An account of somebody who left": ["ADMIN", "net user temp1 /active:no", "net localgroup administrators temp1 /delete"],

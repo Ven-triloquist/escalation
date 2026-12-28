@@ -76,7 +76,7 @@ const benchCases = [
     fixes: [
       { t: "Flip the PSU switch to I and press power", cost: 1, ok: true, r: "It boots. Total fix: one switch." },
       { t: "Hold the power button for 30 seconds, then try again", cost: 1, r: "Nothing happens. No power reaches the PC at all." },
-      { t: "Replace the power supply, as it gives no power", cost: 20, r: "The new PSU also needs its switch on. Wasted part." }
+      { t: "Replace the power supply, as it gives no power", cost: 20, r: "The new PSU doesn't help either. Wasted part." }
     ] },
   { title: "Hot, slow laptop", who: "Sales laptop", report: "My laptop is super slow and the fan is screaming. It gets really hot on my lap.", par: 8,
     checks: [
@@ -87,7 +87,7 @@ const benchCases = [
     fixes: [
       { t: "Clean the vents and fan", cost: 6, ok: true, r: "Temperatures drop to 68 °C and the clock speed recovers. Fast again." },
       { t: "Add more memory, so Windows has more room", cost: 20, r: "Memory was never the bottleneck. Still hot and slow." },
-      { t: "Set the power plan to Best performance", cost: 2, r: "The fan screams even louder and it still slows down. The heat can't get out." }
+      { t: "Set the power plan to Best performance", cost: 2, r: "The fan screams even louder and it still slows down." }
     ] },
   { title: "Beeps after an upgrade", who: "Design workstation", report: "I added more memory myself. Now it beeps and the screen stays black.", par: 6,
     checks: [
@@ -97,8 +97,8 @@ const benchCases = [
     ],
     fixes: [
       { t: "Reseat the new RAM stick until both latches click", cost: 2, ok: true, r: "One short beep and it boots. 32 GB detected." },
-      { t: "Update the BIOS so it knows the new memory", cost: 15, r: "Risky, and the beeps stay. A stick that sits loose can't be seen by any BIOS." },
-      { t: "Restart it a few times, as new memory needs to get used to the board", cost: 1, r: "The same long beeps every time. The stick isn't making contact." }
+      { t: "Update the BIOS so it knows the new memory", cost: 15, r: "Risky, and the beeps stay." },
+      { t: "Restart it a few times, as new memory needs to get used to the board", cost: 1, r: "The same long beeps every time." }
     ] },
   { title: "Plugged in, not charging", who: "Priya's laptop, Marketing", report: "The battery icon says plugged in, not charging. The battery keeps going down during the day.", par: 4, checks: [
       { t: "Read the label on the charger", cost: 1, r: "5 V, 3 A, 15 W. It is a phone charger. The laptop needs a 65 W USB-C Power Delivery charger." },
@@ -106,8 +106,8 @@ const benchCases = [
       { t: "Try the other USB-C port", cost: 1, r: "Same message on both ports." }
     ], fixes: [
       { t: "Swap in a 65 W USB-C PD charger", cost: 2, ok: true, r: "It charges at once. The phone charger goes back to her phone." },
-      { t: "Replace the battery with a new original one", cost: 30, r: "New battery, same message. A 15 W charger can't keep up with a laptop." },
-      { t: "Reinstall the battery driver in Device Manager", cost: 1, r: "Same message after a restart. The charger gives too little power." }
+      { t: "Replace the battery with a new original one", cost: 30, r: "New battery, same message. Wasted part." },
+      { t: "Reinstall the battery driver in Device Manager", cost: 1, r: "Same message after a restart." }
     ] },
   { title: "Black line on every page", who: "Fabrikam shared printer, Finance", report: "Every page has a thin black line down the left side, even simple letters.", par: 10, checks: [
       { t: "Print the printer's own configuration page", cost: 2, r: "The line is on that page too, so it is not the PC or the driver." },
@@ -116,7 +116,7 @@ const benchCases = [
     ], fixes: [
       { t: "Replace the toner cartridge, which has the drum built in", cost: 5, ok: true, r: "Clean pages. The scratched drum was leaving toner on the same spot every turn." },
       { t: "Replace the fuser, the hot part that presses the toner on the paper", cost: 30, r: "A bad fuser smears or leaves loose toner. The line is still there." },
-      { t: "Run the cleaning page from the printer's menu", cost: 2, r: "The cleaning page comes out with the same line. A scratch can't be cleaned off." }
+      { t: "Run the cleaning page from the printer's menu", cost: 2, r: "The cleaning page comes out with the same line." }
     ] },
   { title: "Starts, but no signal", who: "Ahmed's CAD workstation", report: "We moved my PC to a new desk. It starts and the lights are on, but the screen says no signal.", par: 3, checks: [
       { t: "Check the monitor's input source", cost: 1, r: "Set to HDMI, and the cable is HDMI. Correct." },
@@ -125,8 +125,8 @@ const benchCases = [
       { t: "Reseat the RAM", cost: 5, r: "No change. Still one short beep and no signal." }
     ], fixes: [
       { t: "Move the cable to the graphics card", cost: 1, ok: true, r: "The login screen appears. With a card fitted, the board's own video output stays off." },
-      { t: "Swap the monitor for a spare one", cost: 15, r: "The new monitor also says no signal. The cable is still in the wrong port." },
-      { t: "Replace the graphics card with a new one", cost: 30, r: "Still no signal. The card was fine, nothing was plugged into it." }
+      { t: "Swap the monitor for a spare one", cost: 15, r: "The new monitor also says no signal." },
+      { t: "Replace the graphics card with a new one", cost: 30, r: "Still no signal with the new card. Wasted part." }
     ] },
   { title: "Ticking and slow", who: "Lotte's desktop, Accounts", report: "The PC makes a ticking sound and has been really slow. This morning it showed a warning about the disk at startup.", par: 25, checks: [
       { t: "Read the startup warning", cost: 1, r: "SMART status bad. Back up and replace the disk." },
@@ -144,8 +144,8 @@ const benchCases = [
       { t: "Run a memory test", cost: 8, r: "No errors." }
     ], fixes: [
       { t: "Fit a power supply of 750 W", cost: 12, ok: true, r: "Three exports in a row, no restarts. The old PSU tripped its protection under full load." },
-      { t: "Replace the motherboard", cost: 45, r: "Still restarts at the same moment. The board was never short of anything but power." },
-      { t: "Update the graphics driver to the newest version", cost: 5, r: "Same restart at the next export. A driver can't make the power supply stronger." }
+      { t: "Replace the motherboard", cost: 45, r: "Still restarts at the same moment. Wasted part." },
+      { t: "Update the graphics driver to the newest version", cost: 5, r: "Same restart at the next export." }
     ] },
   { title: "Letters type as numbers", who: "Maria's laptop, HR", report: "Half my keyboard types numbers. When I type my name some letters come out as digits.", par: 3, checks: [
       { t: "Plug in a USB keyboard and type", cost: 2, r: "The USB keyboard types normally." },
@@ -153,8 +153,8 @@ const benchCases = [
       { t: "Check the Windows keyboard language", cost: 1, r: "English (US), as it should be." }
     ], fixes: [
       { t: "Press Fn + Num Lock to turn it off", cost: 1, ok: true, r: "Letters type as letters again." },
-      { t: "Reinstall the keyboard driver", cost: 15, r: "Same result after a restart. Num Lock is still on." },
-      { t: "Replace the laptop keyboard", cost: 40, r: "The new keyboard types numbers too. Num Lock is still on." }
+      { t: "Reinstall the keyboard driver", cost: 15, r: "Same result after a restart." },
+      { t: "Replace the laptop keyboard", cost: 40, r: "The new keyboard types numbers too. Wasted part." }
     ] }
 ];
 
@@ -164,7 +164,7 @@ const exam0 = [
   { q: "Which memory is volatile?", a: ["RAM", "SSD", "Hard disk", "USB stick"], why: "RAM loses its contents without power." },
   { q: "What does thermal paste do?", a: ["Fills tiny gaps so heat moves from CPU to cooler", "Glues the cooler on, so it can't fall off the CPU", "Keeps electricity away from the metal of the CPU", "Stops dust from getting between CPU and cooler"], why: "Metal surfaces are never perfectly flat. Paste fills the air gaps." },
   { q: "What is a UPS for?", a: ["Keeping a system running through a short power cut, long enough to shut down safely", "Keeping a system running for days when the power is out, with no need to shut down", "Turning the power from the wall into the voltages that the parts in the case need", "Running the whole building on a diesel engine until the power company is ready"], why: "Uninterruptible Power Supply: battery backup and clean power." },
-  { q: "You need to boot from a USB installer. Where do you change that?", a: ["Boot order in BIOS/UEFI", "Startup apps in Task Manager", "USB ports in Device Manager", "Boot tab in msconfig"], why: "The firmware decides which device boots first." },
+  { q: "The PC has to start from a USB stick with Windows on it. Where do you set that?", a: ["The boot order in the BIOS or UEFI", "Startup apps in Task Manager", "The USB ports in Device Manager", "The Boot tab in System Configuration"], why: "The BIOS or UEFI, the program that runs before Windows, decides which device the PC starts from. Task Manager and System Configuration only work once Windows is already running." },
   { q: "Which part draws the most power in a gaming PC?", a: ["Graphics card", "Processor (CPU)", "Motherboard", "Memory (RAM)"], why: "A modern GPU can draw several hundred watts. Size the PSU for it." },
   { q: "Laser printer: which part melts the toner onto the paper?", a: ["Fuser", "Drum", "Transfer roller", "Toner hopper"], why: "The fuser uses heat and pressure. That is why pages come out warm." },
   { q: "A laptop lists no Wi-Fi networks at all. Check this first:", a: ["Airplane mode or the wireless key", "The Wi-Fi password that was saved", "The channel or speed of the router", "The antenna wires behind the screen"], why: "Start with the cheapest, most likely cause." },
@@ -218,7 +218,7 @@ const skillsQuiz = [
   { q: "\"The internet is broken.\" Your best first question?", a: ["\"What are you trying to open, and what exactly do you see?\"", "\"Can you restart the router and tell me when it's back?\"", "\"Which browser do you use, and which version is it?\"", "\"How long have you had this PC, and who set it up?\""], why: "Find out the real symptom before you guess. It is often one website or one app." },
   { q: "Which ticket note is best?", a: ["Outlook prompted for password since yesterday's reset. Removed old credential in Credential Manager, signed in again, user confirmed mail works. Closed.", "Outlook kept asking for the password. Cleared all saved passwords, repaired Office and signed in again. User confirmed mail works. Closed.", "Outlook prompted for password since yesterday's reset. Removed old credential in Credential Manager and signed in again. Should work now. Closed.", "Outlook asks for a password. Restarted the PC twice, installed Office again and set up a new mail profile. User confirmed it works. Closed."], why: "Symptom, cause, action, confirmation. The next tech can follow it without asking anyone." },
   { q: "When may you close a ticket?", a: ["When the user confirms it works, or after the agreed no-response period", "When you've tested the fix yourself, or the user stops replying to you", "As soon as the fix is in place, or the user has had a message about it", "When the next team has picked it up, or the user stops calling about it"], why: "A fix isn't done until the user says it works. Closing early inflates numbers and annoys people." },
-  { q: "It's beyond your access. What do you do?", a: ["Escalate with full notes and tell the user who has it and when to expect an update", "Escalate it to the right team, and let them ask the user for the details again", "Ask a colleague for their admin account, and solve it yourself while the user waits", "Keep the ticket until you've found the cause, and hand it over with the solution"], why: "A good escalation means nobody asks the user the same questions twice." },
+  { q: "It's beyond your access. What do you do?", a: ["Escalate with full notes and tell the user who has it and when to expect an update", "Escalate it to the right team, and let them ask the user for the details again", "Give the user the number of the right team, so they can explain it to them directly", "Keep the ticket until you've found the cause, and hand it over with the solution"], why: "A good escalation means nobody asks the user the same questions twice." },
   { q: "Before you take remote control of someone's screen…", a: ["Ask permission and say what you'll do", "Check the user's name and start the session", "Send an email that you'll connect today", "Ask for the password, in case it locks"], why: "Consent and transparency. People may have private things open." },
   { q: "A part takes three days to arrive. What do you tell the user?", a: ["\"It arrives Thursday. Here's a loan laptop until then.\"", "\"It's ordered. I'll let you know as soon as it comes in.\"", "\"The supplier has it. You can follow it in the ticket portal.\"", "\"It usually takes a few days. Can you work on your phone?\""], why: "Give a real date and a workaround. Vague promises lead to angry follow-up calls." },
   { q: "A manager asks you to install a game on his work laptop for his son. It's against policy.", a: ["\"Policy doesn't allow that, sorry. Anything for work, gladly.\"", "\"That's fine, as long as you remove it after the weekend.\"", "\"I need a ticket for that. Then I can install it this afternoon.\"", "\"I can't do it, but I can give you the rights to install it.\""], why: "Say no clearly and kindly, give the reason, and offer what you can do." },
@@ -470,7 +470,7 @@ const exam1 = [
 // so the answers can't be remembered from last time: files(pw) and hints(pw) build the level.
 const noiseLines = (n, mark) => { const w = ["alpha", "bravo", "cedar", "delta", "ember", "fjord", "garnet", "hazel", "indigo", "juniper"]; let s = ""; for (let i = 0; i < n; i++) s += w[i % 10] + (i % 37) + "\t" + Math.abs(Math.sin(i + 1) * 1e9 | 0).toString(36) + "\n" + (mark && i === mark[0] ? mark[1] + "\n" : ""); return s; };
 const wargame = [
-  [{ title: "Level 1: read the note", brief: "The password for the next level is in this directory. Find it, then type submit followed by the password.", home: "/home/lvl1", user: "lvl1",
+  [{ title: "Level 1: read the note", brief: "The password for the next level is in this folder. Find it, then type submit followed by the password.", home: "/home/lvl1", user: "lvl1",
      files: pw => ({ "/home/lvl1/readme": "Welcome to the wargame.\nPassword: " + pw + "\n" }),
      hints: pw => ["List files with ls, read them with cat.", "cat readme, then submit " + pw] },
    { title: "Level 1: the docs folder", brief: "The password is in a text file inside a folder in your home directory. Type submit followed by the password.", home: "/home/lvl1", user: "lvl1",
@@ -770,7 +770,7 @@ const interviewQs = [
     { t: "I say that I can't do that by phone, and ask the manager to come to the desk with a badge, so that I can see who it is.", p: 1, f: "Safe, but not helpful. Offer the check that works by phone." }] },
   { s: "You have no work experience in IT. Why should we hire you?", c: [
     { t: "I built a small lab at home with a server and two PCs. I can show you my notes on what broke and how I fixed it.", p: 3, f: "Proof beats promises. Keep notes and photos of what you build or repair at home, and bring them." },
-    { t: "I learn fast and I love computers. I help my family with theirs, and I like to try out whatever is new.", p: 1, f: "Every candidate says it. Follow it with one thing you repaired or learned last month, and how." },
+    { t: "I learn fast and I love computers. I help my family and friends with theirs, and I like to try out whatever is new.", p: 1, f: "Every candidate says it. Follow it with one thing you repaired or learned last month, and how." },
     { t: "I finished an online course and played a helpdesk game to the end, with high scores in most of the quizzes.", p: 0, f: "Good practice, weak proof. Say what you did with your own hands." }] },
   { s: "What do you write in a ticket when you close it?", c: [
     { t: "The cause, what I did, and how the user confirmed that it works.", p: 3, f: "Cause, action, confirmation. Interviewers notice when someone sees notes as part of the fix." },
@@ -847,7 +847,7 @@ const calls = [
     { s: "The roll is new. But the paper sits a bit crooked, I think.", c: [
       { t: "Take the roll out, put it back so the paper runs straight between the two guides, and close the lid until it clicks.", p: 3, f: "Short sentences, things he can see, and a clear end: until it clicks." },
       { t: "Then it has to learn the new roll. Go to the menu, choose Media, and calibrate the sensor for the size of the gap.", p: 0, f: "A good step for another fault. Here the paper is crooked, and Henk doesn't know these words." },
-      { t: "Well spotted, that could be it. Can you put the paper straight and then see whether the light changes?", p: 1, f: "He might, but how is the part he called about. Tell him where the paper goes, and how he knows it's right." }] },
+      { t: "Well spotted, that could be it. Can you put the paper straight and then see whether the light changes?", p: 1, f: "He might try, but how to do that is exactly what he called about. Tell him where the paper goes, and how he knows it's right." }] },
     { s: "The light is green now. Is that good?", c: [
       { t: "That's good. Print one label to be sure, and tell me what comes out.", p: 3, f: "A green light isn't proof. A label is." },
       { t: "Yes, that's good, then it's solved. I'll close the ticket. Bye, Henk!", p: 1, f: "Probably, but a crooked print means another call in five minutes." },
@@ -909,31 +909,31 @@ const writing = [
 const deviceCases = [
   { title: "Updates keep failing", who: "Bas, Sales", report: "Windows says my laptop is missing important security updates, and installing them fails every time.", par: 14,
     checks: [ { t: "Read the error in Settings, Windows Update", cost: 2, r: "Error 0x80070070: there is not enough space on the disk." }, { t: "Look at the free space on C:", cost: 1, r: "1.9 GB free of 238 GB." }, { t: "See what takes the space", cost: 3, r: "Settings, Storage: 96 GB in Downloads, mostly old installers and videos." } ],
-    fixes: [ { t: "Clean up Downloads with Bas, then run the updates again", cost: 9, ok: true, needs: [2], needMsg: "You cleaned up Downloads without looking at what takes the space. Lucky guess.", r: "104 GB free. All updates install." }, { t: "Reset Windows Update by renaming the SoftwareDistribution folder", cost: 12, r: "The download starts over and fails with the same error. There is still no space." }, { t: "Run the Windows Update troubleshooter and try again", cost: 4, r: "It finds nothing to repair, and the update fails with the same error. There is still no space." } ] },
+    fixes: [ { t: "Clean up Downloads with Bas, then run the updates again", cost: 9, ok: true, needs: [2], needMsg: "You cleaned up Downloads without looking at what takes the space. Lucky guess.", r: "104 GB free. All updates install." }, { t: "Reset Windows Update by renaming the SoftwareDistribution folder", cost: 12, r: "The download starts over and fails with the same error." }, { t: "Run the Windows Update troubleshooter and try again", cost: 4, r: "It finds nothing to repair, and the update fails with the same error." } ] },
   { title: "Signed in with a temporary profile", who: "Elif, HR", report: "My desktop is empty and Windows says I'm signed in with a temporary profile.", par: 17,
     checks: [ { t: "Ask whether she saved anything since signing in", cost: 1, r: "No. Good: everything in a temporary profile disappears at sign-out." }, { t: "Event Viewer, Application log", cost: 3, r: "User Profile Service, event 1511: Windows can't find the local profile and logs on with a temporary one." }, { t: "Look in C:\\Users", cost: 2, r: "The folder elif is there, with all her files." } ],
     fixes: [ { t: "Copy her folder, repair the .bak key in the registry (ProfileList), sign in again", cost: 12, ok: true, needs: [2], needMsg: "You changed the registry without checking that her files are safe.", r: "Her own desktop is back, with everything on it." }, { t: "Delete C:\\Users\\elif and let Windows make a new profile at the next sign-in", cost: 5, r: "Stop. All of her local files are in there. You restore the folder from the recycle bin." }, { t: "Let her put her files back on the desktop and go on working in this profile", cost: 5, r: "A temporary profile is thrown away at sign-out. After the next sign-in the files are gone again." } ] },
   { title: "Blue screen since yesterday", who: "Noah, Design", report: "Three blue screens today. It says something about nvlddmkm.", par: 15,
     checks: [ { t: "Look up the name in the blue screen", cost: 2, r: "nvlddmkm.sys is the NVIDIA display driver." }, { t: "Reliability Monitor", cost: 2, r: "Yesterday 16:40: NVIDIA driver updated. First crash 17:05." }, { t: "Run a memory test", cost: 30, r: "No errors after a full pass." } ],
-    fixes: [ { t: "Device Manager: roll back the display driver", cost: 8, ok: true, r: "Back on last month's driver. No crash for the rest of the day." }, { t: "Replace the memory", cost: 20, r: "The next blue screen comes within the hour. Same driver name." }, { t: "Remove the NVIDIA driver and let Windows Update pick one", cost: 10, r: "Windows Update installs yesterday's driver again, and the blue screens come back." } ] },
+    fixes: [ { t: "Device Manager: roll back the display driver", cost: 8, ok: true, r: "Back on last month's driver. No crash for the rest of the day." }, { t: "Replace the memory", cost: 20, r: "The next blue screen comes within the hour. Same driver name." }, { t: "Remove the NVIDIA driver and let Windows Update pick one", cost: 10, r: "The blue screens come back." } ] },
   { title: "Signing in takes four minutes", who: "Femke, Finance", report: "After I type my password I can get coffee before my desktop appears. My colleague doesn't have this.", par: 13,
     checks: [ { t: "Ask since when", cost: 1, r: "Since the old file server was switched off last week." }, { t: "Look at the mapped drives", cost: 2, r: "P: points to \\\\OLDFILES\\projects. A red cross: not available." }, { t: "Check Startup apps", cost: 2, r: "Only Teams and OneDrive." } ],
-    fixes: [ { t: "Point the drive to the new server", cost: 7, ok: true, r: "Desktop in 20 seconds. Windows no longer waits for a server that's gone." }, { t: "Give the laptop more memory", cost: 25, r: "Still four minutes. It wasn't working hard, it was waiting." }, { t: "Remove her profile and let Windows build a new one", cost: 15, r: "A quarter of an hour of setting up, and the next sign-in still waits four minutes for P:." } ] },
+    fixes: [ { t: "Point the drive to the new server", cost: 7, ok: true, r: "Desktop in 20 seconds. Windows no longer waits for a server that's gone." }, { t: "Give the laptop more memory", cost: 25, r: "Still four minutes." }, { t: "Remove her profile and let Windows build a new one", cost: 15, r: "A quarter of an hour of setting up, and the next sign-in still takes four minutes." } ] },
   { title: "Every site says \"not secure\"", who: "Ravi, Support", report: "All websites give a certificate warning, and I can't sign in to the network share.", par: 9,
     checks: [ { t: "Open the certificate warning", cost: 2, r: "\"This certificate is not valid yet.\" On every site." }, { t: "Look at the clock", cost: 1, r: "The laptop thinks it is 1 January 2019." }, { t: "Try another browser", cost: 2, r: "The same warning." } ],
     fixes: [ { t: "Sync the time, and replace the coin battery on the board", cost: 5, ok: true, r: "All sites open, and the share works too: signing in to the domain allows five minutes of difference." }, { t: "Tell him to click \"continue anyway\" on the sites that he knows", cost: 1, r: "You just taught a user to ignore the warning that protects him." }, { t: "Remove the browser and install the newest version", cost: 10, r: "The new browser gives the same warning." } ] },
   { title: "Nothing prints, for anyone", who: "Reception", report: "Everything we send stays in the queue. The first job says \"Deleting\" since this morning.", par: 12,
     checks: [ { t: "Print a test page from the printer's own menu", cost: 2, r: "Perfect page. The printer is fine." }, { t: "Open the queue", cost: 1, r: "11 jobs. The first is stuck on Deleting." }, { t: "Try to cancel all jobs", cost: 1, r: "They stay." } ],
-    fixes: [ { t: "Stop the spooler, empty the PRINTERS folder and start it again", cost: 6, ok: true, needs: [2], needMsg: "Try the normal way first: cancel the jobs. Only when they stay do you stop the spooler.", r: "The queue is empty and new jobs print." }, { t: "Turn the printer off, wait half a minute and turn it on again", cost: 4, r: "It comes back, and the queue is still stuck. The problem is on the PC side." }, { t: "Remove the printer from the PC and add it again with a new driver", cost: 9, r: "Windows can't remove it: a job is still being deleted." } ] },
+    fixes: [ { t: "Stop the spooler, empty the PRINTERS folder and start it again", cost: 6, ok: true, needs: [2], needMsg: "Try the normal way first: cancel the jobs. Only when they stay do you stop the spooler.", r: "The queue is empty and new jobs print." }, { t: "Turn the printer off, wait half a minute and turn it on again", cost: 4, r: "It comes back, and still nothing prints." }, { t: "Remove the printer from the PC and add it again with a new driver", cost: 9, r: "Windows can't remove it: a job is still being deleted." } ] },
   { title: "No mail on the iPhone", who: "Yusuf, Logistics", report: "I changed my password yesterday. Since then my iPhone gets no mail. The laptop works.", par: 9,
     checks: [ { t: "Ask which mail app he uses", cost: 1, r: "The Outlook app from the company portal." }, { t: "Open the app together", cost: 2, r: "A small red banner: \"Sign in again\". He had swiped it away." }, { t: "Check whether the account is locked", cost: 2, r: "Not locked. The laptop signs in fine." } ],
-    fixes: [ { t: "Sign in again in the Outlook app with the new password", cost: 4, ok: true, r: "Mail comes in. The phone was still using yesterday's password." }, { t: "Restart the phone and wait until the mail syncs", cost: 2, r: "After the restart there is still no mail. The app still waits for a new sign-in." }, { t: "Set his password back to the old one on his devices", cost: 3, r: "Refused by the password history, and it's a bad idea anyway." } ] },
+    fixes: [ { t: "Sign in again in the Outlook app with the new password", cost: 4, ok: true, r: "Mail comes in. The phone was still using yesterday's password." }, { t: "Restart the phone and wait until the mail syncs", cost: 2, r: "After the restart there is still no mail." }, { t: "Set his password back to the old one on his devices", cost: 3, r: "Refused by the password history, and it's a bad idea anyway." } ] },
   { title: "Company apps vanished from Android", who: "Kim, Service", report: "The apps with the little briefcase are gone. I need the planning app now.", par: 12,
     checks: [ { t: "Open Company Portal on the phone", cost: 2, r: "\"Work profile removed: device not compliant for 30 days.\"" }, { t: "Look at the Android version", cost: 1, r: "Security patch from 14 months ago. An update is waiting." }, { t: "Look for the app in the normal Play Store", cost: 2, r: "It's there, but it refuses a work account outside the work profile." } ],
     fixes: [ { t: "Install the Android update, then set up the work profile again", cost: 9, ok: true, r: "The briefcase apps are back, and the phone is compliant." }, { t: "Leave this phone out of the policy until the next update comes out", cost: 2, r: "A phone with 14-month-old security holes would get company data. Security says no." }, { t: "Send the planning to Kim's private mail", cost: 1, r: "Company data in a private mailbox. That's a data leak with good intentions." } ] },
   { title: "Mac won't join the office Wi-Fi", who: "Lena, Marketing", report: "My MacBook says it can't connect to Contoso-Office. At home it works fine.", par: 13,
     checks: [ { t: "Test another laptop at the same desk", cost: 2, r: "Connects at once. The Wi-Fi is fine." }, { t: "Look at the certificate in Keychain Access", cost: 3, r: "The device certificate for the office network expired two days ago." }, { t: "Check when the Mac last talked to the management server", cost: 2, r: "Seven weeks ago. Lena was on leave." } ],
-    fixes: [ { t: "Connect through guest Wi-Fi, sync with Company Portal, join again", cost: 7, ok: true, r: "A new certificate arrives and the Mac joins the office network." }, { t: "Give her the guest password", cost: 1, r: "She's online, but can't print or reach the shares. The certificate is still expired." }, { t: "Replace the Wi-Fi card, as other laptops do connect here", cost: 40, r: "It works at home, so the card was never the problem." } ] }
+    fixes: [ { t: "Connect through guest Wi-Fi, sync with Company Portal, join again", cost: 7, ok: true, r: "A new certificate arrives and the Mac joins the office network." }, { t: "Give her the guest password", cost: 1, r: "She's online, but can't print or reach the shares. And the office Wi-Fi still refuses her." }, { t: "Replace the Wi-Fi card, as other laptops do connect here", cost: 40, r: "It works at home, so the card was never the problem." } ] }
 ];
 
 /* ---------- powershell at work (stage 4). check() returns [solved, message] ---------- */
