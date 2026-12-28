@@ -279,7 +279,7 @@ const shiftTickets = [
       { t: "Check the lockout source", cost: 2, r: "Old password still saved on his phone's mail app." }
     ],
     fixes: [
-      { t: "Unlock, set a temporary password, force change at next logon, and update the password in the mail app on his phone", cost: 4, ok: true, needs: [0, 1], needMsg: "This fix needs two checks first: who is calling (hurry and pressure are the classic social engineering combo), and what keeps locking the account.", r: "He's back in, changes the password, and his phone no longer locks him out." },
+      { t: "Unlock, temporary password, new password in his phone's mail app", cost: 4, ok: true, needs: [0, 1], needMsg: "This fix needs two checks first: who is calling (hurry and pressure are the classic social engineering combo), and what keeps locking the account.", r: "He's back in, changes the password, and his phone no longer locks him out." },
       { t: "Unlock, and set a password that you both know so he can go on", cost: 2, r: "Now you know his password, and it stays in use. A temporary one has to be changed at the next sign-in." },
       { t: "Raise the number of wrong tries before an account gets locked", cost: 3, r: "That makes it easier to guess passwords for every account. Pieter is still locked out." }
     ],
