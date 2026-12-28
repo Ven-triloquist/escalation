@@ -77,6 +77,7 @@ addEventListener("load", async () => {
   const guided = async () => {
     while (q("#tStep")) {
       const sc = must(STEPS.map(f => f("pw")).find(s => s.brief === q(".brief p").textContent), "guided task");
+      if (q("#tAdm") && !q("#wmSkip")) send("rd /s /q C:\\Windows"); // guided first steps: a risky command must not cost points (the score must still be 95+)
       for (const [n, s] of sc.steps.entries()) {
         const at = q("#tStep").textContent.replace("Type this:", ""); if (!at.startsWith(`Step ${n + 1} of ${sc.steps.length}.`) || !at.includes(s[0].replace(/`/g, ""))) throw new Error(`${sc.title}: expected step ${n + 1}, the screen says ${at}`);
         if (/Tap Run as administrator/.test(s[0])) ck("tAdm"); send(GUIDE.cmd(s));
@@ -91,6 +92,7 @@ addEventListener("load", async () => {
     while (q(".coach")) {
       if (++n > 60) throw new Error("the example goes round: " + q(".coach").textContent);
       for (let k = 0; k < 40 && !q(".coach button") && !q(".aim"); k++) await w(100); // some screens need a moment
+      if (q(".aim#wrT")) { const t0 = q(".coach p").textContent; q("#wrT").value = "Tom no sound headset, windows used speaker, chose headset, test"; q("#wrT").dispatchEvent(new Event("input", { bubbles: true })); await w(50); if (q(".coach p").textContent !== t0) throw new Error("the writing example takes a heap of words"); q("#wrT").value = ""; }
       const at = q(".coach p").textContent, b = q(".coach button"), aim = q(".aim"), off = qa(".eng button:not([disabled])").find(x => x.offsetWidth && !(aim && (aim === x || aim.contains(x)))); if (off) { off.click(); await w(5); if (q(".coach p").textContent !== at) throw new Error("another button works too at: " + at); }
       if (b) b.click(); else must(aim, "what to tap at: " + at).click();
       await w(450); if (q(".coach") && q(".coach p").textContent === at) throw new Error("stuck in the example: " + at);
@@ -163,7 +165,7 @@ addEventListener("load", async () => {
     dispatch: async () => {
       while (!over()) {
         const p = q(".note .tag").textContent.slice(0, 2), train = /good for training/.test(q(".note").textContent), hi = p === "P1" || p === "P2";
-        const v = b => { const s = b.querySelectorAll(".pips.need i.f").length, l = b.querySelectorAll(".load i").length; return (hi ? (s === 3 && l <= 1 ? 60 : s >= 2 ? 30 : 0) : train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40)) + Math.max(0, 40 - 15 * b.querySelectorAll(".load i").length); };
+        const v = b => { const s = b.querySelectorAll(".pips.need i.f").length, l = b.querySelectorAll(".load i").length; return (hi ? (s === 3 && l <= 1 ? 60 : s >= 2 ? 30 : -15) : train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40)) + Math.max(0, 40 - 15 * b.querySelectorAll(".load i").length); };
         qa(".tech").sort((a, b) => v(b) - v(a))[0].click(); await w(5);
       }
     },
@@ -292,6 +294,7 @@ addEventListener("load", async () => {
       for (let n = 0; title() && n < 80; n++) {
         const t = title(), j = byTitle[t];
         if (j) must(q("#brGo"), "lesson before " + t);
+        if (j && j.kind === "portal" && !q("#brEx")) throw new Error("a settings job without the example: " + t);
         if (q("#brEx")) { await example(); if (j.id in save().done || save().miss?.[j.id]) throw new Error("an example counts: " + t); log.push(t + ", example: ok"); }
         else if (q("#brWarm")) { q("#brWarm").click(); await guided(); must(q("#wmGo"), "the end of the warm-up of " + t).click(); if (j.id in save().done) throw new Error("a warm-up gives a score: " + t); log.push(t + ", warm-up: ok"); } else begin();
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
