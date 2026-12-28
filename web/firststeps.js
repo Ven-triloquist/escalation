@@ -199,8 +199,8 @@ const pipes = me({ title: "Warm-up: the pipe", files: { [H + "/visits.txt"]: vis
     ["Put equal names together: sort visits.txt", used(/^sort\s+\S*visits\.txt\s*$|visits\.txt\s*\|\s*sort\s*$/), "sort visits.txt", "All of ada, then ben, then kim."],
     ["Hand that to uniq, which keeps one of each: sort visits.txt | uniq", used(/sort.*\|\s*uniq\s*$/), "sort visits.txt | uniq", "uniq only sees equal lines that stand next to each other. So always sort first."],
     ["Let it count: put -c behind uniq", used(/\|\s*uniq\s+-c\s*$/, /4 ben/), "sort visits.txt | uniq -c", "2, 4 and 2. With three names you see it at once, with a thousand you don't."],
-    ["Sort by the number: add | sort -n", used(/uniq\s+-c\s*\|\s*sort\s+-n\s*$/), "sort visits.txt | uniq -c | sort -n", "-n for numbers. The biggest is now at the bottom."],
-    ["Only the last line: add | tail -n 1", used(/\|\s*tail\s+(-n\s*)?-?1\s*$/, /^\s*4 ben\s*$/), "sort visits.txt | uniq -c | sort -n | tail -n 1", "Ben, four times. One line with four small steps."],
+    ["Sort by the number: add | sort -n", used(/uniq\s+-c\s*\|\s*sort\s+-n\s*$/), "sort visits.txt | uniq -c | sort -n", "With sort, -n means: by number. The biggest is now at the bottom."],
+    ["Only the last line: add | tail -n 1", used(/\|\s*tail\s+(-n\s*)?-?1\s*$/, /^\s*4 ben\s*$/), "sort visits.txt | uniq -c | sort -n | tail -n 1", "With tail, -n means something else: how many lines. -n 1 is only the last one. Ben, four times: one line with four small steps."],
     ["Another one. Find the line with code in app.conf: grep code app.conf", used(/^grep\s+\S*code\S*\s+\S*app\.conf\s*$/), "grep code app.conf", "The line has a name, an = and a value. You only want the value."],
     ["cut takes a piece: grep code app.conf | cut -d= -f2", used(/\|\s*cut\s+-d\s*['"]?=['"]?\s+-f\s*2/), "grep code app.conf | cut -d= -f2", "-d= says: cut at the =. -f2 takes the second piece. Letters and numbers without a meaning, like these, are often base64."],
     ["Turn it back into normal text: add | base64 -d", (b, l, o) => /hello there/.test(o), "grep code app.conf | cut -d= -f2 | base64 -d", "base64 is a way of writing, not a lock. Anyone can turn it back."]
@@ -247,7 +247,22 @@ const timer = adm({ title: "Warm-up: a small script and a timer", files: { "/srv
     ...edit("Now a script. Open an editor: `nano hello.sh`. Type two lines: `#!/bin/bash` and below it: `echo It works`. Then save.", "nano hello.sh    In it two lines: #!/bin/bash and echo It works. Then Save.", "The first line says which program reads it. The rest are commands, one per line.", [/^#!\s*\/(usr\/)?bin\/(env )?bash\s*\n[^]*echo\s+\S/], "hello.sh should have two lines: #!/bin/bash, and below it echo It works.", "#!/bin/bash\necho It works\n", b => file(b, "/home/admin/hello.sh")),
     ["Make it run: chmod +x hello.sh", b => /[1357]/.test(b.info("/home/admin/hello.sh").perm.slice(-3)[0]) && /echo/.test(file(b, "/home/admin/hello.sh") || ""), "chmod +x hello.sh", "x for execute: this file may be started.", b => !b.fs.has("/home/admin/hello.sh") ? "hello.sh isn't there. Open it again with nano hello.sh, type the two lines, and save." : !/echo/.test(file(b, "/home/admin/hello.sh")) ? "hello.sh has no echo line yet. Open it with nano hello.sh, and save after typing." : ""],
     ["Try it by hand: ./hello.sh", (b, l, o, e) => /hello\.sh/.test(l) && !e && /\S/.test(o) && !/^(cat|nano|ls|chmod)/.test(l), "./hello.sh", "./ means: from this folder. Linux doesn't look here by itself."],
-    ["Look at the timers of the administrator: sudo crontab -l", (b, l) => /crontab\s+-l/.test(l), "sudo crontab -l", "Nothing yet. A line there has five times and a command: 30 2 * * * is every night at 02:30. You add one with sudo crontab -e, in the next task."]
+    ["Look at the timers of the administrator: sudo crontab -l", (b, l) => /crontab\s+-l/.test(l), "sudo crontab -l", "Nothing yet. A line there has five times and a command: 30 2 * * * is every night at 02:30. You add one with sudo crontab -e, in one of the next tasks."]
+  ] });
+
+const files = me({ title: "Warm-up: big files, packed files and rights", files: { [H + "/archive/2024/notes.txt"]: "nothing here\n", [H + "/archive/2025/scan.txt"]: "The first line of the big file.\nmore scan data\n", [H + "/archive/2025/small.txt"]: "small\n", [H + "/logs/old.log.gz"]: LX.GZ + "09:00 start\n09:12 ERROR disk full\n09:30 stop\n", [H + "/box.tar.gz"]: LX.TAR + JSON.stringify({ "box/": null, "box/note.txt": "A note in a box.\n" }), [H + "/hi.sh"]: "#!/bin/bash\necho Hi, it runs.\n" }, meta: { [H + "/archive/2025/scan.txt"]: { size: 9437184 }, [H + "/hi.sh"]: { perm: "644" } },
+  brief: "Three more things the levels ask: find a big file, read a packed one, and give a script the right to run. Each once, step by step.",
+  why: "find looks for you, zcat and tar open packed files, and chmod gives the rights. You'll need all three in the next levels.",
+  steps: [
+    ["Find the files bigger than 5 MB: find archive -size +5M", used(/^find\b.*-size\s+\+/, /scan\.txt/), "find archive -size +5M", "+5M means more than 5 MB. -5M would be less."],
+    ["Read only its first line: head -n 1 archive/2025/scan.txt", used(/^head\b/, /first line/), "head -n 1 archive/2025/scan.txt", "With head and tail, -n says how many lines. head -n 1 is only the first line."],
+    ["A file that ends in .gz is packed. zcat shows it unpacked: zcat logs/old.log.gz", used(/^zcat\b/, /09:00/), "zcat logs/old.log.gz", "cat would show rubbish here. zcat unpacks it on the screen, and the file stays packed."],
+    ["Only the line you need: zcat logs/old.log.gz | grep ERROR", used(/^zcat\b.*\|\s*grep\b/, /ERROR/), "zcat logs/old.log.gz | grep ERROR", "The pipe works with zcat as with cat."],
+    ["A .tar.gz is a whole folder packed in one file. What's in it? tar -tzf box.tar.gz", used(/^tar\s+-?\w*t/, /note\.txt/), "tar -tzf box.tar.gz", "t for list, z for packed, f for the file. tar -xzf would unpack it here."],
+    ["Start a script: ./hi.sh", (b, l, o, e) => /hi\.sh/.test(l) && /denied/i.test(e), "./hi.sh", "Permission denied: the file may not run yet."],
+    ["Look at its rights: ls -l hi.sh", used(/^ls\s+-\w*l/, /hi\.sh/), "ls -l hi.sh", "rw-r--r--: there is no x, the right to run, anywhere."],
+    ["Give yourself the right to run it: chmod u+x hi.sh", b => /[1357]/.test(b.info(H + "/hi.sh").perm.slice(-3)[0]), "chmod u+x hi.sh", "u is you, the owner. +x adds the right to run."],
+    ["Start it again: ./hi.sh", (b, l, o) => /hi\.sh/.test(l) && /it runs/.test(o), "./hi.sh", "It runs. ./ means: the file in this folder."]
   ] });
 
 const service = adm({ title: "Warm-up: how a healthy service looks", svc: { nginx: { desc: "A high performance web server", on: true, enabled: true, port: 80, web: () => "<h1>Contoso</h1>\n", log: ["Dec  5 08:00:01 lab01 systemd[1]: Started nginx.service - A high performance web server."] } },
@@ -263,6 +278,71 @@ const service = adm({ title: "Warm-up: how a healthy service looks", svc: { ngin
     ["Read what it wrote down: journalctl -u nginx", used(/^(sudo\s+)?journalctl\s.*nginx/), "journalctl -u nginx", "The log of this one service. When something breaks, the reason is nearly always here."],
     ["Is there room on the disks? df -h", used(/^df\b/), "df -h", "Look at Use%. At 100% nothing can be saved, and services stop."],
     ["And memory? free -h", used(/^free\b/), "free -h", "available is what's still left. These two are the first things to check on a slow server."]
+  ] });
+
+const site = adm({ title: "Warm-up: ports, certificates and timers", proc: [{ pid: 4120, name: "python3", user: "admin", cmd: "python3 -m http.server 8000", port: 8000, bind: "0.0.0.0" }],
+  svc: { nginx: { desc: "A high performance web server", on: true, enabled: true, port: 80, web: () => "<h1>Contoso</h1>\n" }, "certbot.timer": { desc: "Run certbot twice daily", on: false, enabled: false } },
+  cmd: (b, n, a) => n !== "certbot" ? undefined : a[0] === "certificates" ? "Found the following certs:\n  Certificate Name: www.contoso.com\n    Expiry Date: 2027-02-03 08:41:10+00:00 (VALID: 60 days)\n" : a[0] === "renew" ? "Cert not yet due for renewal\n" : { e: "Usage: certbot certificates | certbot renew\n", code: 1 },
+  brief: "A site that's down is nearly always a port or a certificate. Here everything still works. Look at both once, before the job with the clock.",
+  why: "Who holds the port, until when the certificate is valid, and whether a timer renews it. Those three questions solve most sites that are down.",
+  steps: [
+    ["Which programs listen on which port? sudo ss -tlnp", used(/ss\s+-\w*l/, /python3/), "sudo ss -tlnp", "Each line is a door (a port) and the program behind it, with its number: pid. 22 is SSH, 80 is nginx, and on 8000 somebody forgot a test."],
+    ["Find it in the list of programs: ps aux | grep python", used(/^ps\b.*\|\s*grep\b/, /python3/), "ps aux | grep python", "The second column is the same number, 4120. The first one says who started it."],
+    ["Stop it by its number: kill 4120", b => !b.proc.some(p => p.pid === 4120), "kill 4120", "kill stops one program. Check the number twice: another number stops something else."],
+    ["Until when is the certificate of the site valid? sudo certbot certificates", used(/certbot\s+certificates/), "sudo certbot certificates", "A certificate proves the site is real, and has a last day. This one has 60 days left."],
+    ["After a new certificate, nginx must read its files again, without stopping: sudo systemctl reload nginx", ran(/systemctl\s+reload\s+nginx/), "sudo systemctl reload nginx", "reload reads the files again. restart stops it for a moment, and visitors see an error."],
+    ["Who renews the certificate in time? A timer. Look: systemctl status certbot.timer", used(/status\s+certbot\.timer/, /disabled/), "systemctl status certbot.timer", "inactive and disabled: nothing renews it. In 60 days customers get a warning."],
+    ["Turn it on, now and after every restart: sudo systemctl enable --now certbot.timer", b => b.svc["certbot.timer"].on && b.svc["certbot.timer"].enabled, "sudo systemctl enable --now certbot.timer", "enable is for every restart, --now is for now as well."],
+    ["Look again: systemctl status certbot.timer", used(/status\s+certbot\.timer/, /active \(running\)/), "systemctl status certbot.timer", "active and enabled. Look, change, look again."]
+  ] });
+
+const NGX = "/etc/nginx/sites-enabled/site";
+const fix = adm({ title: "Warm-up: rights for a service, and a typing mistake", users: { app: [] }, files: { "/etc/app/config.yml": "db_password: secret\n", [NGX]: "server {\n  listen 80;\n  sever_name www.contoso.com;\n}\n" }, meta: { "/etc/app": { owner: "root", group: "root" }, "/etc/app/config.yml": { owner: "root", group: "root", perm: "600" } },
+  svc: { app: { desc: "Contoso app", on: false, failed: true, enabled: true, user: "app", exec: "/opt/app/run", fail: b => b.as("app", () => b.can("/etc/app/config.yml", 4)) ? "" : "PermissionError: [Errno 13] Permission denied: '/etc/app/config.yml'", log: ["Dec  5 06:00:02 lab01 app[3311]: PermissionError: [Errno 13] Permission denied: '/etc/app/config.yml'", "Dec  5 06:00:02 lab01 systemd[1]: app.service: Failed with result 'exit-code'."] } },
+  cmd: (b, n, a) => n !== "nginx" ? undefined : !a.includes("-t") ? { e: "Use nginx -t to test the settings.\n", code: 1 } : /sever_name/.test(b.fs.get(NGX) || "") ? { e: `nginx: [emerg] unknown directive "sever_name" in ${NGX}:3\nnginx: configuration file /etc/nginx/nginx.conf test failed\n`, code: 1 } : "nginx: the configuration file /etc/nginx/nginx.conf syntax is ok\nnginx: configuration file /etc/nginx/nginx.conf test is successful\n",
+  brief: "A service that won't start nearly always says why in its log: no right to read a file, or a typing mistake. Here you repair one of each, without a clock.",
+  why: "Who runs it, who may read it, and test before you restart. That's the whole job that comes next.",
+  steps: [
+    ["Why doesn't it run? systemctl status app", used(/status\s+app/), "systemctl status app", "failed. Under it are the last lines of its log: Permission denied on its settings file."],
+    ["As which user does it run? systemctl cat app", used(/systemctl\s+cat\s+app/, /User=app/), "systemctl cat app", "User=app: the program runs as the user app, not as root."],
+    ["And who may read its settings? ls -l /etc/app", used(/^(sudo\s+)?ls\s+-\w*l/, /config/), "ls -l /etc/app", "rw------- root root: only root may read it, so app may not."],
+    ["Give the file to the group app: sudo chown root:app /etc/app/config.yml", b => b.info("/etc/app/config.yml").group === "app", "sudo chown root:app /etc/app/config.yml", "First the owner, after the : the group. root stays the owner."],
+    ["Let the group read it, and nobody else: sudo chmod 640 /etc/app/config.yml", b => /^0?640$/.test(b.info("/etc/app/config.yml").perm), "sudo chmod 640 /etc/app/config.yml", "6 for the owner: read and write. 4 for the group: read. 0 for all others: nothing. Never 777."],
+    ["Start it again: sudo systemctl restart app", b => b.svc.app.on, "sudo systemctl restart app", "It can read its settings now, so it runs."],
+    ["Now nginx. Test its settings: sudo nginx -t", (b, l, o, e) => /nginx\s+-t/.test(l) && /sever_name/.test(o + e), "sudo nginx -t", "It names the file and the line: line 3 says sever_name instead of server_name."],
+    ["Repair it without an editor: sudo sed -i 's/sever_name/server_name/' /etc/nginx/sites-enabled/site", b => /\bserver_name/.test(b.fs.get(NGX) || ""), "sudo sed -i 's/sever_name/server_name/' /etc/nginx/sites-enabled/site", "s/old/new/ replaces old by new. -i changes the file itself."],
+    ["Test again: sudo nginx -t", (b, l, o, e) => /nginx\s+-t/.test(l) && /syntax is ok/.test(o) && !e, "sudo nginx -t", "Test first, then restart. A restart with a mistake in it keeps the site down."]
+  ] });
+
+const cause = adm({ title: "Warm-up: look the way the server does", users: { backup: [] }, files: { "/opt/job.sh": "#!/bin/bash\necho backup done\n", "/etc/hosts": "127.0.0.1 localhost\n# temporary, for a test in 2023\n10.0.0.51 db.contoso.local\n", "/etc/fstab": "UUID=1c9e-41aa /      ext4  defaults  0 1\nUUID=7d20-c4f7 /data  ext4  defaults  0 2\n" }, dirs: ["/data"], meta: { "/opt/job.sh": { perm: "744" } }, dns: { "db.contoso.local": "10.0.0.88" },
+  disks: [["sda1", "ext4", "1c9e-41aa", "/"], ["sdb1", "ext4", "7d20-c4f7", b => (b.st.mounts || []).length ? "/data" : ""]],
+  mount: (b, a) => { if (!a.includes("-a")) return { e: "mount: in this warm-up: sudo mount -a\n", code: 1 }; b.st.mounts = [["/dev/sdb1", "500G", "212G", "263G", "45%", "/data"]]; return ""; },
+  svc: { web: { desc: "Contoso web site", on: true, enabled: true }, mailer: { desc: "Mail for the shop", on: false, enabled: true, failed: true } },
+  brief: "On a broken server nobody tells you where to look. These are the ways to look that work everywhere: as the right user, with the right name, at the disks and at all services at once.",
+  why: "Do it as the user who has the problem, compare what DNS says with what the server uses, and look at the whole list. Then the cause shows itself.",
+  steps: [
+    ["A timer runs /opt/job.sh as the user backup. Do the same by hand: sudo -u backup /opt/job.sh", (b, l, o, e) => /sudo\s+-u\s+backup\b/.test(l) && /denied/i.test(e), "sudo -u backup /opt/job.sh", "Permission denied. Now you see the error that the timer keeps to itself."],
+    ["Let everyone run it: sudo chmod 755 /opt/job.sh", b => /^0?755$/.test(b.info("/opt/job.sh").perm), "sudo chmod 755 /opt/job.sh", "7 for the owner: everything. 5 for the group and all others: read and run."],
+    ["Try it again as backup: sudo -u backup /opt/job.sh", (b, l, o) => /sudo\s+-u\s+backup\b/.test(l) && /backup done/.test(o), "sudo -u backup /opt/job.sh", "It works for the user that matters."],
+    ["Which address does DNS give for db.contoso.local? dig db.contoso.local", used(/^dig\b/, /10\.0\.0\.88/), "dig db.contoso.local", "DNS is the phone book of the network. It says 10.0.0.88."],
+    ["And which one does this server really use? getent hosts db.contoso.local", used(/^getent\s+hosts\b/, /10\.0\.0\.51/), "getent hosts db.contoso.local", "Another one: 10.0.0.51. The file /etc/hosts goes before DNS, and it has an old line."],
+    ["Which disks are there? lsblk -f", used(/^lsblk\b/, /sdb1/), "lsblk -f", "Each disk with its UUID, a number that never changes. sdb1 isn't connected anywhere yet."],
+    ["/etc/fstab says which disk goes where. Connect them all now: sudo mount -a", b => !!(b.st.mounts || []).length, "sudo mount -a", "mount -a does what a restart does with /etc/fstab. No error means: the next restart is safe."],
+    ["All services in one list: systemctl", used(/^systemctl\s*$/, /failed/), "systemctl", "One says failed: that's where to look first, with systemctl status mailer."]
+  ] });
+
+const script = adm({ title: "Warm-up: a script file, and a list", users: { ada: [] }, files: { "/home/admin/names.txt": "ada\nzoe\n" },
+  brief: "Both tasks start with an empty screen and a script you write yourself. First a tiny one, then a loop that reads a list.",
+  why: "Write it in nano, make it run, try it. And a loop that reads a file asks a question for every line.",
+  steps: [
+    ...edit("Open an editor: `nano hello.sh`. Type two lines: `#!/bin/bash` and below it `echo \"Hello $1\"`. Then save.", "nano hello.sh    In it two lines: #!/bin/bash and echo \"Hello $1\". Then Save.", "The first line says which program reads it. $1 is the first word you type behind the name of the script.", [/^#!\s*\/(usr\/)?bin\/(env )?bash\s*\n[^]*echo\s+[^\n]*\$1/], "hello.sh should have two lines: #!/bin/bash, and below it echo \"Hello $1\".", "#!/bin/bash\necho \"Hello $1\"\n", b => file(b, "/home/admin/hello.sh")),
+    ["Make it run: chmod +x hello.sh", b => /[1357]/.test(b.info("/home/admin/hello.sh").perm.slice(-3)[0]) && /\$1/.test(file(b, "/home/admin/hello.sh") || ""), "chmod +x hello.sh", "x for execute: this file may be started.", b => !/\$1/.test(file(b, "/home/admin/hello.sh") || "") ? "hello.sh doesn't have the two lines yet. Open it with nano hello.sh, type them, and save." : ""],
+    ["Run it with a name: ./hello.sh Ada", (b, l, o) => /hello\.sh/.test(l) && /Hello Ada/i.test(o), "./hello.sh Ada", "Hello Ada. The word behind the name became $1."],
+    ["Read a file line by line: while read -r n; do echo \"Hi $n\"; done < names.txt", (b, l, o) => /^while\b/.test(l) && /Hi ada\s+Hi zoe/.test(o), "while read -r n; do echo \"Hi $n\"; done < names.txt", "< names.txt behind done gives the file to the loop. read puts one line in n each time."],
+    ["Is there a user ada? id ada", used(/^id\s+ada\b/, /uid=/), "id ada", "Yes: her number and her groups."],
+    ["And zoe? id zoe", (b, l, o, e) => /^id\s+zoe\b/.test(l) && /no such user/.test(e), "id zoe", "No such user. That's the answer a script needs, before it makes an account."],
+    ["Ask it without any text on the screen: if id zoe > /dev/null 2>&1; then echo there; else echo new; fi", (b, l, o) => /^if\b/.test(l) && /^\s*new\s*$/.test(o), "if id zoe > /dev/null 2>&1; then echo there; else echo new; fi", "> /dev/null throws the text away, 2>&1 the errors too. The if only looks at yes or no."],
+    ["All together: while read -r n; do if id \"$n\" > /dev/null 2>&1; then echo \"$n is there\"; else echo \"$n is new\"; fi; done < names.txt", (b, l, o) => /^while\b/.test(l) && /ada is there\s+zoe is new/.test(o), "while read -r n; do if id \"$n\" > /dev/null 2>&1; then echo \"$n is there\"; else echo \"$n is new\"; fi; done < names.txt", "In a script you put each part on its own line. That's the heart of the task with the list."]
   ] });
 
 const loop = adm({ title: "Warm-up: your first loop", files: { "/srv/shops/breda.log": "09:01 OK\n09:02 ERROR card reader\n09:07 ERROR card reader\n", "/srv/shops/delft.log": "09:00 OK\n09:05 OK\n" },
@@ -282,5 +362,5 @@ const loop = adm({ title: "Warm-up: your first loop", files: { "/srv/shops/breda
 
 G.psfirst = [ask, pipe, people].map(t => [t]); // a job of its own, before "PowerShell at work"
 // The warm-up of a job: small steps before it asks something new. Not saved, no score.
-G.warm = { __proto__: null, cmd: [search, close, bat1], psscript: [inside, report], psauto: [remote, cloud], wargame: [walk], wargame2: [pipes], wargame3: [keys], srvbuild: [serve, timer], "srv-disk": [service], bashscript: [loop] };
+G.warm = { __proto__: null, cmd: [search, close, bat1], psscript: [inside, report], psauto: [remote, cloud], wargame: [walk], wargame2: [pipes, files], wargame3: [keys], srvbuild: [serve, timer], "srv-disk": [service], "srv-port": [site], "srv-perm": [fix], srvmore: [cause], bashscript: [loop, script] };
 }

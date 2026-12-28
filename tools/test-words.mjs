@@ -20,5 +20,9 @@ for (const [id, m] of Object.entries(G.means)) {
   for (const [l, o] of fields) if (o.some(x => m[x])) for (const x of o) if (!m[x] && code(x)) no(`means.${id} "${x}": not explained, but another choice of "${l}" is`);
 }
 for (const [k, v] of Object.entries(G.words)) { long(`words "${k}"`, v); for (const w of k.split("|")) if (!occurs(w)) no(`words "${w}": nowhere in the game`); }
+{ // the matcher of game.js: "switch" the verb isn't the network box
+  const i = game.indexOf("const wordsIn"), wordsIn = new Function("G", "let wordList;" + game.slice(i, game.indexOf("const textOf", i)) + "return wordsIn;")(G), sw = t => wordsIn(t).some(w => /switch|share/i.test(w[0]));
+  for (const [t, want] of [["switch to the old server", false], ["switch off the web portal", false], ["the portal switches this off", false], ["Sales and Finance share one switch", true], ["Plug it into the switch.", true], ["Open the Finance share", true]]) if (sw(t) !== want) no(`words: "${t}" ${want ? "should" : "shouldn't"} explain switch or share`);
+}
 console.log(bad ? bad + " wrong" : `${Object.values(G.means).reduce((n, m) => n + Object.keys(m).length, 0)} choices in ${Object.keys(G.means).length} jobs and ${Object.keys(G.words).length} words explained.`);
 process.exit(bad ? 1 : 0);
