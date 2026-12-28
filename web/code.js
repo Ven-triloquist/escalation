@@ -71,7 +71,7 @@ const same = (want, got, at = "") => { // "" when equal, else the first differen
 const tree = (v, d = 0) => { const p = "  ".repeat(d); return v && typeof v === "object" ? Object.entries(v).map(([k, x]) => { const n = Array.isArray(v) ? "- item " + (+k + 1) : k; return x && typeof x === "object" ? `${p}${n}${Object.keys(x).length ? "\n" + tree(x, d + 1) : "  (nothing in it)"}` : `${p}${n} = ${kind(x)}`; }).join("\n") : p + kind(v); };
 
 /* ---------- web pages ---------- */
-const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/, LOOSE = /^(p|li|td|th|tr|dt|dd|option|thead|tbody|tfoot|html|head|body)$/;
+const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/, LOOSE = /^(li|td|th|tr|dt|dd|option|thead|tbody|tfoot|html|head|body)$/; // p is not loose here: the lessons and the checks want </p>
 function html(t) { // the few faults a small reader can point at. The browser itself repairs silently.
   const at = i => t.slice(0, i).split("\n").length, open = []; let i = 0; const q = curly(t.replace(/>[^<]*</g, m => m.replace(/[\u2018\u2019\u201c\u201d\u201e]/g, "'"))); if (q) return q;
   while ((i = t.indexOf("<", i)) >= 0) {
@@ -213,7 +213,7 @@ think.flat().forEach(t => { if (t.needs) { const c = t.check; t.check = x => { c
 const KEYS = { html: ["<", ">", "/", '"', "=", ":"], json: ['"', ":", ",", "[ ]", "{ }", "2 spaces"], yaml: ["2 spaces", "-", ":", '"', "#"], ps: ["$", "( )", "{ }", '"', "-", "="] };
 const LINT = { html, json: t => json(t).err || null, yaml: t => yaml(t).err || null, ps: t => curly(t) };
 function play(el, job, items, done, UI) {
-  const { $, $$, esc, clamp, see, atTop, each, shuffle, drafts, PASS, mark } = UI; let i = 0; const scores = [];
+  const { $, $$, esc, clamp, see, atTop, each, shuffle, drafts, PASS, mark, lostText } = UI; let i = 0; const scores = [];
   const show = () => {
     const t = items[i], key = job.id + "/" + t.title, edit = t.type === "edit"; let fails = 0, hints = 0, over = false, busy = false;
     const gapped = t.type === "choose" && t.gap ? t.good.replace(t.gap, "____" + (t.gap.endsWith('"') ? '"' : "")) : t.code || t.good, code = s => `<pre class="code cdread" tabindex="0" aria-label="The ${t.gap || t.lang ? "script" : "message"}">${esc(s)}</pre>`;
@@ -232,7 +232,7 @@ function play(el, job, items, done, UI) {
     const say = (cls, html) => { box.insertAdjacentHTML("beforeend", `<div class="fb ${cls}">${html}</div>`); see(box.lastChild); }, para = s => `<span class="cdpre">${esc(s)}</span>`;
     const win = (sc, extra = "") => {
       over = true; scores.push(sc); mark(i, sc >= PASS); drafts.drop(key); $$("button,textarea", el).forEach(b => { if (b.dataset.v) return; if (b.tagName === "TEXTAREA") b.readOnly = true; else b.disabled = true; });
-      box.innerHTML = `<div class="fb good"><strong>Right. Score ${sc}.</strong> ${extra}${esc(t.why)}${t.py ? `<details><summary>The same in Python and Bash</summary><p>You don't have to learn them now. Look for the same three parts: the list, the loop and the text.</p><h4>Python</h4><pre class="code">${esc(t.py)}</pre><h4>Bash</h4><pre class="code">${esc(t.sh)}</pre></details>` : ""}<div class="row"><button class="btn" id="cdN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
+      box.innerHTML = `<div class="fb good"><strong>Right. Score ${sc}.</strong>${lostText([[fails, "wrong answer", t.type === "choose" ? 30 : 10], [hints, "hint", 15]])} ${extra}${esc(t.why)}${t.py ? `<details><summary>The same in Python and Bash</summary><p>You don't have to learn them now. Look for the same three parts: the list, the loop and the text.</p><h4>Python</h4><pre class="code">${esc(t.py)}</pre><h4>Bash</h4><pre class="code">${esc(t.sh)}</pre></details>` : ""}<div class="row"><button class="btn" id="cdN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       const n = $("#cdN", el); n.focus({ preventScroll: true }); see(box.lastChild); n.onclick = () => { i++; if (i < items.length) { show(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. A wrong answer or check costs points, and a hint 15. Trying things out is free.`); };
     };
     const score = () => clamp(100 - (t.type === "choose" ? 30 : 10) * fails - 15 * hints), no = m => { fails++; $$(".fb.bad", box).forEach(x => x.remove()); say("bad", `<strong>Not yet (−${t.type === "choose" ? 30 : 10}).</strong> ${para(m)}`); };
@@ -241,7 +241,7 @@ function play(el, job, items, done, UI) {
       const no$ = $(".cdno", el), st = $("#cdSt", el), root = $(".cded", el), fr = $(".cdfr", el); let tm = 0, fault = null; ta.value = drafts.get(key) ?? t.start;
       const draw = () => { const n = ta.value.split("\n").length; no$.textContent = Array.from({ length: n }, (x, k) => k + 1).join("\n"); no$.scrollTop = ta.scrollTop; };
       const result = () => { if (fr) return frame(fr, ta.value, t.files); const o = $("#cdOut", el); if (t.lang === "ps") { const r = PSH.run(ta.value, {}); o.innerHTML = r.log.map(x => `<div class="${x.c}">${esc(x.show || x.t)}</div>`).join("") || '<div class="sys">It shows nothing, and there are no errors.</div>'; } else { const r = (t.lang === "json" ? json : yaml)(ta.value); o.innerHTML = `<div class="sys">${r.err ? `The program can't read ${esc(t.file)}.` : "This is what the program reads:"}</div><div class="${r.err ? "err" : ""}">${esc(r.err ? `Line ${r.err.line}: ${r.err.msg}` : tree(r.value))}</div>`; } };
-      const lint = () => { fault = LINT[t.lang](ta.value); st.classList.toggle("bad", !!fault); st.disabled = !fault && t.lang !== "ps"; st.textContent = fault ? `Line ${fault.line}: ${fault.msg}` : t.lang === "ps" ? "Run it, and look at the result" : t.lang === "html" ? "Written correctly. Now look at the page." : "The program can read this"; };
+      const lint = () => { fault = LINT[t.lang](ta.value); st.classList.toggle("bad", !!fault); st.disabled = !fault && t.lang !== "ps"; st.textContent = fault ? (t.lang === "html" ? `Something isn't right on line ${fault.line}. Tap here to go there.` : `Line ${fault.line}: ${fault.msg}`) : t.lang === "ps" ? "Run it, and look at the result" : t.lang === "html" ? "Written correctly. Now look at the page." : "The program can read this"; };
       const late = () => { clearTimeout(tm); tm = setTimeout(() => { if (!el.isConnected || over) return; lint(); if (t.lang !== "ps") result(); }, 350); }, changed = () => { drafts.set(key, ta.value); draw(); late(); };
       const view = v => { root.dataset.tab = v; $$("[data-v]", el).forEach(b => { const on = b.dataset.v === v; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on); }); if (v === "out") { ta.blur(); result(); } };
       const insert = x => { if (ta.readOnly) return; const p = /^([[({]) ([\])}])$/.exec(x), s = x === "2 spaces" ? "  " : p ? p[1] + p[2] : x; ta.focus({ preventScroll: true }); ta.setRangeText(s, ta.selectionStart, ta.selectionEnd, "end"); if (p) ta.selectionStart = ta.selectionEnd = ta.selectionEnd - 1; changed(); };

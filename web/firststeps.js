@@ -215,7 +215,7 @@ const keys = me({ title: "Warm-up: keys, and doing something as someone else", u
     ["A private key is like the key of your house: nobody else may read it. Make it so: chmod 600 id_lena", b => /^0?600$/.test(b.info(H + "/id_lena").perm), "chmod 600 id_lena", "Read is 4, write is 2, run is 1. So 6 is read and write for you, and twice 0 is nothing for the rest."],
     ["Check it.", used(/^ls\s+-l/, /rw-------/), "ls -l id_lena", "rw------- : only you. SSH, the way to sign in on another server, refuses a key that others can read."],
     ["Try to read Lena's file: cat /home/lena/hello.txt", (b, l, o, e) => /lena/.test(l) && /Permission denied/.test(e), "cat /home/lena/hello.txt", "Permission denied. That's good: it's not yours."],
-    ["Maybe you're allowed something as somebody else. Ask: sudo -l", used(/^sudo\s+-l\s*$/), "sudo -l", "sudo runs one command as someone else. This says: you may do exactly one command as lena."],
+    ["Maybe you're allowed something as somebody else. Ask: sudo -l", used(/^sudo\s+-l\s*$/), "sudo -l", "sudo runs one command as someone else. This says: you may do exactly one command as lena. NOPASSWD means it doesn't ask for a password. /usr/bin/cat is the full name of cat."],
     ["Do that command: sudo -u lena cat /home/lena/hello.txt", (b, l, o) => /Hello from Lena/.test(o), "sudo -u lena cat /home/lena/hello.txt", "-u says as whom. Without -u it's root."],
     ["What's different between two files? diff old.txt new.txt", (b, l, o) => /^diff\b/.test(l) && /< two/.test(o), "diff old.txt new.txt", "< is from the first file, > from the second. Line 2 was changed."]
   ] });

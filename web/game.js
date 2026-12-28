@@ -12,7 +12,8 @@ const prioTag = p => `<span class="tag${p === "P1" ? " p1" : ""}">${p} ${G.prio[
 const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from a bigger pool: every run plays a new set
 // What went wrong comes back first. S.miss keeps, per job or exam, the places of those tasks in their list. shortcut: new tasks go at the end of a list, else an old mistake points at another task
 let deck = null, prev = null, redo = false;
-const exSeen = new Set(); // examples done in this visit, so the lesson stops saying "do the example first" // deck: the round on screen. redo: a practice round with only what went wrong
+// deck: the round on screen. redo: a practice round with only what went wrong
+const exSeen = new Set(); // examples done in this visit, so the lesson stops saying "do the example first"
 const missOf = id => { const k = (S.miss && S.miss[id] || {}).k; return Array.isArray(k) ? k : []; };
 const dropGone = (id, len) => { const k = missOf(id); if (k.some(x => !(x >= 0 && x < len))) S.miss = { ...S.miss, [id]: { ...S.miss[id], k: k.filter(x => x >= 0 && x < len) } }; }; // a list got shorter: those mistakes are gone
 function wrongFirst(id, keys, n) { const m = missOf(id), last = prev && prev.id === id ? prev.k : [], k = shuffle(keys).sort((x, y) => m.includes(y) - m.includes(x) || last.includes(x) - last.includes(y)); /* mistakes first, then what you didn't just play */ return redo ? k.filter(x => m.includes(x)) : k.slice(0, n); }
@@ -20,11 +21,13 @@ function deal(id, all, n = all.length, easy) {
   if (demo) return all.slice(0, n); dropGone(id, all.length); // easy: tasks stand from easy to hard, and are played in that order. The first time, the easiest one is always there
   const m = missOf(id), first = !!easy && S.done[id] == null && !redo, k = wrongFirst(id, [...all.keys()].slice(+first), n - first);
   if (first) k.push(0);
+  if (redo && !k.length) k.push(0); // a practice round is never empty, even if its mistakes are gone
   if (easy) k.sort((x, y) => m.includes(y) - m.includes(x) || x - y);
   deck = { id, k }; return k.map(x => all[x]);
 }
 function dealEach(id, groups) { // one task from every group
   dropGone(id, groups.flat().length); let at = 0; const all = groups.flat(), k = groups.flatMap(g => { const keys = g.map((x, i) => at + i); at += g.length; return wrongFirst(id, keys, 1); });
+  if (redo && !k.length) k.push(0);
   deck = { id, k }; return k.map(x => all[x]);
 }
 function mark(i, ok) { // task i of this round went right or wrong
@@ -587,7 +590,9 @@ const drafts = (() => {
   const keep = () => { try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) { /* storage may be full or blocked */ } };
   return { get: k => Object.hasOwn(d, k) && typeof d[k] === "string" ? d[k] : undefined, set: (k, v) => { delete d[k]; if (v.length < 2e4) d[k] = v; Object.keys(d).slice(0, -40).forEach(x => delete d[x]); keep(); }, drop: k => { delete d[k]; keep(); }, clear: () => { d = {}; keep(); } };
 })();
-const UI = { $, $$, esc, clamp, see, atTop, each, shuffle, PASS, drafts, mark }; // for the screens in netbuild.js, trace.js and code.js
+// "Lost: 2 hints (−30), 1 wrong try (−10)." l: [[how many, what, points each]]. A count of 1 with a total: [1, "risky commands", 25]
+function lostText(l) { l = l.filter(x => x[0] > 0 && x[2] > 0); const pl = (n, w) => n === 1 || /s$/.test(w) ? w : w.replace(/y$/, "ie").replace(/(x|ch)$/, "$1e") + "s"; return l.length ? " Lost: " + l.map(([n, w, p]) => `${/s$|target$/.test(w) ? "" : n + " "}${pl(n, w)} (−${Math.round(n * p)})`).join(", ") + "." : " Nothing lost."; }
+const UI = { lostText, $, $$, esc, clamp, see, atTop, each, shuffle, PASS, drafts, mark }; // for the screens in netbuild.js, trace.js and code.js
 function openJob(id, now) { // the lesson comes first, so no clock runs while you read. now: start right away
   page({ t: "job", id }, !!now);
   const j = jobById(id), L = G.lessons[id], el = frame(j.intro), warm = G.warm[id], ex = COACH.jobs[id], fresh = S.done[id] == null && !exSeen.has(id);
@@ -638,7 +643,7 @@ function openExam(st) {
   const el = frame(`${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. Some questions come from "Also in the exam", ${alsoAt(st)}. The real-world equivalent is ${s.realCert}.`);
   const go = () => { live = true; quiz(el, deal("exam" + st, s.exam, n), (sc, det) => finishExam(st, sc, det), true); cameBack(el, deck.id, deck.k); };
   el.innerHTML = `<div class="card"><h3>Before you start</h3><p>The questions come from the lessons of ${st ? "this stage and the stages before it" : "this stage"}. You need ${Math.ceil(n * EXAM_PASS / 100)} of the ${n} right. Not sure? Read them again first, under Jobs. Once you start, a wrong tap counts.</p><div class="row"><button class="btn" id="exGo">Start the exam</button><button class="btn ghost" id="exJobs">Back to Jobs</button></div></div>`;
-  $("#exGo", el).onclick = go; $("#exJobs", el).onclick = () => tab("jobs"); $("#exGo", el).focus({ preventScroll: true });
+  const t0 = Date.now(); $("#exGo", el).onclick = () => { if (Date.now() - t0 > 700) go(); }; // a double tap on the button before doesn't skip this page $("#exJobs", el).onclick = () => tab("jobs"); $("#exGo", el).focus({ preventScroll: true });
 }
 // A practice round: only what went wrong. It has no score, so nobody passes a job with two easy tasks.
 const redoName = id => /^exam\d$/.test(id) ? G.stages[id[4]].cert + " exam" : jobById(id).title;
@@ -646,7 +651,7 @@ const redoOpen = id => /^exam\d$/.test(id) ? !!G.stages[id[4]] && unlocked(+id[4
 const redoList = () => Object.keys(S.miss || {}).filter(id => missOf(id).length && redoOpen(id)).sort((a, b) => S.miss[b].t - S.miss[a].t);
 const redoRow = (id, act) => row("bad", redoName(id), `${missOf(id).length} to do again`, `data-redo="${id}"`, { act: act && "Practise" });
 // Practice has no score: take out prices and points wherever a screen says them.
-const NOPTS = [[/ ?\(−\d+\)/g, ""], [/ ?Score:? \d+\./g, ""], [/ ?Lost: [^.]*\./g, ""], [/ Nothing lost\./g, ""], [/:? −\d+( each)?\./g, "."], [/ \d+ of \d+ points\./g, ""]];
+const NOPTS = [[/ ?\(−\d+\)/g, ""], [/ ?Score:? \d+\./g, ""], [/ ?Lost: [^.]*\./g, ""], [/ Nothing lost\./g, ""], [/:? −\d+( each)?\./g, "."], [/ ?\d+(\.\d+)? of \d+ points\.?/g, ""], [/ ?Score so far \d+/g, ""], [/Closed: \d+ points\./g, "Closed."]];
 const noPoints = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".term .out, textarea, .ted") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }); for (let n; (n = w.nextNode());) { const t = NOPTS.reduce((x, [r, b]) => x.replace(r, b), n.textContent); if (t !== n.textContent) n.textContent = t; } };
 function openRedo(id) {
   page({ t: "redo", id }); redo = true;
@@ -930,7 +935,7 @@ function runCase(el, c, onEnd, o = {}) {
       ${o.noNote ? "" : `<div class="note"><b>${esc(c.title)}</b><span class="who">${esc(c.who)}</span><p>"${esc(c.report)}"</p></div>`}
       <div class="acts"><div><h4>Find the cause</h4>${checks.map((k, i) => `<button class="act" data-c="${i}" ${s.used.includes(i) || s.over ? "disabled" : ""}><span>${esc(k.t)}${checkMean(k.t) ? `<em>${esc(checkMean(k.t))}</em>` : ""}</span><small>${k.cost} min</small></button>${ans("c" + i)}`).join("")}</div>
       <div><h4>Fix or pass on, once you know the cause</h4>${fixes.map(i => `<button class="act fix" data-f="${i}" ${s.bad.includes(i) || s.over ? "disabled" : ""}><span>${esc(c.fixes[i].t)}</span><small>${c.fixes[i].cost} min</small></button>${ans("f" + i)}`).join("")}</div></div>
-      <p class="muted" style="margin:0">Time on this job: <strong>${s.time} min</strong>${c.par ? `, target ${c.par} min` : ""}</p></div>`;
+      ${redo ? "" : `<p class="muted" style="margin:0">Time on this job: <strong>${s.time} min</strong>${c.par ? `, target ${c.par} min` : ""}</p>`}</div>`;
     $$(".act[data-c]", el).forEach(b => b.onclick = () => { const i = +b.dataset.c, k = checks[i]; s.used.push(i); s.time += k.cost; o.onCost && o.onCost(k.cost); say("c" + i, k.r, ""); show("c" + i); });
     $$(".act[data-f]", el).forEach(b => b.onclick = () => {
       const i = +b.dataset.f, f = c.fixes[i];
@@ -949,11 +954,11 @@ function trouble(el, cases, done) {
   let i = 0; const scores = [];
   const next = () => {
     const c = cases[i];
-    el.innerHTML = `<div class="qhead"><span>Problem ${i + 1} of ${cases.length}</span><span>Target: ${c.par} min</span></div><div class="meter"><i style="width:${i / cases.length * 100}%"></i></div><div class="cs"></div><div class="nx"></div>`;
+    el.innerHTML = `<div class="qhead"><span>Problem ${i + 1} of ${cases.length}</span>${redo ? "" : `<span>Target: ${c.par} min</span>`}</div><div class="meter"><i style="width:${i / cases.length * 100}%"></i></div><div class="cs"></div><div class="nx"></div>`;
     runCase($(".cs", el), { ...c, fixesOrder: null }, s => {
       const over = Math.max(0, s.time - (s.waste || 0) - c.par), sc = clamp(100 - 25 * s.wrong - (s.viol ? 30 : 0) - 4 * over); // a wrong fix costs 25 once, its minutes not again
       scores.push(sc); mark(i, sc >= PASS && !s.wrong && !s.viol);
-      $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? `${s.wrong} wrong fix${s.wrong > 1 ? "es" : ""}: −25 each.` : "No wrong fixes."}${s.viol ? " Fixed before the check that proves the cause: −30." : ""}${over ? ` ${over} min over the target (not counting wrong fixes): −${4 * over}.` : ""}${sc < 100 ? ` The right fix: ${c.fixes.find(f => f.ok).t}.` : ""}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next problem" : "Finish"}</button></div></div>`;
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? `${s.wrong} wrong fix${s.wrong > 1 ? "es" : ""}: −25 each.` : "No wrong fixes."}${s.viol ? " Fixed before the check that proves the cause: −30." : ""}${over ? ` ${over} min over the target (not counting wrong fixes): −${4 * over}.` : s.time > c.par ? ` Over the target time only because of the wrong fix${s.wrong > 1 ? "es" : ""}, so no extra points lost for time.` : ""}${sc < 100 ? ` The right fix: ${c.fixes.find(f => f.ok).t}.` : ""}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next problem" : "Finish"}</button></div></div>`;
       $("#cn", el).focus();
       $("#cn", el).onclick = () => { i++; if (i < cases.length) { next(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(cases, scores)}. Investigate first: checks are cheap, wrong fixes are not.`); };
     });
@@ -1269,7 +1274,7 @@ for (const k in WIN) { const own = WIN[k]; WIN[k] = (c, cmd, a, raw) => { const 
 const WIN_HELP = `Look:
 ipconfig /all            all settings
 ping 192.168.10.1        does this address answer?
-nslookup www.contoso.com which address has this name?
+nslookup www.contoso.com  which address has this name?
 tracert 8.8.8.8          the way to an address
 arp -a                   who has which address nearby
 route print              the ways out
@@ -1372,7 +1377,7 @@ const SRV = {
       if (cmd === "journalctl") { const svc = (a[a.indexOf("-u") + 1] || "").replace(".service", ""); if (svc === "nginx") return "Dec 05 03:00:14 web01 nginx[812]: [emerg] write() to \"/run/nginx.pid\" failed (28: No space left on device)\nDec 05 03:00:14 web01 systemd[1]: nginx.service: Failed with result 'exit-code'."; if (svc === "applog") return "Dec 04 14:02:11 web01 applog[2231]: started with --level=DEBUG (temporary, remove after test -- Kim)\nDec 04 14:02:11 web01 applog[2231]: writing to /var/log/app/debug.log"; return SRVBASE.journalctl(c, a); }
       if (cmd === "curl") return s.nginx ? "HTTP/1.1 200 OK\nServer: nginx\n\n<!doctype html><title>Contoso Shop</title>" : "curl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused";
       if (cmd === "check") {
-        if (s.nginx && !s.full) { if (s.stopped) { c.pen += 10; c.notes.push("You left applog stopped: the app now logs nothing."); } c.solved = true; return "curl localhost: 200 OK. Disk at 9%. The shop is back.\nReal-world follow-up: set applog back to INFO and add logrotate so this can't happen again."; }
+        if (s.nginx && !s.full) { if (s.stopped) { c.pen += 10; c.notes.push("You left applog stopped: the app now logs nothing."); } c.solved = true; return "curl localhost: 200 OK. Disk at 9%. The shop is back.\nReal-world follow-up: let applog write less (log level INFO instead of DEBUG), and let logrotate start a new log every day, so the disk can't fill up like this again."; }
         c.fails++; return "Not yet: " + (s.full ? "the disk is still full." : "nginx isn't running.");
       }
     }
@@ -1461,6 +1466,7 @@ const SRV = {
     run(c, cmd, a) {
       const s = c.st;
       const ps = () => "USER       PID %CPU %MEM    RSS COMMAND\nroot         1  0.0  0.1   9800 /sbin/init\nroot       640  0.0  0.1   7100 sshd: /usr/sbin/sshd -D\n" + `worker    ${s.pid || 3120} ${s.leak ? " 4.1 88.3 7193004" : " 1.2  3.0  246000"} python3 /opt/worker/worker.py\n` + (s.reports ? "reports   5230  2.0  6.4  521000 /opt/reports/server --port 80\n" : "") + "admin     5301  0.0  0.1   5200 -bash";
+      if (cmd === "free" && a.some(x => /^-\w*h/.test(x))) return `               total        used        free      shared  buff/cache   available\nMem:           7.8Gi       ${s.leak ? "7.6Gi        61Mi" : "1.1Gi       5.8Gi"}        12Mi       100Mi       ${s.leak ? " 90Mi" : "6.5Gi"}\nSwap:             0B          0B          0B`; // -h: the same as on the other servers
       if (cmd === "free") return `               total        used        free      shared  buff/cache   available\nMem:            7951        ${s.leak ? "7790          61" : "1120        5940"}          12         100        ${s.leak ? " 90" : "6660"}\nSwap:              0           0           0`;
       if (cmd === "ps" || cmd === "top") return (cmd === "top" ? `top - 09:21:44 up 12 days,  load average: ${s.leak ? "3.92" : "0.41"}\nMiB Mem :   7951.0 total, ${s.leak ? "  61.0 free" : "5940.0 free"}\n\n` : "") + ps();
       if (cmd === "dmesg") return "[1043022.118] Out of memory: Killed process 4410 (server) total-vm:1102340kB, anon-rss:498120kB, oom_score_adj:0\n[1043022.121] oom_reaper: reaped process 4410 (server)";
@@ -1528,7 +1534,7 @@ const SRV = {
       if (cmd === "curl") return s.loaded ? "HTTP/2 200\nserver: nginx\n\n<title>Contoso Shop</title>" : "curl: (60) SSL certificate problem: certificate has expired\nMore details here: https://curl.se/docs/sslcerts.html";
       if (cmd === "check") {
         if (s.loaded && !s.timerEnabled) return s.timer ? "Not yet: the timer that renews the certificate runs now, but it's disabled, so after a restart it's off again. Look: systemctl status certbot.timer" : "Not yet: the certificate is new, but the timer that renews it is off. Look: systemctl status certbot.timer"; // no points off: nothing said the timer before
-        if (s.loaded) { c.solved = true; return "shop.contoso.com serves a certificate valid until 5 March 2027. certbot.timer will renew it in time."; }
+        if (s.loaded) { c.solved = true; return `shop.contoso.com serves a certificate valid until 5 March 2027. ${s.timer ? "certbot.timer will renew it in time." : "certbot.timer starts at the next restart. Start it now too: sudo systemctl start certbot.timer"}`; }
         c.fails++; return "Not yet: " + (s.renewed ? "the new certificate is on disk, but nginx still serves the old one." : "the certificate is still expired.");
       }
     }
@@ -1570,7 +1576,7 @@ System: systemctl, journalctl, ps, kill, ss, curl, ping, df, du, lsblk, mount, a
 man <command> explains one of them.
 `;
 // The Commands list: the command on its own line, what it does indented under it. Reads well on a phone too.
-const helpText = t => t.replace(/^(\S[^\n]*?) {2,}(\S[^\n]*)$/gm, "$1\n    $2");
+const helpText = t => t.replace(/^(\S[^\n]*?) {2,}(\S[^\n]*)$/gm, "$1\n    $2").replace(/^ {5,}(?=\S)/gm, "    "); // a long command's explanation was already on its own line, far in
 const WAR_HELP = [["ls", "show the files in this folder"], ["ls -a", "show all files, hidden ones too"], ["cd docs", "go into the folder docs"], ["cd ..", "go one folder up"], ["cat readme", "show what's in the file readme"], ["cat \"my file\"", "a name with spaces needs quotes"], ["cat ./-", "a file called -: ./ says it's in this folder"], ["find . -name \"*.key\"", "search below this folder for names that end in .key"], ["grep word file", "show the lines of a file with that word"], ["grep -r word docs", "search every file in the folder docs"], ["tail -n 1 file", "show the last line. -n says how many lines"]];
 const PC_HELP = `Files: cd, dir, type, copy, move, ren, del, md, rd, attrib, fc, tree, robocopy, find, findstr, notepad
 PC: hostname, whoami, systeminfo, set, tasklist, taskkill, net use, net user, net localgroup, sfc, dism, chkdsk, gpupdate, shutdown
@@ -1597,7 +1603,7 @@ function shell(el, job, done) {
     const fin = [["hint", steps ? "the command for this step, again" : "a tip for the next step. It costs points"], ...steps ? [] : [srv ? ["check", lab ? "is it done? Or tap Check my work" : "is it fixed?"] : ["submit abc12", "give the password you found, here abc12"]], ["startover", "put this task back as it was. It costs nothing"]];
     const help = ps ? PS_LAB_HELP : win ? WIN_HELP : pc ? PC_HELP : steps ? "Each step shows the command to type, and what it does.\n" + LX.help(fin) : sc.cmds || !lab ? LX.help([...sc.cmds || WAR_HELP, ...fin]) : LAB_HELP + (sc.check ? "Is it done? Type check, or tap Check my work." : "Found it? submit <password>");
     const prompt = () => lab ? c.prompt() : ps ? "PS C:\\>" : win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
-    const t0 = keep ? keep.t0 : clock(), hist = []; let hp = 0;
+    const t0 = keep ? keep.t0 : clock(), hist = []; let hp = 0, hn = c.hints;
     el.innerHTML = `${list.length + skip > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1 + skip} of ${list.length + skip}</span></div><div class="meter"><i style="width:${(i + skip) / (list.length + skip) * 100}%"></i></div>` : ""}
       <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p>${steps ? '<p id="tStep" class="tstep"></p>' : ""}</div>${sc.use ? `<details class="lesson"><summary>Commands for this task</summary><ul class="uses">${sc.use.map(u => { const k = u.search(/: (?=[a-z])/); return `<li><code>${esc(u.slice(0, k))}</code> ${esc(u.slice(k + 2))}</li>`; }).join("")}</ul></details>` : ""}
       <div class="term"><div class="tb"><span id="tTi">${esc(ps ? "Windows PowerShell" : win || pc ? "Command Prompt" : c.user + "@" + c.host)}</span>${pc ? '<button class="tbx" id="tAdm">Run as administrator</button>' : sc.par ? `<b id="tTime">0:00 of ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
@@ -1616,8 +1622,10 @@ function shell(el, job, done) {
     if (keep) print(`You started over. Everything is back as it was at the start.${job.warm ? "" : " Your hints and mistakes still count."}`, "sys");
     if (steps) print(GUIDE.line(steps, 0), "sys");
     setPr();
-    const seen = new Set(), hint = () => { if (steps) { if (c.at < steps.length) print("Hint: " + steps[c.at][2], "sys"); if (!seen.has(c.at)) c.hints++; seen.add(c.at); return; } if (c.hints < sc.hints.length) { print("Hint: " + sc.hints[c.hints], "sys hintl"); c.hints++; } else print("No more hints. You've got this.", "sys"); };
-    const submit = w => { const p = (w || "").replace(/^<(.*)>$/, "$1"); if (p === sc.pw) { c.solved = true; return print("Correct. Level complete.", "okl"); } if (!p || p !== w) return print("Type submit, a space, and then the password itself. Without the < >.", "sys"); c.fails++; print(`Wrong password.${job.warm ? "" : ` (−${job.mode === "linux" ? 5 : 10})`}`, "err"); };
+    const seen = new Set(), hint = () => { if (steps) { if (c.at < steps.length) print("Hint: " + steps[c.at][2], "sys"); if (!seen.has(c.at)) c.hints++; seen.add(c.at); return; } const L = (sc.hints || []).length; let n = hn; while (n < L && didHint(sc.hints[n])) n++; if (n < L) { print("Hint: " + sc.hints[n], "sys hintl"); hn = n + 1; c.hints++; } else print(hn < L ? "You already typed what the next hint says. Read its answer again: what you need is in it." : "No more hints. You've got this.", "sys"); };
+    // A hint whose command (after its last colon) you already typed is skipped, for free.
+    const didHint = h => { const m = /:\s*([^:]+?)\.?$/.exec(h); return !!m && m[1].length > 3 && hist.some(x => x.trim() === m[1].trim()); };
+    const submit = w => { const p = (w || "").replace(/^<(.*)>$/, "$1"); if (p === sc.pw) { c.solved = true; return print("Correct. Level complete.", "okl"); } if (!p || p !== w) return print("Type submit, a space, and then the password itself. Without the < >.", "sys"); c.fails++; print(`Wrong password.${job.warm || redo ? "" : ` (−${job.mode === "linux" ? 5 : 10})`}`, "err"); };
     const over = () => { if (tm) clearInterval(tm); cleanup = null; run({ t0, c: { hints: c.hints, fails: c.fails, pen: c.pen, notes: c.notes } }); atTop(el); };
     const finish = () => {
       if (tm) clearInterval(tm); cleanup = null;
@@ -1626,7 +1634,7 @@ function shell(el, job, done) {
       const s = srv ? clamp(100 - cost * c.hints - 10 * c.fails - c.pen - (sc.par ? Math.max(0, (secs - sc.par) / 6) : 0)) : clamp(100 - cost * c.hints - (job.mode === "linux" ? 5 : 10) * c.fails - c.pen);
       scores.push(s); mark(i, s >= PASS);
       const notes = c.notes.length ? " " + c.notes.map(esc).join(" ") : "";
-      $(".nx", el).innerHTML = `<div class="fb good"><strong>${job.warm ? "Done" : "Solved"}${sc.par ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}.${job.warm ? "" : ` Score ${s}.`}</strong> ${job.warm ? "" : (lost => lost.length ? " Lost: " + lost.join(", ") + "." : " Nothing lost.")([c.hints && `${c.hints} hint${c.hints > 1 ? "s" : ""} (−${cost * c.hints})`, c.fails && `${c.fails} wrong ${srv ? "check" : job.mode === "linux" ? "answer" : "try"}${c.fails > 1 ? "s" : ""} (−${(srv ? 10 : job.mode === "linux" ? 5 : 10) * c.fails})`, c.pen && `risky commands (−${c.pen})`, srv && sc.par && secs > sc.par && `time over the target (−${Math.round((secs - sc.par) / 6)})`].filter(Boolean))}${notes}${(lab || steps) && sc.why ? " " + esc(sc.why) : ""}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>${job.warm ? "Done" : "Solved"}${sc.par ? ` in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}.${job.warm ? "" : ` Score ${s}.`}</strong> ${job.warm ? "" : lostText([[c.hints, "hint", cost], [c.fails, srv ? "wrong check" : job.mode === "linux" ? "wrong answer" : "wrong try", srv ? 10 : job.mode === "linux" ? 5 : 10], [c.pen ? 1 : 0, "risky commands", c.pen], [srv && sc.par && secs > sc.par ? 1 : 0, "time over the target", Math.round((secs - sc.par) / 6)]])}${notes}${(lab || steps) && sc.why ? " " + esc(sc.why) : ""}<div class="row"><button class="btn" id="tNext">${i + 1 < list.length ? "Next" : "Finish"}</button></div></div>`;
       $("#tNext", el).focus();
       $("#tNext", el).onclick = () => { i++; if (job.at) job.at(i); if (i < list.length) { run(); atTop(el); } else done(scores.reduce((x, y) => x + y, 0) / scores.length, `${each(list, scores)}. ${srv ? `${sc.par ? "Time, hints" : "Hints"}, failed checks and risky commands cost points.` : "Hints and wrong answers cost points."}`); };
     };
@@ -1634,7 +1642,7 @@ function shell(el, job, done) {
       print(prompt() + " " + line, "cmd");
       const raw = line.trim(); if (!raw) return;
       hist.push(raw); hp = hist.length;
-      let argv = tok(raw); if (argv[0] === "sudo") argv = argv.slice(1); if (!argv.length) return print("usage: sudo <command>   runs the command as the administrator (root)", "err");
+      let argv = tok(raw); if (argv[0] === "sudo" && nix) argv = argv.slice(1); if (!argv.length) return print("usage: sudo <command>   runs the command as the administrator (root)", "err");
       const cmd = win || ps || pc ? (argv[0] || "").toLowerCase() : (argv[0] || ""), a = argv.slice(1), rawNoSudo = raw.replace(/^sudo\s+/, "");
       if (cmd === "clear" || (cmd === "cls" && !lab)) { out.innerHTML = ""; return; }
       if (cmd === "hint") return hint();
@@ -1855,7 +1863,7 @@ function portal(el, items, done, id) {
       if (msg) { if (bad) unsafe.add(bad); else fails++; box.insertAdjacentHTML("beforeend", `<div class="fb bad"><strong>${bad ? "Stop, this does damage (−20)." : "Not yet (−10)."}</strong> ${esc(msg)}</div>`); box.lastChild.scrollIntoView({ block: "nearest" }); return; }
       const sc = clamp(100 - 10 * fails - 15 * hints - 20 * unsafe.size); scores.push(sc); mark(i, sc >= PASS);
       $$("[data-k],[data-t],#poGo,#poHint", el).forEach(b => { b.disabled = true; });
-      box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong> ${esc(t.why)}<div class="row"><button class="btn" id="poN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
+      box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong>${lostText([[fails, "wrong check", 10], [hints, "hint", 15], [unsafe.size, "damaging change", 20]])} ${esc(t.why)}<div class="row"><button class="btn" id="poN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       $("#poN", el).focus(); $("#poN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Handing in too early, hints and unsafe settings cost points. Testing is free.`); };
     };
     draw();
@@ -1900,7 +1908,8 @@ function scripting(el, items, done) {
         const r = PSH.run(ta.value, t.world(0)), free = r.missing && !t.start.includes(r.missing); print(r.log); if (!free) fails++; // a real command this lab doesn't have costs nothing
         return say("bad", `<strong>Not yet (${free ? "no points lost" : "−10"}).</strong> ${free ? `${esc(r.missing)} isn't part of this lab. If it is a real command, your script may well be right. Try it another way here. ` : ""}${esc(m)}`);
       }
-      const sc = Math.max(45, clamp(100 - 10 * fails - 15 * hints)); finish(sc, `It works for both companies. Score ${sc}.`);
+      print(PSH.run(ta.value, t.world(0)).log); // the window shows the run that passed, not the errors of the one before
+      const sc = Math.max(45, clamp(100 - 10 * fails - 15 * hints)); finish(sc, `It works for both companies. Score ${sc}.${lostText([[fails, "failed run", 10], [hints, "hint", 15]])}${sc === 45 && 100 - 10 * fails - 15 * hints < 45 ? " A script that works counts at least 45." : ""}`);
     };
   };
   show();
@@ -2121,14 +2130,14 @@ COACH.run = (el, steps, end) => {
     point();
   };
   const next = () => { if (aim) aim.classList.remove("aim"); aim = null; i++; if (i < steps.length) show(); else { over(); end(); } };
-  const no = e => { e.preventDefault(); e.stopImmediatePropagation(); bar.classList.remove("again"); void bar.offsetWidth; bar.classList.add("again"); if (!$(".cowrong", bar)) $("p", bar).insertAdjacentHTML("afterend", `<p class="cowrong">${aim ? "Not that one: tap the one with the yellow ring." : "First read this, then tap Next."}</p>`); };
+  const no = (e, quiet) => { e.preventDefault(); e.stopImmediatePropagation(); bar.classList.remove("again"); void bar.offsetWidth; bar.classList.add("again"); if (!quiet && !$(".cowrong", bar)) $("p", bar).insertAdjacentHTML("afterend", `<p class="cowrong">${aim ? "Not that one: tap the one with the yellow ring." : "First read this, then tap Next."}</p>`); };
   el.addEventListener("click", e => {
     if (!bar.isConnected || !e.target.closest("button,input,select,textarea,label,a,summary")) return;
     const s = steps[i]; if (!aim || !aim.contains(e.target)) return no(e);
     if (s.fill == null && !s.cmd) setTimeout(next, 0);
   }, true);
   el.addEventListener("input", e => { const s = steps[i]; if (bar.isConnected && s.fill != null && e.target === aim && aim.value.trim().toLowerCase() === String(s.fill).toLowerCase()) setTimeout(next, 0); }, true);
-  el.addEventListener("submit", e => { const s = steps[i]; if (!bar.isConnected) return; if (!s.cmd || $("#tIn", el).value.trim().toLowerCase() !== s.cmd.toLowerCase()) { if (s.cmd) { let m = $(".cowarn", bar); if (!m) { m = document.createElement("p"); m.className = "cowarn"; m.setAttribute("role", "alert"); bar.appendChild(m); } m.textContent = "First type the command in the bar."; } return no(e); } setTimeout(next, 0); }, true);
+  el.addEventListener("submit", e => { const s = steps[i]; if (!bar.isConnected) return; if (!s.cmd || $("#tIn", el).value.trim().toLowerCase() !== s.cmd.toLowerCase()) { if (s.cmd) { let m = $(".cowarn", bar); if (!m) { m = document.createElement("p"); m.className = "cowarn"; m.setAttribute("role", "alert"); bar.appendChild(m); } m.textContent = `In this example, type: ${s.cmd}`; } return no(e, true); } setTimeout(next, 0); }, true);
   timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); point(); }, 200); // a screen that draws itself again keeps its pointer
   show();
 };
@@ -2209,9 +2218,10 @@ function openExample(j) {
 /* ---------- what costs points, said before you start ---------- */
 const COST = {
   classify: j => j.fields.some(f => f.near) ? "One step beside the right priority still gives half the points." : "",
-  trouble: () => "Find the cause first: a wrong fix costs 25 points, a fix without knowing the cause 30. Every minute over the target time costs 4.",
+  trouble: () => "Find the cause first: a wrong fix costs 25 points, a fix without knowing the cause 30. Every minute over the target time costs 4, but the minutes of a wrong fix don't count twice.",
+  code: () => "A check that isn't right yet costs 10 points, a hint 15. In a question with answers to tap, a wrong tap costs 30.",
   shift: () => "Per ticket: priority 20 points, the fix 50, closed in time 20, a good note 10. A wrong fix costs 15, a skipped check 25. One minute of work is four seconds on the clock.",
-  shell: j => { const pw = j.mode === "linux" || /^wargame/.test(j.id), clock = j.mode === "srv" || j.id === "srvmore", risky = j.mode !== "linux" && !/^(cmd|netlab)/.test(j.id); // as the scores in shell() count them
+  shell: j => { const pw = j.mode === "linux" || /^wargame/.test(j.id), clock = j.mode === "srv" || j.id === "srvmore", risky = j.mode !== "linux" && !/^netlab/.test(j.id); // as the scores in shell() count them
     return `The Hint button says what a hint costs. ${pw ? `A wrong password costs ${j.mode === "linux" ? 5 : 10}.` : "A check that fails costs 10."}${risky ? " Risky commands cost points too." : ""}${clock ? " Over the target time: 1 point per 6 seconds." : ""}`; },
   ad: () => "Right the first time: full points. After \"not right yet\": half. Deleting an account costs 15, giving Domain Admins 25.",
   m365: () => "Right the first time: full points. After \"not right yet\": half. Erasing the wrong device costs 20, an exception in the sign-in rules 20.",

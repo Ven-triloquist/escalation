@@ -76,6 +76,7 @@ class Box {
     for (const k of Object.keys(sc.meta || {})) this.meta[k] = { ...sc.meta[k] };
     this.meta["/tmp"] = this.meta["/tmp"] || { perm: "1777" }; this.meta["/root"] = this.meta["/root"] || { perm: "700" }; this.meta["/var/spool/cron/crontabs"] = { perm: "1730" };
     for (const [n, s] of Object.entries(sc.svc || {})) this.svc[n] = { log: [], ...s };
+    for (const [n, d] of [["ssh", "OpenBSD Secure Shell server"], ["cron", "Regular background program processing daemon"]]) if (!this.svc[n]) this.svc[n] = { on: true, enabled: true, desc: d, log: [] }; // every server has these, so systemctl alone is never an empty table
     this.proc = (sc.proc || []).map(p => ({ ...p }));
     this.env = { HOME: sc.home, USER: sc.user, SHELL: "/bin/bash", LANG: "en_US.UTF-8", PATH: "/usr/local/bin:/usr/bin:/bin", ...(sc.env || {}) };
     this.accounts();
@@ -335,7 +336,7 @@ class Box {
   /* ---------- services ---------- */
   failure(n) { const s = this.svc[n]; return s.fail ? s.fail(this) : ""; }
   say(n, t) { this.svc[n].log.push(`${NOW} ${this.host} ${t}`); }
-  start(n) { const s = this.svc[n], f = this.failure(n); if (f) { s.on = false; s.failed = true; this.say(n, `${n}[${2100 + s.log.length}]: ${f}`); this.say(n, `systemd[1]: ${n}.service: Failed with result 'exit-code'.`); throw new Sh(`Job for ${n}.service failed because the control process exited with error code.\nSee "systemctl status ${n}.service" and "journalctl -xeu ${n}.service" for details.`); } s.on = true; s.failed = false; s.loaded = this.stamp(n); this.say(n, `systemd[1]: Started ${n}.service - ${s.desc}.`); }
+  start(n) { const s = this.svc[n], f = this.failure(n); if (f) { s.on = false; s.failed = true; this.say(n, `${n}[${2100 + s.log.length}]: ${f}`); this.say(n, `systemd[1]: ${U(n)}: Failed with result 'exit-code'.`); throw new Sh(`Job for ${n}.service failed because the control process exited with error code.\nSee "systemctl status ${n}.service" and "journalctl -xeu ${n}.service" for details.`); } s.on = true; s.failed = false; s.loaded = this.stamp(n); this.say(n, `systemd[1]: Started ${U(n)} - ${s.desc}.`); }
   stamp(n) { return (this.svc[n].conf || []).map(f => this.fs.get(f)).join("\n"); } // what it read when it started
   boot() { for (const [n, s] of Object.entries(this.svc)) { s.on = false; if (s.enabled) try { this.start(n); } catch (e) { /* in its log */ } } this.st.booted = (this.st.booted || 0) + 1; if (this.sc.boot) this.sc.boot(this); }
   open(port) { return !this.fw.on || this.fw.rules.includes(String(port)); }

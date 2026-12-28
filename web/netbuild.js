@@ -44,10 +44,12 @@ function work(net) {
     const c = f.d.c; Object.assign(f, { ip: num(c.ip), raw: c.ip, mask: +(c.mask || 24), gw: num(c.gw), gwRaw: c.gw, dns: c.dns });
     if (!c.dhcp) { if (f.ip === null && !f.raw) f.no = (net.auto || []).includes(f.d.name) ? `${f.d.name} has no address. Tick "Get an address automatically" on ${f.d.name}'s PC.` : `${f.d.name} has no address. Tap ${f.d.name} and type one under Address.`; continue; }
     const r = near(f).find(g => g.dhcp && g.ip !== null); Object.assign(f, { ip: null, raw: "", gw: null, gwRaw: "", dns: "", auto: true });
-    if (!ends(net, f.d).length) f.no = `${f.d.name} has no cable.`; else if (!r) f.no = `${f.d.name} asks for an address, and nobody answers: there is no DHCP on this network. Windows then invents an address that starts with 169.254.`;
+    if (!ends(net, f.d).length) f.no = `${f.d.name} has no cable.`; else if (!r) { const srv = F.find(g => g.dhcp && g.ip !== null); f.no = srv ? `${f.d.name} asks for an address, and the DHCP server on ${srv.d.name} doesn't hear it. Is the cable to ${srv.d.name} there${net.dev.some(x => x.type === "switch" && Object.keys(x.c).length) ? ", and is it the same VLAN" : ""}? Windows then invents an address that starts with 169.254.` : `${f.d.name} asks for an address, and nobody answers: there is no DHCP on this network. Windows then invents an address that starts with 169.254.`; }
     else if (r.from === null || r.to === null || !same(r.from, r.ip, r.mask) || !same(r.to, r.ip, r.mask) || r.to < r.from) f.no = `The DHCP range on ${r.d.name} isn't right: it must lie inside the network of that port.`;
     else { const k = given.get(r) || 0; given.set(r, k + 1); if (r.from + k > r.to) f.no = `The DHCP range on ${r.d.name} is used up.`; else Object.assign(f, { ip: r.from + k, mask: r.mask, gw: r.ip, gwRaw: txt(r.ip), dns: r.dns || txt(r.ip) }); }
   }
+  // A typed address inside the DHCP range: DHCP can hand the same address to another device, so it counts as wrong.
+  for (const f of F) if (isHost(f.d) && !f.d.c.dhcp && f.ip !== null && !f.no) { const r = near(f).find(g => g.dhcp && g.ip !== null && g.from !== null && g.to !== null); if (r && f.ip >= r.from && f.ip <= r.to) { f.no = `${f.d.name}: ${txt(f.ip)} lies inside the DHCP range of ${r.d.name} (${txt(r.from)} to ${txt(r.to)}). DHCP can give that address to another device too. Type one outside the range.`; f.ip = null; } }
   return { net, F, near, of: n => F.find(f => f.d.name === n && f.ip !== null) || F.find(f => f.d.name === n) };
 }
 const no = (steps, t) => ({ ok: false, steps: [...steps, t] });
@@ -202,7 +204,9 @@ window.netbuild = (el, items, done, { $, $$, esc, clamp, see, each, PASS, mark }
       <div class="row"><button class="btn" id="nbGo">Hand in</button><button class="btn ghost" id="nbHint">Hint (−15)</button></div><div class="fbx" role="status"></div>`;
     const map = $(".nbmap", el), set = $(".nbset", el), box = $(".fbx", el), log = $(".polog", el), say = x => { $(".nbsay", el).textContent = x; };
     const guide = () => say(net.dev.some(d => d.at === null) ? "Tap a device above to put it on the plan." : mode === "cable" ? (from ? `${from} is the first end. Now tap the other one.` : "Tap two devices to connect them.") : mode === "move" ? (from ? `Now tap a free place for ${from}.` : "Tap the device you want to move.") : "Tap a device to see its settings and cables.");
+    let sig = "";
     const draw = () => {
+      const now = JSON.stringify([net.cables, net.dev.map(d => [d.c, d.at])]); if (now !== sig) { if (sig) { log.innerHTML = ""; $$(".fb.bad", box).forEach(x => x.remove()); } sig = now; } // a changed network: old test results and "Not yet" no longer hold
       const W = NB.work(net), xy = k => [k % 4 * 25 + 12.5, Math.floor(k / 4) * 25 + 12.5], tray = net.dev.filter(d => d.at === null);
       $(".nbtray", el).hidden = !tray.length;
       const trayHtml = tray.map(d => `<button class="btn ghost" data-put="${esc(d.name)}">+ ${esc(d.name)}${d.type === "pc" ? "'s PC" : ""}</button>`).join(""); if (trayHtml !== trayDrawn) { trayDrawn = trayHtml; $(".nbtray", el).innerHTML = trayHtml; }
