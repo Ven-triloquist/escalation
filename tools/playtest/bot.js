@@ -171,7 +171,7 @@ addEventListener("load", async () => {
     portal: async j => {
       while (!over()) {
         const t = must(j.items.find(x => x.title === q(".qhead span").textContent), "assignment");
-        for (const [k, v] of Object.entries(t.fix)) btn(`[data-k="${k}"]`, v).click();
+        for (const [k, v] of Object.entries(t.fix)) must(qa(`[data-k="${k}"]`).find(b => (b.querySelector("b") || b).textContent === v), k + " " + v).click();
         qa("[data-t]").forEach(b => b.click()); if (qa(".polog div").length !== t.tests.length) throw new Error("tests did not run: " + t.title);
         q("#poGo").click(); must(q("#poN"), "solved: " + t.title).click(); await w(5);
       }
@@ -390,9 +390,9 @@ addEventListener("load", async () => {
         await open(id); await w(60); const rq = q(".rq"), clear = e => seen(e) && (!phone || e.getBoundingClientRect().top >= rq.getBoundingClientRect().bottom - 1), users = () => qa(id === "ad" ? ".ubtn" : "[data-u]");
         for (let n = 0; n < users().length; n++) { users()[n].click(); if (!seen(q(".rqt")) || !clear(q(".addet h3"))) throw new Error("user details out of sight in " + id); }
         const last = qa(".addet button").pop(); last.scrollIntoView({ block: "center" }); if (!seen(q(".rqt")) || !seen(q(".rqs"))) throw new Error("the request scrolls away in " + id);
-        q("#rqDec").click(); q("#rqDec").click(); is(qa(".rqn .declined").length === 1 && q('.rqn [aria-pressed="true"]').textContent === "2" && seen(users()[0]), "a double tap declines one request, and the next one starts at the users: " + id);
+        q("#rqDec").click(); q("#rqDec").click(); if (!q(".rqn .declined")) { is(/^Not right/.test(q(".rqs").textContent), "a double tap counts as one: " + id); await w(450); q("#rqDec").click(); q("#rqDec").click(); } is(qa(".rqn .declined").length === 1 && q('.rqn [aria-pressed="true"]').textContent === "2" && seen(users()[0]), "a double tap declines one request, and the next one starts at the users: " + id);
         await w(450); q('[data-rq="0"]').click(); q("#rqOpen").click(); is(!q(".rqn .declined") && q("#rqDone"), "a request can be reopened: " + id);
-        for (let n = 0; n < 6; n++) { await w(450); q("#rqDec").click(); } q("#rqOpen").click(); is(qa(".rqn .declined").length === 6, "a double tap on the last one doesn't reopen it: " + id);
+        for (let n = 0; n < 12 && q("#rqDec"); n++) { await w(450); q("#rqDec").click(); } q("#rqOpen").click(); is(qa(".rqn .declined").length === 6, "a double tap on the last one doesn't reopen it: " + id);
         document.documentElement.dataset.theme = "dark"; const c = getComputedStyle(q("#rqOpen")), lum = s => s.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0); is(Math.abs(lum(c.color) - lum(c.backgroundColor)) > 400, "its buttons can be read in the dark: " + id); delete document.documentElement.dataset.theme;
       }
       await open("ad"); await w(60); q("#rqSub").click(); await yes(); is(over() && qa(".rev li").length === 6 && /of 6 requests/.test(q(".res").parentNode.textContent), "every request is explained");

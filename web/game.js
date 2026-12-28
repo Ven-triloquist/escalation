@@ -1604,7 +1604,7 @@ function requests(el, word, tasks, declined, handIn) {
     if (twice()) return;
     const t = tasks[i], good = !!t.ok() && (set === declined) === !!t.decline;
     if (!good && !slip.has(i)) { slip.add(i); return say(set === declined ? "Not right: this one can be done. Read it again." : t.decline ? "Not right yet. Is this something you should do at all?" : "Not right yet. Read the request again: is every part done?"); }
-    set.add(i); say(!good ? `Still not right. ${t.why}` : `${word} ${i + 1} ${set === done ? "marked as done" : "declined"}.` + (left() ? "" : " That was the last one. Now submit your work."));
+    set.add(i); say(!good ? `${word} ${i + 1} isn't right. ${t.why}` : `${word} ${i + 1} ${set === done ? "marked as done" : "declined"}.` + (left() ? "" : " That was the last one. Now submit your work."));
     const n = tasks.map((t, k) => (i + 1 + k) % tasks.length).find(k => state(k) === "open"); show(n == null ? i : n);
   };
   const draw = () => {

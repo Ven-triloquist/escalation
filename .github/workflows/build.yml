@@ -25,6 +25,7 @@ jobs:
       - run: node tools/test-code.mjs
       - run: node tools/test-cmd.mjs
       - run: node tools/test-guide.mjs
+      - run: node tools/test-guess.mjs
       - run: node tools/playtest/run.mjs
 
   windows:
