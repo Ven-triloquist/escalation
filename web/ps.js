@@ -817,6 +817,6 @@ function run(src, world, scope, o = {}) {
   return { missing: m.missing || lacking, log: log.length > 500 ? [...log.slice(0, 500), { t: `... and ${log.length - 500} more lines`, c: "sys" }] : log, text: log.map(l => l.t).join("\n"), items: lines, out: objs, stopped, errors: log.filter(l => l.c === "err").length, steps: m.steps };
 }
 // The commands a script uses, each with an example. Never the script itself.
-const uses = src => [...new Set((String(src).match(/[A-Za-z]+-[A-Za-z]+/g) || []).map(x => x.toLowerCase()).filter(x => C[x]))].map(n => [nice(n), (HELP[n] || "").split("\n").filter(l => !l.startsWith("(")).slice(0, 2).join("\n")]);
+const uses = src => [...new Set((String(src).match(/[A-Za-z]+-[A-Za-z]+/g) || []).map(x => x.toLowerCase()).filter(x => C[x]))].map(n => { const L = (HELP[n] || "").split("\n").filter(l => !l.startsWith("(")), own = L.findIndex(l => l.toLowerCase().includes(n)); return [nice(n), L.slice(0, Math.max(2, own + 1)).join("\n")]; }); // up to the line with the command itself, so the example is whole
 return { run, session, uses, Parser, str, parseCsv, commands: () => Object.keys(C).map(nice), Hash, safe: (src, flags) => { work = 0; return new SafeRe(src, flags); } }; // safe: the same guard for the Linux lab
 })();
