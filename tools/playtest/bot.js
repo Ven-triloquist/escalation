@@ -44,7 +44,7 @@ addEventListener("load", async () => {
   };
   const PSL = {
     "Monday morning lockouts": ["Search-ADAccount -LockedOut | Unlock-ADAccount"],
-    "Accounts nobody uses": ['Search-ADAccount -AccountInactive -TimeSpan 90 -UsersOnly | Where-Object SamAccountName -notlike "svc-*" | Disable-ADAccount'],
+    "Accounts nobody uses": ['Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly | Where-Object SamAccountName -notlike "svc-*" | Disable-ADAccount'],
     "The queue that won't empty": ["Stop-Service -Name Spooler", "Remove-Item C:\\Windows\\System32\\spool\\PRINTERS\\*", "Start-Service -Name Spooler"],
     "Six new colleagues": ["Import-Csv C:\\Temp\\newhires.csv | ForEach-Object { Add-ADGroupMember -Identity Sales-Users -Members $_.SamAccountName }"],
     "Who restarted the server?": ["answer tmeijer"],
@@ -69,6 +69,19 @@ addEventListener("load", async () => {
       if (q("#bdPut")) { while (q("#bdTurn").dataset.n % 4) q("#bdTurn").click(); q("#bdPut").click(); }
       else { const t = q(".choice strong").textContent, s = must(SPOT.find(x => x[0].test(t)), "place for " + t)[1]; must(qa(".pin:not([disabled])").find(p => s.test(p.getAttribute("aria-label"))), "pin for " + t).click(); }
       await w(5);
+    }
+  };
+  // Tasks with steps: do what the hint of each step says, one by one.
+  const STEPS = [...G.cmdfirst, ...G.cmdnet, ...G.psfirst].flat().concat(...Object.values(G.warm)).filter(f => f("pw").steps);
+  const guided = async () => {
+    while (q("#tStep")) {
+      const sc = must(STEPS.map(f => f("pw")).find(s => s.brief === q(".brief p").textContent), "guided task");
+      for (const [n, s] of sc.steps.entries()) {
+        const at = q("#tStep").textContent; if (!at.startsWith(`Step ${n + 1} of ${sc.steps.length}.`) || !at.includes(s[0].replace(/`/g, ""))) throw new Error(`${sc.title}: expected step ${n + 1}, the screen says ${at}`);
+        if (/Tap Run as administrator/.test(s[0])) ck("tAdm"); send(GUIDE.cmd(s));
+        const e = q("#tEd"); if (e) { must(q(".edst"), "the step above the editor"); e.value = s[1].fill; ck("tSave"); }
+      }
+      must(q("#tNext"), "steps done: " + sc.title).click(); await w(5);
     }
   };
   const PLAY = {
@@ -98,7 +111,11 @@ addEventListener("load", async () => {
     shell: async j => {
       const words = new RegExp("\\b(" + G.wargameWords.join("|") + ")\\d\\d\\b");
       while (!over()) {
-        if (j.mode === "lab") { // the answers come from linux-answers.mjs
+        if (q("#tStep")) { await guided(); continue; }
+        if (j.mode === "lab" && window.LXA.PC[q(".qhead span").textContent]) {
+          for (const c of window.LXA.PC[q(".qhead span").textContent]) if (c === "ADMIN") ck("tAdm"); else if (Array.isArray(c)) { send(c[0]); must(q("#tEd"), "the editor").value = c[1]; ck("tSave"); } else send(c);
+          ck("tCheck");
+        } else if (j.mode === "lab") { // the answers come from linux-answers.mjs
           const L = G.linux, lev = !q("#tCheck"), t = q(".qhead span").textContent, k = (lev ? [...L.next, ...L.last].flat() : [...L.more, ...L.build]).findIndex(f => f("x").title === t); let o = "";
           for (const c of must(window.LXA[lev ? "WAY" : "FIX"][k], "answer to " + t)) if (Array.isArray(c)) { send(c[0]); must(q("#tEd"), "the editor").value = c[1]; ck("tSave"); if (!/^Saved/.test(q("#tOut").lastChild.textContent)) throw new Error("not saved: " + c[0]); } else o = send(c);
           if (lev) send("submit " + must(o.match(words), "password in " + t)[0]); else ck("tCheck");
@@ -145,6 +162,18 @@ addEventListener("load", async () => {
         for (const [k, v] of Object.entries(t.fix)) btn(`[data-k="${k}"]`, v).click();
         qa("[data-t]").forEach(b => b.click()); if (qa(".polog div").length !== t.tests.length) throw new Error("tests did not run: " + t.title);
         q("#poGo").click(); must(q("#poN"), "solved: " + t.title).click(); await w(5);
+      }
+    },
+    code: async j => {
+      const all = j.groups.flat(), yml = (v, p) => Object.entries(v).map(([k, x]) => p + (Array.isArray(v) ? "- " : k + ": ") + (x && typeof x === "object" ? "\n" + yml(x, p + "  ") : JSON.stringify(x))).join("\n");
+      while (!over()) {
+        const t = must(all.find(x => x.title === q(".qhead span").textContent), "task");
+        if (t.type === "edit") { const ta = q("#cdT"); ta.value = t.lang === "json" ? JSON.stringify(t.want, null, 2) : t.lang === "yaml" ? yml(t.want, "") : t.good; ta.dispatchEvent(new Event("input")); ck("cdGo"); }
+        else if (t.type === "predict") { q("#cdA").value = CODE.ps(t.good).out; ck("cdGo"); }
+        else if (t.type === "order") { for (const l of t.good.split("\n").map(x => x.trim())) must(qa("[data-l]").find(b => b.textContent === l), "line").click(); ck("cdGo"); }
+        else must(qa("[data-o]").find(b => b.textContent === (t.show || t.gap || t.right)), "answer").click();
+        for (let n = 0; n < 60 && !q("#cdN"); n++) await w(60);
+        must(q("#cdN"), "right: " + t.title + " " + (q(".fb.bad") || {}).textContent).click(); await w(5);
       }
     },
     netbuild: async () => {
@@ -203,6 +232,7 @@ addEventListener("load", async () => {
   const expect = (what, min) => { const s = +q(".res .big").textContent; if (s < min) throw new Error(`${what}: scored ${s}, expected ${min} or more with the right answers`); return s; };
 
   const home = () => at() === "home" && !q("#page").hidden && q("#ws").hidden, go = async (t = "home") => { await tab(t); if (at() !== t) throw new Error("no " + t); };
+  const openJob0 = async id => { await pickJob(G.stages.findIndex(x => x.jobs.some(j => j.id === id)), `[data-job="${id}"]`); begin(); await w(30); }, toEditor = async () => { while (!q("#cdT")) { const t = CODE.web.flat().find(x => x.title === q(".qhead span").textContent); qa("[data-o]").find(b => b.textContent === t.right).click(); await w(5); q("#cdN").click(); await w(5); } return q("#cdT"); };
   const MODES = {
     home: async () => { // the main screen: start, back gesture, a job that stays open, a clock that stands still
       const is = (x, what) => { if (!x) throw new Error("main screen: " + what); log.push(what + ": ok"); };
@@ -227,7 +257,7 @@ addEventListener("load", async () => {
         is(/separate screens/.test(q("#page").textContent), "someone who already played hears about the new screens"); q("#tipOk").click(); is(!q("#tipOk"), "once");
         is(home() && q("#page .note b").textContent === J[1].title, "a passed job is not started again");
         is(/Pass \d+ more jobs/.test(q("#page").textContent), "the goal");
-        q("#hmGo").click(); return set({ done: { [J[0].id]: 70, [J[2].id]: 41 }, exams: { 0: 55 }, xp: 111, cur: { t: "job", id: J[2].id } });
+        q("#hmGo").click(); return set({ done: { [J[0].id]: 70, [J[2].id]: 41 }, exams: {}, xp: 111, cur: { t: "job", id: J[2].id } });
       }
       if (step === 2) { is(!q("#tipOk") && q("#page .note b").textContent === J[2].title && /best is 41, you need 60/.test(q("#page .note").textContent), "the job you left comes first, with its score"); await tab("jobs"); is(q("#page section h2").textContent === "Try again" && q("#page section").querySelectorAll(".jb").length === 1 && /Best 41, you need 60/.test(q("#page section").textContent) && /Passed, best 70/.test(q("#page").textContent) && q("#page").textContent.includes(`Pass all ${J.length} jobs first`), "failed, passed and locked can be told apart"); q("#page section .jb").click(); is(title() === J[2].title && q("#brGo"), "Try again opens the lesson first"); await tab("jobs"); await w(60); return set({ stage: 0, done: all(1), exams: { 0: 55 }, cur: { t: "job", id: J[0].id } }); }
       if (step === 3) { let pops = 0; addEventListener("popstate", () => pops++); await w(60); history.forward(); await w(60); is(pops === 1, "a reload in Jobs steps back to Home"); history.back(); await w(60); is(/Only the/.test(q("#page").textContent) && /exam/.test(q("#page .note b").textContent), "the exam is next"); is(/Play these again first/.test(q("#page").textContent) && qa("#page [data-job]").length === 3, "a failed exam names the jobs to play again"); await tab("jobs"); q("#page section .jb[data-exam]").click(); is(/exam/.test(title()), "a failed exam is two taps away"); return set({ stage: 3, done: all(3), exams: { 0: 90, 1: 80, 2: 75 } }); }
@@ -248,14 +278,12 @@ addEventListener("load", async () => {
       q("#wlGo").click();
       for (let n = 0; title() && n < 80; n++) {
         const t = title(), j = byTitle[t];
-        if (j) must(q("#brGo"), "lesson before " + t); begin();
+        if (j) must(q("#brGo"), "lesson before " + t);
+        if (q("#brWarm")) { q("#brWarm").click(); await guided(); must(q("#wmGo"), "the end of the warm-up of " + t).click(); if (j.id in save().done) throw new Error("a warm-up gives a score: " + t); log.push(t + ", warm-up: ok"); } else begin();
         await (j ? PLAY[j.kind](j) : quiz()); log.push(`${t}: ${expect(t, 95)}`); await w(50);
         must(q("#rsNext"), "next button after " + t).click(); await w(5);
       }
       if (!save().finished || !(save().exams[G.stages.length - 1] >= 70) || !/Full administrator/.test(q("#rank").textContent) || localStorage.getItem("escalation-tip-moved") !== "1") throw new Error("the career did not finish");
-      for (const j of jobs) for (let n = 0; n < 12; n++) {
-        await pickJob(G.stages.findIndex(s => s.jobs.includes(j)), `[data-job="${j.id}"]`); begin(); await PLAY[j.kind](j); expect(j.title + " again", 95);
-      }
       await go(); q("#dailyGo").click(); await PLAY.shift(); log.push("Daily shift: " + expect("Daily shift", 95));
       await pickJob(0, "[data-job]"); await w(3000); // leaving right after a shift must not bring its result back
       if (over()) throw new Error("the shift result came back over another job");
@@ -264,6 +292,10 @@ addEventListener("load", async () => {
       if (qa("#cvL li").length < 30 || !/good base/.test(q("#ws").textContent) || Object.values(save().labs).some(v => v <= 0)) throw new Error("the checklist does not add up");
       q("[data-lab]").click(); if (save().labs.build >= 0) throw new Error("unticking was not saved");
       log.push("Real-world checklist: ok");
+    },
+    again: async () => { // every job a few more times, for the other random sets
+      if (!sessionStorage.again) { sessionStorage.again = 1; localStorage.setItem(KEY, JSON.stringify({ ...save(), v: 1, stage: 4, finished: true, done: Object.fromEntries(jobs.map(j => [j.id, 70])) })); location.reload(); return "reload"; }
+      for (const j of jobs.filter((x, k) => k % 4 === +window.PART)) { for (let n = 0; n < 12; n++) { await pickJob(G.stages.findIndex(s => s.jobs.includes(j)), `[data-job="${j.id}"]`); begin(); await PLAY[j.kind](j); expect(j.title + " again", 95); } log.push(j.title + ": 12 times"); }
     },
     monkey: async () => { // random clicks and typing everywhere: wrong answers must not break anything either
       localStorage.setItem(KEY, JSON.stringify({ ...save(), v: 1, stage: 4, finished: true }));
@@ -337,6 +369,26 @@ addEventListener("load", async () => {
       q("#rsRetry").click(); const back = []; for (let n = 0; n < 8; n++) { back.push(q(".q").textContent); q(".opt").click(); q("#qn").click(); } is(back.every(x => missed.includes(x)), "missed questions come back first");
     },
     laptop: () => MODES.phone(),
+    // Web pages: other good repairs pass, wrong ones don't, and what the player types can't do anything outside its frame. Typing survives a reload.
+    web: async () => {
+      if (!sessionStorage.on) { sessionStorage.on = 1; localStorage.setItem(KEY, JSON.stringify({ v: 1, gen: 0, stage: 2, done: Object.fromEntries(G.stages.slice(0, 2).flatMap(x => x.jobs).map(j => [j.id, 90])), exams: { 0: 90, 1: 90, 2: 40 }, xp: 1, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null })); location.reload(); return "reload"; }
+      await tab("jobs"); if (!q('[data-exam="2"]:not([disabled])')) throw new Error("an exam somebody already tried is closed again"); await go();
+      const W = CODE.web.flat(), T = n => W.find(t => t.title === n), R = (n, ...p) => { let s = T(n).start; for (let i = 0; i < p.length; i += 2) { if (!s.includes(p[i])) throw new Error("not in the page: " + p[i]); s = s.replace(p[i], () => p[i + 1]); } return s; };
+      if (sessionStorage.again) { await openJob0("web"); const e = await toEditor(); if (e.value !== sessionStorage.again) throw new Error("typing is gone after a reload"); log.push("typing survives a reload: ok"); return; }
+      const one = "Your first change", big = "The heading doesn't stop", row = "A row in the table", pic = "The picture and the colours are gone", link = "A link that goes nowhere", warn = "The warning nobody sees", form = "A form that's hard to use";
+      const good = [[one, R(one, "there's coffee.</p>", "there's tea.<p>See you there")], [one, R(one, "there's coffee.</p>", "there is TEA!</p><p>See you there.</p>")], [pic, R(pic, "css/styles.css", "./css/style.css", "img/team.jpg", "/img/Team.jpg")], [warn, R(warn, "background-color #b00020", "background-color: #b00020", "warnning", "warning", "padding: 12px;\n}", "padding: 12px;\n}\n@media (max-width: 900px) { h1 { color: red; } }")], [big, R(big, "<h1>Canteen\n<p>", "<h1>\n Canteen </h1><p>")], [big, R(big, "<h1>Canteen\n<p>", "<h1>Canteen</h1>\n<p>", "</li>", "", "</li>", "")], [row, R(row, "</table>", "<tr><td>Saturday<td>10:00 to 14:00\n</table>")], [row, R(row, "</table>", "<TR><TD>Saturday</TD><TD>10.00 - 14.00</TD></TR></table>")],
+        [pic, R(pic, "css/styles.css", "css/style.css", "img/team.jpg", "img/Team.jpg", 'alt="Four colleagues"', 'alt="Our team"')], [link, R(link, 'src="logo.png"', "alt='The logo of Contoso' src='logo.png'", '"intranet/leav"', '"https://intranet.contoso.com/leave/" target="_blank"')],
+        [warn, R(warn, "background-color #b00020", "background: rgb(176,0,32)", "warnning", "warning big", "color: white", "color:#FFF")], [warn, R(warn, "background-color #b00020;", "background-color: #b00020;", ".warning", ".warnning")], [form, R(form, 'id="email"', 'id="mail"', '"text"', '"email"')], [form, '<form><label>E-mail <input name="email" type="email"></label><button>Sign up</button></form><h1>Newsletter</h1>']];
+      const wrong = [[one, R(one, "coffee", "tea")], [one, R(one, "coffee.", "tea. See you there")], [one, R(one, "</p>", "</p><p>See you there</p>")], [big, R(big, "<h1>Canteen", "<h1></h1>Canteen")], [big, R(big, "<h1>Canteen", "Canteen")], [big, R(big, "<h1>Canteen\n", "<h1>Canteen</h1>\n", "<p>Tell us about allergies.</p>", "")], [row, R(row, "</table>", "</table><p>Saturday 10:00 to 14:00</p>")], [row, R(row, "</table>", "<tr><td>Saturday 10:00 to 14:00</td></tr></table>")], [row, R(row, "Weekdays", "Saturday", "8:00 to 17:00", "10:00 to 14:00")],
+        [pic, R(pic, "css/styles.css", "css/style.css", "img/team.jpg", "img/team.JPG")], [link, R(link, 'src="logo.png"', 'src="logo.png" alt=""', "intranet/leav", "https://intranet.contoso.com/leave")], [link, R(link, 'src="logo.png"', 'src="logo.png" alt="Contoso"', "intranet/leav", "intranet.contoso.com/leave")],
+        [warn, R(warn, "background-color #b00020", "background-color: #b00020")], [warn, R(warn, "background-color #b00020", "background-color: #b00020", ".warning", "p")], [warn, R(warn, "background-color #b00020", "background-color: #b00020", "warnning", "warning", "white", "yellow")], [warn, R(warn, "background-color #b00020", "background-color: #b00020", "warnning", "warning", "padding: 12px", "display: none")], [form, R(form, '"text"', '"email"')], [form, R(form, 'for="mail"', 'for="email"')]];
+      for (const t of W) if (t.type === "edit") { const m = await CODE.look(t, t.good); if (m) throw new Error(`${t.title}: the good page is refused: ${m}`); if (!await CODE.look(t, t.start)) throw new Error(t.title + ": right from the start"); if (!CODE.html(t.start) && !t.files && !/form|row in|first/.test(t.title)) throw new Error("no line for the fault in " + t.title); }
+      for (const [n, s] of good) { const m = await CODE.look(T(n), s); if (m) throw new Error(`a good page is refused (${n}): ${m}\n${s}`); } for (const [n, s] of wrong) if (!await CODE.look(T(n), s)) throw new Error(`a wrong page is accepted (${n})\n${s}`);
+      log.push(`${good.length} other good pages pass, ${wrong.length} wrong pages don't: ok`);
+      window.HURT = 0; const evil = '<script>top.HURT=1</script><img src=x onerror="top.HURT=1"><svg onload="top.HURT=1"></svg><a href="javascript:top.HURT=1" id=a>x</a><iframe srcdoc="<script>top.HURT=1</script>"></iframe><meta http-equiv="refresh" content="0;url=https://example.com"><base href="https://example.com"><form action="https://example.com"><button id=b>go</button></form><style>@import url(https://example.com/x.css)</style><div><template shadowrootmode="open"><a href="https://example.com/y">z</a></template></div>';
+      await openJob0("web"); const ta = await toEditor(); ta.value = evil; ta.dispatchEvent(new Event("input")); await w(900); const d = q(".cdfr").contentDocument; d.querySelector("#a").click(); d.querySelector("#b").click(); await w(300); if (window.HURT || !q(".cdfr").contentDocument || q(".cdfr").contentDocument.querySelector("script,iframe,base,template,[href],[onerror],[action]") || [...q(".cdfr").contentDocument.querySelectorAll("*")].some(x => x.shadowRoot) || performance.getEntriesByType("resource").some(r => /example/.test(r.name))) throw new Error("a page can do something outside its frame"); log.push("a page can't do anything outside its frame: ok");
+      ta.value = T(big).start + "<!-- mine -->"; const mine = {}; for (const t of W) if (t.type === "edit") mine["web/" + t.title] = ta.value; localStorage.setItem("escalation-drafts", JSON.stringify(mine)); sessionStorage.again = ta.value; location.reload(); return "reload";
+    },
     // The first job in 3D and as a drawing: the same choices, the same score, and switching loses nothing.
     view: async () => {
       const is = (x, what) => { if (!x) throw new Error(what); log.push(what + ": ok"); }, until = async (f, what) => { for (let n = 0; !f(); n++) { if (n > 400) throw new Error("waited too long for: " + what); await w(50); } };

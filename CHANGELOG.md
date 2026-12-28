@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.0
+
+- **Step by step from zero.** Every new kind of work now starts with small guided steps: the game tells you what to type, you see what happens, and it explains what it means. After that you do it on your own. Did you delete something a step needs? Then the lab puts it back, so you never get stuck.
+- **Command Prompt.** Three new jobs at the Helpdesk. First steps: look around, folders, copy, move and delete. Then the network commands. Then the real work: find a file, close a program that hangs, manage accounts, repair Windows and make your own batch files.
+- **First steps in PowerShell.** A new job before the first real PowerShell tasks: ask something, filter a list, and test before you change.
+- **Warm-ups.** Jobs with a lot of typing start with a warm-up, without a clock and without a score: PowerShell scripts, the Linux terminal, Linux servers and Bash. You can stop halfway and go on later, skip it, or do it again.
+- **Easy before hard.** The first time you do a job, the easiest task comes first. Lessons explain every command the job asks for.
+- **Repair a web page.** Learn what a browser message means, and how a page is built with HTML and CSS. You repair three broken pages, and see the result as you type.
+- **Repair a settings file.** Many programs read their settings from a small text file. One comma too many and nothing starts. You learn to read and repair JSON and YAML.
+- **Think like a script.** The basics of coding, step by step: variables, loops and choices. First read, then put in order, repair, and write one yourself. It comes before the job "Write a script".
+- **Bash with if and loops.** Write and repair real scripts on a Linux server. The game tries your script with other data too, so it has to be right.
+- **Your typing is kept.** Close the game halfway through a script or a page, and what you typed is still there when you open that task again. It stays on that device.
+- **New jobs don't close an exam.** Did you already try the exam of a stage? Then it stays open, even when that stage gets new jobs.
+- **Small repairs in Linux.** More ways to write a date, @daily in timed jobs, and clearer messages when something isn't right yet.
+
 ## 0.14.0
 
 - **Everything you need is in the game.** 14 new jobs, each with its own lesson. The page "Practise outside the game" is now only for those who like to work with real equipment.

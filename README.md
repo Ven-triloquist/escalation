@@ -1,8 +1,8 @@
 # Escalation
 
 An IT support career game: start as a trainee bench tech and work your way up to full administrator.
-Six stages with 37 hands-on jobs and a certification exam each: PC building, a job interview, support calls,
-writing tickets, a live helpdesk shift, Linux, networks, Active Directory, Microsoft 365 with Entra ID and Intune,
+Six stages with 59 jobs and a certification exam each: PC building, a job interview, support calls,
+writing tickets, a live helpdesk shift, the Command Prompt, Linux, HTML and CSS, settings files, script basics, networks, Active Directory, Microsoft 365 with Entra ID and Intune,
 Windows and phone repairs, broken servers, PowerShell scripts, dispatching, incidents, changes and phishing, and then
 Azure, hybrid identity, virtual machines, file servers, backup, security, monitoring, on-call work and projects.
 Every job starts with a short lesson. In the first job you build a PC in 3D, or as a drawing if you prefer. An optional page, separate from the game, has three ideas per skill to try on real equipment. They turn practice into CV lines.
@@ -37,6 +37,14 @@ that can't be finished stops the release. A new job needs a lesson and a player 
 - `web/netbuild.js` is the network builder (devices, VLANs, routing, DHCP, DNS). `node tools/test-net.mjs` checks every assignment.
 - `web/trace.js` makes the attack cases, new names and times on every play. `web/extra.js` holds quizzes, setups and lessons of 0.14.0,
   and puts every new job in its place in the career.
+- `web/cmd.js` is the practice Command Prompt, `web/cmdjobs.js` its tasks. `node tools/test-cmd.mjs` solves them, and on Windows compares
+  commands and batch files with the real cmd.
+- `web/code.js` holds the editor and the tasks for web pages, settings files and script basics (`node tools/test-code.mjs`; the pages themselves
+  are judged in Chrome, playtest mode `web`). `web/more.js` holds the lessons and exam questions of 0.15.0 and puts those jobs in the career.
+- `web/guide.js` runs tasks with small steps, `web/firststeps.js` holds those tasks and the warm-ups. `node tools/test-guide.mjs` types every
+  step the way its hint says, and checks that a step can't be finished with the one before it.
+- `node tools/test-bash.mjs` compares if, for and while in the practice Linux with the bash on this computer.
+- Unfinished typing is kept in `localStorage` under `escalation-drafts`, outside the save, so it doesn't sync.
 - `node tools/test-content.mjs` checks every task: the good answer passes, doing nothing fails, no part of a fix can be left out, and
   the right answer to a question isn't recognisable by its length.
 - The save's `finished` means "first five stages passed", so versions before 0.7.0 can share a save. Stage 6 is derived from it.

@@ -7,6 +7,7 @@ const BIN = "\u0000BIN", GZ = "\u0000GZ", TAR = "\u0000TAR", MAXOUT = 60000;
 const DAY = "2026-12-05", NOW = "Dec  5 09:14";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const named = p => { const m = /(\d{4})-(\d\d)-(\d\d)[^/]*$/.exec(p); return m && m[0] && MON[m[2] - 1] ? `${MON[m[2] - 1]} ${String(+m[3]).padStart(2)} ${m[1] === "2026" ? "01:30" : " " + m[1]}` : ""; }; // a backup with a date in its name was made that night
+class Stop extends Error {} // a loop that never ends: stops everything
 class Sh extends Error { constructor(m, code = 1) { super(m); this.code = code; } }
 const lines = s => { if (!s) return []; const l = s.split("\n"); if (l[l.length - 1] === "") l.pop(); return l; };
 const join = l => l.length ? l.join("\n") + "\n" : "";
@@ -16,11 +17,20 @@ const bits = o => o.slice(-3).split("").map(d => (d & 4 ? "r" : "-") + (d & 2 ? 
 const permText = o => { let t = bits(o); if (o.length === 4 && o[0] & 2) t = t.slice(0, 5) + (t[5] === "x" ? "s" : "S") + t.slice(6); if (o.length === 4 && o[0] & 1) t = t.slice(0, 8) + (t[8] === "x" ? "t" : "T"); return t; };
 const b64 = s => btoa(unescape(encodeURIComponent(s))), unb64 = s => { try { return decodeURIComponent(escape(atob(s.replace(/\s/g, "")))); } catch (e) { return null; } };
 const globRe = g => { const re = (t, esc) => new RegExp("^" + t.replace(esc, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".").replace(/\[!/g, "[^") + "$"); try { return re(g, /[.+^${}()|\\]/g); } catch (e) { return re(g, /[.+^${}()|\\[\]]/g); } }; // a [ without ] is plain text
+// Does a text fit a pattern? In the pattern: \u0001 any text, \u0002 one character, \u0003 a set such as [a-z]. Never slow, whatever the pattern.
+const like = (p, s) => {
+  const T = []; for (let i = 0; i < p.length; i++) { const c = p[i], e = c === "\u0003" ? p.indexOf("]", i + 2) : -1; if (c === "\u0001") T.push(0); else if (c === "\u0002") T.push(() => true); else if (e > 0) { let b = p.slice(i + 1, e); const n = /^[!^]/.test(b); if (n) b = b.slice(1); T.push(x => { for (let k = 0; k < b.length; k++) if (b[k + 1] === "-" && k + 2 < b.length) { if (x >= b[k] && x <= b[k + 2]) return !n; k += 2; } else if (b[k] === x) return !n; return n; }); i = e; } else { const y = c === "\u0003" ? "[" : c; T.push(x => x === y); } }
+  let i = 0, k = 0, star = -1, at = 0; while (i < s.length) if (T[k] && T[k](s[i])) { i++; k++; } else if (T[k] === 0) { star = k++; at = i; } else if (star >= 0) { k = star + 1; i = ++at; } else return false;
+  while (T[k] === 0) k++; return k === T.length;
+};
+const marks = t => t.replace(/["']/g, "").replace(/\*/g, "\u0001").replace(/\?/g, "\u0002").replace(/\[/g, "\u0003"), plain = t => t.replace(/\u0001/g, "*").replace(/\u0002/g, "?").replace(/\u0003/g, "[").replace(/\u0004/g, "{").replace(/\u0005/g, "}");
+// Where the ( at k closes, with the quotes and brackets inside it.
+const closes = (t, k) => { const st = []; for (let i = k; i < t.length; i++) { const c = t[i], top = st[st.length - 1]; if (c === "\\") { i++; continue; } if (top === '"') { if (c === '"') st.pop(); else if (c === "$" && t[i + 1] === "(") { st.push("("); i++; } continue; } if (c === "'") { i = t.indexOf("'", i + 1); if (i < 0) return -1; } else if (c === '"' || c === "(") st.push(c); else if (c === ")") { st.pop(); if (!st.length) return i; } } return -1; };
 // grep and sed read + ? | ( ) { } as plain text unless -E is given or a \ stands before them
 const POSIX = { __proto__: null, digit: "0-9", alpha: "a-zA-Z", alnum: "a-zA-Z0-9", space: "\\s", upper: "A-Z", lower: "a-z" };
 const regex = (src, ext, flags) => {
   let s = src.replace(/\[:(\w+):\]/g, (m, n) => POSIX[n] || m);
-  if (!ext) s = s.replace(/\\([+?|(){}])|([+?|(){}])/g, (m, a, b) => a || "\\" + b).replace(/^\*/, "\\*");
+  if (!ext) s = s.replace(/(\\.)|\$(?!$|\\\)|\\\|)/g, (m, a) => a || "\\$").replace(/\\[(|]\^|\\.|\[\^?|\^/g, (m, at) => m === "^" && at ? "\\^" : m).replace(/\\([+?|(){}])|([+?|(){}])/g, (m, a, b) => a || "\\" + b).replace(/^\*/, "\\*");
   try { return PSH.safe(s, flags); } catch (e) { throw new Sh("that search pattern isn't valid: " + src, 2); }
 };
 // The options of a command: opts("ln:", args) -> l is a switch, n takes a value.
@@ -55,7 +65,8 @@ const PKG = { __proto__: null, nginx: { desc: "small and fast web server", files
 
 class Box {
   constructor(sc) {
-    Object.assign(this, { sc, host: sc.host || "lab01", home: sc.home, user: sc.user, cwd: sc.home, fs: new Map(Object.entries({ "/etc/hosts": `127.0.0.1 localhost\n127.0.1.1 ${sc.host || "lab01"}\n`, "/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.1 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\n', ...sc.files })), dirs: new Set(["/", "/home", "/tmp", "/etc", "/etc/cron.d", "/etc/cron.daily", "/etc/sudoers.d", "/var", "/var/log", "/root", "/var/spool/cron/crontabs", "/opt", "/srv", "/usr", ...(sc.dirs || []), sc.home]), meta: {}, env: {}, hist: [], svc: { __proto__: null }, dns: { __proto__: null, ...sc.dns }, real: [], inS: 0, quit: false, pkgs: new Set(sc.pkgs || []), fw: { on: false, rules: [], ...(sc.fw || {}) }, st: JSON.parse(JSON.stringify(sc.state || {})), notes: [], pen: 0, solved: false, edit: null, clear: false, last: 0, who: [], deep: 0, listed: !sc.fresh });
+    this.at = 0;
+    Object.assign(this, { sc, host: sc.host || "lab01", home: sc.home, user: sc.user, cwd: sc.home, fs: new Map(Object.entries({ "/etc/hosts": `127.0.0.1 localhost\n127.0.1.1 ${sc.host || "lab01"}\n`, "/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.1 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\n', ...sc.files })), dirs: new Set(["/", "/home", "/tmp", "/etc", "/etc/cron.d", "/etc/cron.daily", "/etc/sudoers.d", "/var", "/var/log", "/root", "/var/spool/cron/crontabs", "/opt", "/srv", "/usr", ...(sc.dirs || []), sc.home]), meta: {}, env: {}, hist: [], svc: { __proto__: null }, dns: { __proto__: null, ...sc.dns }, real: [], inS: 0, quit: false, pkgs: new Set(sc.pkgs || []), fw: { on: false, rules: [], ...(sc.fw || {}) }, st: JSON.parse(JSON.stringify(sc.state || {})), notes: [], pen: 0, solved: false, edit: null, clear: false, last: 0, who: [], deep: 0, ast: [], steps: 0, made: 0, until: Infinity, loop: 0, noE: 0, jump: null, io: null, sf: "", stopE: false, inSub: 0, tty: true, listed: !sc.fresh });
     this.users = { __proto__: null, root: { uid: 0, groups: ["root"], home: "/root" }, "www-data": { uid: 33, groups: ["www-data"], home: "/var/www" } }; this.groups = new Set(["root", "www-data", "sudo", "adm"]);
     let uid = 1000; for (const [n, g] of Object.entries({ [sc.user]: [], ...(sc.users || {}) })) { this.users[n] = { uid: uid++, groups: [n, ...g], home: "/home/" + n }; this.groups.add(n); g.forEach(x => this.groups.add(x)); this.dirs.add("/home/" + n); }
     (sc.groups || []).forEach(g => this.groups.add(g));
@@ -85,140 +96,236 @@ class Box {
   read(f, cmd) { const p = this.path(f); if (!this.has(p)) throw new Sh(`${cmd}: ${f}: No such file or directory`); if (!this.can(p, 4)) throw new Sh(`${cmd}: ${f}: Permission denied`); if (!this.fs.has(p)) throw new Sh(`${cmd}: ${f}: Is a directory`); return this.fs.get(p); }
   write(f, text, add, cmd = "bash") {
     const p = this.path(f); if (p === "/dev/null") return; if (this.isDir(p) && !this.fs.has(p)) throw new Sh(`${cmd}: ${f}: Is a directory`); if (!this.isDir(dirOf(p))) throw new Sh(`${cmd}: ${f}: No such file or directory`); if (!this.can(p, 2)) throw new Sh(`${cmd}: ${f}: Permission denied`);
-    if (!this.fs.has(p)) this.born(p); else this.meta[p] = { ...this.meta[p], time: NOW }; this.fs.set(p, (add ? this.fs.get(p) || "" : "") + text); delete (this.meta[p] || {}).size;
+    if (!this.fs.has(p)) this.born(p); else this.meta[p] = { ...this.meta[p], time: NOW }; this.fs.set(p, (add ? this.fs.get(p) || "" : "") + text); if (this.fs.get(p).length > 4e6) { this.fs.set(p, ""); throw new Sh(`${cmd}: ${f}: No space left on device`); } delete (this.meta[p] || {}).size;
   }
   born(p) { const up = this.info(dirOf(p)); this.meta[p] = { owner: this.user, group: up.perm.length === 4 && up.perm[0] & 2 ? up.group : this.user, time: NOW }; } // a folder with the s bit hands its group down
   text(args, stdin, cmd) { return args.length ? args.map(f => f === "-" ? stdin : this.read(f, cmd)).join("") : stdin; }
 
   /* ---------- reading a line ---------- */
-  split(src) { // on ; && || & outside quotes, brackets and comments
-    const out = []; let from = 0, q = "", d = 0;
+  split(src) { // on ; && || & and new lines, outside quotes, brackets and comments: [text, what ends it, line number]
+    const out = []; let from = 0, q = "", d = 0, line = 1, at = 1, dbl = false; const put = (i, sep) => { const t = src.slice(from, i), l = at + (/^\s*/.exec(t)[0].match(/\n/g) || []).length; out.push([t, sep, l]); at = line; };
     for (let i = 0; i < src.length; i++) {
-      const c = src[i]; if (c === "\\" && q !== "'") { i++; continue; } if (q) { if (c === q) q = ""; continue; }
+      const c = src[i]; if (c === "\n") line++; if (c === "\\" && q !== "'") { if (src[++i] === "\n") line++; continue; }
+      if (q) { if (c === q) q = ""; else if (q === '"' && c === "$" && src[i + 1] === "(") { const e = closes(src, i + 1); if (e > 0) { line += (src.slice(i, e).match(/\n/g) || []).length; i = e; } } continue; }
       if (c === "'" || c === '"') { q = c; continue; } if (c === "$" && src[i + 1] === "(") { d++; i++; continue; } if (c === "(") { d++; continue; } if (c === ")" && d) { d--; continue; } if (d) continue;
-      if (c === "#" && (!i || /[\s;&|]/.test(src[i - 1]))) { src = src.slice(0, i); break; }
-      const m = /^(?:&&|\|\||;|&(?!>))/.exec(src.slice(i)); if (!m || (m[0] === "&" && src[i - 1] === ">")) continue;
-      out.push([src.slice(from, i), m[0]]); i += m[0].length - 1; from = i + 1;
+      const fresh = !i || /[\s;&|]/.test(src[i - 1]); if (fresh && src.startsWith("[[", i) && /\s/.test(src[i + 2] || "")) dbl = true; if (dbl) { if (src.startsWith("]]", i) && fresh) dbl = false; continue; }
+      if (c === "#" && fresh) { const e = src.indexOf("\n", i); src = src.slice(0, i) + (e < 0 ? "" : src.slice(e)); i--; continue; }
+      if (c === "<" && src[i + 1] === "<") throw new Sh("this lab has no << text. Use nano to write a file.", 2);
+      if (c === "\n" && /\|\s*$/.test(src.slice(from, i))) continue; // the next line belongs to the pipe
+      const m = /^(?:&&|\|\||;|\n|&(?!>))/.exec(src.slice(i, i + 2)); if (!m || (m[0] === "&" && src[i - 1] === ">")) continue;
+      if (m[0] === "\n") { line--; put(i, "\n"); line++; at = line; } else put(i, m[0]); i += m[0].length - 1; from = i + 1;
     }
-    out.push([src.slice(from), ""]); return out;
+    put(src.length, ""); return out;
   }
-  parse(src) {
-    const out = []; let i = 0, w = null; const add = t => { w = (w ?? "") + t; }, flush = () => { if (w !== null) { out.push({ w }); w = null; } };
+  parse(src, raw) { // raw: inside [[ ]], so * stays a pattern and nothing is cut into words
+    const out = []; let i = 0, w = null; const add = t => { w = (w ?? "") + t; if (w.length > 1e6) throw new Stop("That text gets longer and longer, so the lab stopped it. Does your loop ever end?"); }, flush = () => { if (w !== null) { out.push({ w }); w = null; } };
     const dollar = () => { // $NAME, ${NAME}, $? and $(command)
-      let m; const r = src.slice(i);
-      if (m = /^\$\?/.exec(r)) { i += 2; return String(this.last); }
-      if (m = /^\$\{?([A-Za-z_]\w*|\d)\}?/.exec(r)) { i += m[0].length; return Object.hasOwn(this.env, m[1]) ? this.env[m[1]] : ""; }
-      if (r.startsWith("$((")) throw new Sh("this lab doesn't calculate with $(( )).", 2);
-      if (r.startsWith("$(")) { let d = 0, k = i + 1; for (; k < src.length; k++) { if (src[k] === "(") d++; if (src[k] === ")" && !--d) break; } const inner = src.slice(i + 2, k); i = k + 1; return this.sub(inner); }
+      let m; const r = src.slice(i, i + 200);
+      if (r.startsWith("$((")) { const e = closes(src, i + 1); if (e < 0 || src[e - 1] !== ")") throw new Sh("$((: a )) is missing", 2); const t = src.slice(i + 3, e - 1); i = e + 1; return String(this.calc(t)); }
+      if (r.startsWith("$(")) { const e = closes(src, i + 1); if (e < 0) throw new Sh("a ) is missing at the end", 2); const inner = src.slice(i + 2, e); i = e + 1; return this.sub(inner); }
+      if (r.startsWith("${")) { const e = src.indexOf("}", i); if (e < 0) throw new Sh("a } is missing after ${", 2); const t = src.slice(i + 2, e); i = e + 1; return this.piece(t); }
+      if (m = /^\$([A-Za-z_]\w*|[\d?#@*$!])/.exec(r)) { if (m[1].length > 190) throw new Sh("that name is too long"); i += m[0].length; return this.get(m[1]); }
       i++; return "$";
     };
     const tick = () => { const e = src.indexOf("`", i + 1); if (e < 0) throw new Sh("a ` is missing at the end"); const inner = src.slice(i + 1, e); i = e + 1; return this.sub(inner); };
     while (i < src.length) {
-      const c = src[i];
+      const c = src[i], prev = out[out.length - 1];
+      if (raw && w === null && prev && prev.w === "=~" && !/\s/.test(c)) { add(""); while (i < src.length && !/\s/.test(src[i])) { if (src[i] === "'" || src[i] === '"') { const e = src.indexOf(src[i], i + 1); if (e < 0) throw new Sh("a quote is missing at the end"); add(src.slice(i + 1, e).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")); i = e + 1; } else if (src[i] === "\\") { add(src.slice(i, i + 2)); i += 2; } else if (/^\$[\w{(]/.test(src.slice(i, i + 2))) add(dollar()); else add(src[i++]); } flush(); continue; }
       if (/\s/.test(c)) { flush(); i++; continue; }
       if (c === "#" && w === null) break;
       if (c === "'") { const e = src.indexOf("'", i + 1); if (e < 0) throw new Sh("a quote ' is missing at the end"); add(src.slice(i + 1, e)); i = e + 1; continue; }
-      if (c === '"') { add(""); i++; while (i < src.length && src[i] !== '"') { if (src[i] === "\\" && /["\\$`]/.test(src[i + 1] || "")) { add(src[i + 1]); i += 2; } else if (src[i] === "$") add(dollar()); else if (src[i] === "`") add(tick()); else add(src[i++]); } if (i >= src.length) throw new Sh('a quote " is missing at the end'); i++; continue; }
-      if (c === "\\") { add(src[i + 1] ?? ""); i += 2; continue; }
-      if (c === "$" || c === "`") { const v = c === "$" ? dollar() : tick(); if (w === null && /\s/.test(v.trim())) { const p = v.trim().split(/\s+/); p.slice(0, -1).forEach(x => out.push({ w: x })); w = p[p.length - 1]; } else if (v || w !== null) add(v); continue; }
-      if (c === "(" && w === null) { let d = 0, k = i, q = ""; for (; k < src.length; k++) { const y = src[k]; if (q) { if (y === q) q = ""; } else if (y === "'" || y === '"') q = y; else if (y === "(") d++; else if (y === ")" && !--d) break; } if (d) throw new Sh("a ) is missing at the end", 2); out.push({ grp: src.slice(i + 1, k) }); i = k + 1; continue; } // ( commands ) work as one
-      const m = /^(?:2>&1|&>|2>>|2>|>>|>|<<|<|\|\||\||&&|&|;)/.exec(src.slice(i));
-      if (m && !(m[0][0] === "2" && w !== null)) { flush(); out.push({ op: m[0] }); i += m[0].length; continue; }
+      if (c === '"' && w === null && /^"\$@"(?=[\s;)]|$)/.test(src.slice(i, i + 6))) { (this.env["@"] || []).forEach(x => out.push({ w: x })); i += 4; continue; }
+      if (c === '"') { add(""); i++; while (i < src.length && src[i] !== '"') { if (src[i] === "\\" && src[i + 1] === "\n") i += 2; else if (src[i] === "\\" && /["\\$`]/.test(src[i + 1] || "")) { add(src[i + 1]); i += 2; } else if (src[i] === "$") add(dollar()); else if (src[i] === "`") add(tick()); else add(src[i++]); } if (i >= src.length) throw new Sh('a quote " is missing at the end'); i++; continue; }
+      if (c === "\\") { if (src[i + 1] !== "\n") add(src[i + 1] ?? ""); i += 2; continue; }
+      if (c === "$" || c === "`") { const v = c === "$" ? dollar() : tick(); if (raw) add(v); else if (w === null && /\s/.test(v.trim())) { const p = v.trim().split(/\s+/); p.slice(0, -1).forEach(x => out.push({ w: x })); w = p[p.length - 1]; } else if (v.trim() || (v && w !== null)) add(v); continue; }
+      if (c === "(" && w === null) { const k = closes(src, i); if (k < 0) throw new Sh("a ) is missing at the end", 2); out.push({ grp: src.slice(i + 1, k) }); i = k + 1; continue; } // ( commands ) work as one
+      const m = /^(?:2>&1|1?>&2|&>|2>>|2>|>>|>|<<|<|\|\||\||&&|&|;)/.exec(src.slice(i));
+      if (m && !(/^[12]/.test(m[0]) && w !== null)) { flush(); out.push({ op: m[0] }); i += m[0].length; continue; }
+      if (c === "{" && !raw) { const m = /^\{(-?\d{1,6}\.\.-?\d{1,6}|[a-z]\.\.[a-z]|[^\s{}'"$`\\;|&<>()]*,[^\s{}'"$`\\;|&<>()]*)\}/i.exec(src.slice(i, i + 300)); if (m) { add("\u0004" + m[1] + "\u0005"); i += m[0].length; continue; } } // {1..5} and {a,b}
       if (c === "*" || c === "?" || c === "[") { add({ "*": "\u0001", "?": "\u0002", "[": "\u0003" }[c]); i++; continue; }
       if (c === "~" && w === null) { const m = /^~([a-z_][\w-]*)?(?=\/|\s|$)/.exec(src.slice(i)); if (m && (!m[1] || this.users[m[1]])) { add(m[1] ? this.users[m[1]].home : this.env.HOME); i += m[0].length; continue; } }
       add(c); i++;
     }
     flush();
-    return out.flatMap(t => t.op || t.grp !== undefined ? [t] : this.glob(t.w).map(w => ({ w })));
+    return raw ? out : out.flatMap(t => t.op || t.grp !== undefined ? [t] : this.braces(t.w).flatMap(w => this.glob(w)).map(w => ({ w })));
+  }
+  braces(w) {
+    if (/^[A-Za-z_]\w*=/.test(w)) return [w]; let list = [""];
+    for (const t of w.split(/(\u0004[^\u0005]*\u0005)/)) { if (t[0] !== "\u0004") { list = list.map(x => x + t); continue; } const m = /^\u0004(-?\d+|[a-z])\.\.(-?\d+|[a-z])\u0005$/i.exec(t); let l; if (m) { const n = /\d/.test(m[1]), a = n ? +m[1] : m[1].charCodeAt(0), b = n ? +m[2] : m[2].charCodeAt(0), wide = /^-?0\d/.test(m[1]) ? m[1].length : 0; if (Math.abs(a - b) > 1000) throw new Sh("{ .. }: more than a thousand is too much for this lab"); l = Array.from({ length: Math.abs(a - b) + 1 }, (x, k) => a < b ? a + k : a - k).map(x => n ? String(x).padStart(wide, "0") : String.fromCharCode(x)); } else l = t.slice(1, -1).split(","); if (list.length * l.length > 2000) throw new Sh("{ }: more than a thousand is too much for this lab"); list = list.flatMap(x => l.map(y => x + y)); }
+    return list;
   }
   glob(w) {
-    const plain = w.replace(/\u0001/g, "*").replace(/\u0002/g, "?").replace(/\u0003/g, "[");
-    if (plain === w || /^-|=/.test(w)) return [plain];
+    const text = plain(w); if (text === w || /^-|=/.test(w)) return [text];
     let list = [w[0] === "/" ? "/" : ""];
     for (const part of w.split("/").filter((x, k) => x || k)) {
       if (!/[\u0001-\u0003]/.test(part)) { list = list.map(b => b + (b && b !== "/" ? "/" : "") + part).filter(p => this.has(this.path(p || "."))); continue; }
       const re = globRe(part.replace(/\u0001/g, "*").replace(/\u0002/g, "?").replace(/\u0003/g, "["));
       list = list.flatMap(b => { const d = this.path(b || "."); if (!this.isDir(d) || !this.can(d, 4)) return []; return this.kids(d).filter(n => re.test(n) && (n[0] !== "." || part[0] === ".")).map(n => b + (b && b !== "/" ? "/" : "") + n); });
     }
-    return list.length ? list : [plain];
+    return list.length ? list : [text];
   }
-  sub(src) { const r = this.list(src); return r.map(x => x.o || "").join("").replace(/\n+$/, ""); }
-  list(src) { // commands with ; && || and pipes
-    if (++this.deep > 12) { this.deep = 0; throw new Sh("too many commands inside each other"); }
-    try {
-      const out = []; let skip = false;
-      for (const [part, sep] of this.split(src)) {
-        if (!part.trim()) { if (sep && sep !== ";") throw new Sh(`syntax error near unexpected token \`${sep}'`, 2); continue; }
-        if (!skip) {
-          const pipe = [[]]; for (const t of this.parse(part)) if (t.op === "|") pipe.push([]); else pipe[pipe.length - 1].push(t);
-          if (pipe.length > 1 && pipe.some(p => !p.length)) throw new Sh("syntax error near unexpected token `|'", 2);
-          if (pipe[0].length) out.push(...this.pipe(pipe));
-        }
-        skip = sep === "&&" ? skip || this.last !== 0 : sep === "||" ? !skip && this.last === 0 : false;
+  get(n) { if (n === "?") return String(this.last); if (n === "#") return String((this.env["@"] || []).length); if (n === "@" || n === "*") return (this.env["@"] || []).join(" "); if (n === "$") return "4711"; if (n === "0") return this.sf || "bash"; if (Object.hasOwn(this.env, n)) return this.env[n]; return n === "PWD" ? this.cwd : n === "HOSTNAME" ? this.host : n === "UID" || n === "EUID" ? String(this.users[this.user].uid) : n === "RANDOM" ? String(Math.floor(Math.random() * 32768)) : ""; }
+  let(n, v) { if (v.length > 3e5) throw new Stop("That text gets longer and longer, so the lab stopped it. Does your loop ever end?"); this.env[n] = v; }
+  piece(t) { // what stands in ${ }
+    const m = /^(#?)([A-Za-z_]\w*|\d|[@*#?])(?:(:?-|%%?|##?|\/\/?)([^]*))?$/.exec(t); if (!m || (m[1] && m[3])) throw new Sh(`\${${t}}: bad substitution`); let v = this.get(m[2]); if (m[1]) return String(m[2] === "@" || m[2] === "*" ? this.get("#") : v.length); if (!m[3]) return v;
+    const x = m[4].replace(/\$\{?([A-Za-z_]\w*|\d)\}?/g, (y, n) => this.get(n)); if (/-$/.test(m[3])) return (m[3] === "-" ? Object.hasOwn(this.env, m[2]) : v) ? v : x.replace(/["']/g, ""); if (v.length > 2000) throw new Sh(`\${${t}}: that text is too long for this lab`);
+    if (m[3][0] === "/") { const [a, ...b] = x.split("/"), pat = marks(a), to = b.join("/").replace(/["']/g, ""); let out = "", i = 0; if (!pat) return v; while (i < v.length) { let e = v.length; while (e > i && !like(pat, v.slice(i, e))) e--; if (e > i) { out += to; i = e; if (m[3] === "/") break; } else out += v[i++]; } return out + v.slice(i); }
+    const pat = marks(x), n = [...Array(v.length + 1).keys()]; if (m[3].length === 2) n.reverse(); const k = n.find(k => like(pat, m[3][0] === "%" ? v.slice(v.length - k) : v.slice(0, k))); return k === undefined ? v : m[3][0] === "%" ? v.slice(0, v.length - k) : v.slice(k);
+  }
+  calc(src) { // what stands in $(( )) and (( ))
+    const t = (this.parse('"' + src.replace(/"/g, "") + '"')[0] || { w: "" }).w, T = t.match(/\d+|[A-Za-z_]\w*|\*\*|\+\+|--|[-+*\/%]=|<=|>=|==|!=|&&|\|\||\S/g) || [], no = x => { throw new Sh(`((: ${t.trim()}: syntax error${x ? `: "${x}"` : ""}`); }; if (!T.length) return 0; if (T.length > 300 || T.filter(x => x === "(").length > 30) throw new Sh("((: that sum is too long for this lab"); let i = 0;
+    const num = v => { v = String(v).trim(); if (!v) return 0; if (!/^-?\d+$/.test(v)) throw new Sh(`((: ${v}: syntax error: this isn't a number`); if (/^-?0\d/.test(v)) { if (/[89]/.test(v)) throw new Sh(`((: ${v}: value too great for base (a number with a 0 in front counts in eights)`); return parseInt(v, 8); } return +v; }, isName = x => /^[A-Za-z_]/.test(x || "");
+    const ok = v => { if (Math.abs(v) > 9e15) throw new Sh("((: that number is too big for this lab"); return v; }, set = (n, v) => { this.let(n, String(ok(v))); return v; }, two = (o, a, b) => { if (/^[\/%]/.test(o) && !b) throw new Sh(`((: ${t.trim()}: division by 0`); return ok({ "+": a + b, "-": a - b, "*": a * b, "/": Math.trunc(a / b), "%": a % b, "**": a ** b, "<": +(a < b), ">": +(a > b), "<=": +(a <= b), ">=": +(a >= b), "==": +(a === b), "!=": +(a !== b), "&&": +(!!a && !!b), "||": +(!!a || !!b) }[o]) + 0; };
+    const L = [["||"], ["&&"], ["==", "!="], ["<", ">", "<=", ">="], ["+", "-"], ["*", "/", "%"], ["**"]];
+    const one = () => { const x = T[i++]; if (x === "(") { const v = all(); if (T[i++] !== ")") no(); return v; } if (x === "!") return +!one(); if (x === "-") return -one() + 0; if (x === "+") return one(); if (x === "++" || x === "--") { if (!isName(T[i])) no(T[i]); const n = T[i++]; return set(n, num(this.get(n)) + (x === "++" ? 1 : -1)); } if (/^\d/.test(x || "")) return num(x); if (!isName(x)) no(x); const v = num(this.get(x)); if (T[i] === "++" || T[i] === "--") { set(x, v + (T[i++] === "++" ? 1 : -1)); } return v; };
+    const lev = k => { if (k === L.length) return one(); let v = lev(k + 1); while (L[k].includes(T[i])) { const o = T[i++]; v = two(o, v, lev(k + 1)); } return v; };
+    const all = () => { if (isName(T[i]) && /^([-+*\/%]?=)$/.test(T[i + 1] || "")) { const n = T[i], o = T[i + 1]; i += 2; const v = all(); return set(n, o === "=" ? v : two(o[0], num(this.get(n)), v)); } const v = lev(0); if (T[i] !== "?") return v; i++; const a = all(); if (T[i++] !== ":") no(); const b = all(); return v ? a : b; };
+    const v = all(); if (i < T.length) no(T[i]); return v;
+  }
+  dbl(src) { // [[ ]]
+    const T = this.parse(src, true); let i = 0; const no = () => { throw new Sh("[[: this lab can't read that test. One looks like this: [[ $n -gt 5 ]]", 2); }; if (++this.deep > 12) { this.deep--; no(); }
+    const prim = () => { let not = false; while (T[i] && T[i].w === "!") { not = !not; i++; } if (T[i] && T[i].grp !== undefined) return this.dbl(T[i++].grp) !== not; const W = []; while (T[i] && T[i].op !== "&&" && T[i].op !== "||") { const x = T[i++]; if (x.grp !== undefined || (x.op && !/^[<>]$/.test(x.op))) no(); W.push(x.op || x.w); } if (!W.length) no();
+      const [a, o, z] = W, A = plain(a); let v; if (W.length === 1) v = !!a; else if (W.length === 3 && /^(==?|!=)$/.test(o)) v = like(z, A) === (o !== "!="); else if (W.length === 3 && o === "=~") v = regex(z, true, "").test(A); else if (W.length === 3 && /^[<>]$/.test(o)) v = o === "<" ? A < plain(z) : A > plain(z); else if (W.length === 3 && /^-(eq|ne|gt|lt|ge|le)$/.test(o)) { const m = this.calc(A), n = this.calc(plain(z)); v = { "-eq": m === n, "-ne": m !== n, "-gt": m > n, "-lt": m < n, "-ge": m >= n, "-le": m <= n }[o]; } else if (W.length === 2 && /^-[a-z]$/.test(a)) v = C.test(this, [a, plain(o)]).code === 0; else no(); return v !== not; };
+    try { const and = () => { let v = prim(); while (T[i] && T[i].op === "&&") { i++; const x = prim(); v = v && x; } return v; }; let v = and(); while (T[i] && T[i].op === "||") { i++; const x = and(); v = v || x; } if (i < T.length) no(); return v; } finally { this.deep--; }
+  }
+  // Something that can't change the shell it's in: ( ), $( ) and the parts of a pipe
+  apart(fn) { const { env, cwd, quit, jump } = this, n = this.who.length; this.env = { ...env }; this.inS++; try { return fn(); } finally { this.inS--; this.quit = quit; this.jump = jump; if (this.who.length === n) { this.env = env; this.cwd = cwd; } } }
+  sub(src) { this.inSub++; let r; try { r = this.apart(() => this.list(src)); } finally { this.inSub--; } this.subc = this.last; return r.map(x => x.o || "").join("").replace(/\n+$/, ""); }
+  step(n = 0) { this.made += n; if (++this.steps > 5000 || this.made > 2e7 || Date.now() > this.until) throw new Stop("This went on and on, so the lab stopped it after " + this.steps + " steps. On a real server you'd press Ctrl+C. Does your loop ever end?"); }
+
+  /* ---------- if, for and while ---------- */
+  // Reads the text into commands. A block (if, for, while) goes into this.ast, and \u0006number\u0006 stands in its place, so < > and | work on it as on any command.
+  compile(src) {
+    const S = this.split(src).map(([t, sep, ln]) => ({ t, sep, ln })), many = S.some(s => s.ln > 1); let k = 0;
+    const no = (m, ln) => { throw new Sh((many ? `line ${ln}: ` : "") + m, 2); }, near = w => `syntax error near unexpected token \`${w}'`;
+    const word = () => (/^\s*([^\s;()<>|&]+)/.exec(S[k].t) || [])[1], cut = w => { const s = S[k]; s.t = s.t.slice(s.t.indexOf(w) + w.length); };
+    const seq = (ends, from, ln, deep) => {
+      const out = []; if (deep > 20) no("too many blocks inside each other", ln);
+      for (;;) {
+        if (k >= S.length) { if (!ends) return out; no(`syntax error: \`${ends[ends.length - 1]}' is missing for the \`${from}'${many ? ` on line ${ln}` : ". Type the whole block on one line, or put it in a script"}`, S[S.length - 1].ln); }
+        const s = S[k]; if (!s.t.trim()) { if (s.sep && s.sep !== ";" && s.sep !== "\n") no(near(s.sep), s.ln); k++; continue; }
+        const w = word(); if (ends && ends.includes(w)) { if (!out.length) no(near(w), s.ln); return out; }
+        if (/^(then|do|done|fi|elif|else|esac|\})$/.test(w)) no(near(w), s.ln);
+        const u = unit(deep); if (ends && /^(then|do)$/.test(ends[0]) && new RegExp(`\\s${ends[0]}(\\s|$)`).test(u.src)) no(`syntax error: put a ; or a new line before \`${ends[0]}'`, u.ln); out.push(u);
       }
-      return out;
-    } finally { this.deep = Math.max(0, this.deep - 1); }
+    };
+    const unit = deep => {
+      let head = "", first = true; const ln = S[k].ln;
+      for (;;) {
+        const t = S[k].t; let q = "", d = 0, at = -1; const look = p => { const m = /^\s*(?:!\s+)?(if|for|while|until|case|select|function|\{)(?=[\s(]|$)/.exec(t.slice(p, p + 400)); if (m) at = p + m[0].length - m[1].length; };
+        if (first) { if (/^\s*[\w-]+\s*\(\s*\)/.test(t)) no("this lab has no functions. It knows if, for and while.", ln); look(0); }
+        for (let i = 0; i < t.length && at < 0; i++) { const c = t[i]; if (c === "\\" && q !== "'") i++; else if (q) { if (c === q) q = ""; } else if (c === "'" || c === '"') q = c; else if (c === "(") d++; else if (c === ")") d--; else if (c === "|" && !d) look(i + 1); }
+        if (at < 0) { const u = { src: head + t, sep: S[k].sep, ln }; k++; return u; }
+        head += t.slice(0, at); S[k].t = t.slice(at); const n = block(deep); head += ` \u0006${this.ast.push(n) - 1}\u0006 `; first = false; if (!/^\s*($|[<>|&]|2>)/.test(S[k].t)) no(near(word() || S[k].t.trim()[0]), S[k].ln);
+      }
+    };
+    const block = deep => {
+      const w = word(), ln = S[k].ln, part = (ends, from = w) => { const b = seq(ends, from, ln, deep + 1); return b; };
+      if (w === "if") { const arms = []; cut("if"); let c = part(["then"]); for (;;) { cut("then"); const b = part(["elif", "else", "fi"]); arms.push([c, b]); const e = word(); cut(e); if (e === "fi") return { k: "if", arms }; if (e === "else") { const no = part(["fi"]); cut("fi"); return { k: "if", arms, no }; } c = part(["then"]); } }
+      if (w === "while" || w === "until") { cut(w); const c = part(["do"]); cut("do"); const b = part(["done"]); cut("done"); return { k: w, c, b }; }
+      if (w !== "for") no(`this lab has no ${w === "{" ? "{ }" : w}. It knows if, for and while.`, ln);
+      const t = S[k].t; if (/^\s*for\s*\(\(/.test(t)) no("this lab has no for (( )). Use for i in {1..5}", ln); const m = /^\s*for\s+([A-Za-z_]\w*)\s*(?:\sin(?=\s|$)([^]*))?$/.exec(t); if (!m) no("syntax error in the for line. It looks like this: for name in one two; do", ln); if (/\sdo\s*$/.test(t)) no("syntax error: put a ; or a new line before `do'", ln);
+      S[k].t = ""; while (k < S.length && !S[k].t.trim()) k++; if (k >= S.length || word() !== "do") no("syntax error: `do' is missing after the for line", ln); cut("do"); const b = part(["done"]); cut("done"); return { k: "for", v: m[1], words: m[2], b };
+    };
+    return seq(null, "", 1, 0);
+  }
+  list(src) { // commands with ; && || and pipes, and blocks
+    if (this.deep >= 12) throw new Sh("too many commands inside each other"); this.deep++;
+    try { return this.exec(this.compile(src)); } finally { this.deep = Math.max(0, this.deep - 1); }
+  }
+  exec(items) {
+    const out = []; let skip = false;
+    for (const it of items) {
+      const blk = /\u0006\d+\u0006[^|]*$/.test(it.src), soft = it.sep === "&&" || it.sep === "||";
+      if (!skip) {
+        let t = it.src, not = false, m; while (m = /^\s*!\s+/.exec(t)) { not = !not; t = t.slice(m[0].length); } if (soft || not) this.noE++;
+        try {
+          this.subc = 0;
+          if (m = /^\s*\[\[\s([^]*)$/.exec(t)) { this.step(); const z = /^([^]*)\s\]\]\s*$/.exec(m[1]); if (!z) throw new Sh("[[: a ]] is missing, with a space in front", 2); this.last = this.dbl(z[1]) ? 0 : 1; }
+          else if (m = /^\s*\(\(([^]*)\)\)\s*$/.exec(t)) { this.step(); this.last = this.calc(m[1]) ? 0 : 1; }
+          else { const pipe = [[]]; for (const x of this.parse(t)) if (x.op === "|") pipe.push([]); else pipe[pipe.length - 1].push(x); if (pipe.length > 1 && pipe.some(p => !p.length)) throw new Sh("syntax error near unexpected token `|'", 2); if (pipe[0].length) for (const x of pipe.length > 1 ? this.apart(() => this.pipe(pipe)) : this.pipe(pipe)) out.push(x); else this.last = this.subc; }
+        } catch (x) { if (!(x instanceof Sh) || !this.sf) throw x; out.push({ e: `${this.sf}: ${/^line \d/.test(x.message) ? "" : `line ${it.ln}: `}${x.message}\n` }); this.last = x.code; if (x.code === 2) this.quit = true; } finally { if (soft || not) this.noE--; }
+        if (not) this.last = this.last ? 0 : 1; else if (this.stopE && this.last && !soft && !blk && !this.noE) this.quit = true;
+        if (this.quit || this.jump) return out;
+      }
+      skip = it.sep === "&&" ? skip || this.last !== 0 : it.sep === "||" ? !skip && this.last === 0 : false;
+    }
+    return out;
+  }
+  block(n) {
+    const out = [], put = r => { for (const x of r) out.push(x); }, cond = c => { this.noE++; try { put(this.exec(c)); } finally { this.noE--; } };
+    if (n.k === "if") { for (const [c, b] of n.arms) { cond(c); if (this.quit || this.jump) return out; if (!this.last) { put(this.exec(b)); return out; } } this.last = 0; if (n.no) put(this.exec(n.no)); return out; }
+    const W = n.k !== "for" ? null : n.words === undefined ? this.env["@"] || [] : this.parse(n.words).map(t => { if (t.w === undefined) throw new Sh(`syntax error near unexpected token \`${t.op || "("}'`, 2); return t.w; }); let code = 0; this.loop++;
+    try {
+      for (let i = 0; ; i++) {
+        this.step(); if (W) { if (i >= W.length) break; this.let(n.v, W[i]); } else { cond(n.c); if (this.quit) return out; if (!this.jump && (this.last === 0) === (n.k === "until")) break; }
+        if (!this.jump) { put(this.exec(n.b)); code = this.last; } if (this.quit) return out; const j = this.jump; if (j) { code = 0; if (j.n > 1) { j.n--; return out; } this.jump = null; if (j.k === "break") break; }
+      }
+    } finally { this.loop--; }
+    this.last = code; return out;
   }
   pipe(cmds) {
-    let stdin = ""; const errs = [];
-    cmds.forEach((toks, n) => {
-      const a = [], red = []; let merge = false, grp;
-      for (let i = 0; i < toks.length; i++) { const t = toks[i]; if (t.w !== undefined) { a.push(t.w); continue; } if (t.grp !== undefined) { grp = t.grp; continue; } if (t.op === "2>&1") { merge = true; continue; } if (t.op === "<<") throw new Sh("this lab has no << text. Use nano to write a file.", 2); const f = toks[++i]; if (!f || f.w === undefined) throw new Sh("syntax error near unexpected token `newline'", 2); red.push([t.op, f.w]); }
-      let o = "", e = "", code = 0;
+    let stdin = ""; const errs = [], old = this.io;
+    for (let n = 0; n < cmds.length; n++) {
+      const toks = cmds[n], a = [], red = []; let merge = false, loud = false, grp;
+      for (let i = 0; i < toks.length; i++) { const t = toks[i]; if (t.w !== undefined) { a.push(t.w); continue; } if (t.grp !== undefined) { grp = t.grp; continue; } if (t.op === "2>&1") { merge = true; continue; } if (/>&2$/.test(t.op)) { loud = true; continue; } const f = toks[++i]; if (!f || f.w === undefined) throw new Sh("syntax error near unexpected token `newline'", 2); red.push([t.op, f.w]); }
+      const node = a.length && /^\u0006\d+\u0006$/.test(a[0]) ? this.ast[a[0].slice(1, -1)] : null, alone = cmds.length === 1 && !red.length && !merge && !loud; let o = "", e = "", code = 0; this.step(stdin.length); this.tty = alone && !this.inSub;
+      if (node && a.length > 1) throw new Sh(`syntax error near unexpected token \`${a[1]}'`, 2);
       try {
-        for (const [op, f] of red) if (op === "<") stdin = this.read(f, "bash");
+        for (const [op, f] of red) if (op === "<") { stdin = this.read(f, "bash"); this.io = { t: stdin, p: 0 }; } if (n) this.io = { t: stdin, p: 0 };
         const outs = red.filter(r => r[0] === ">" || r[0] === ">>" || r[0] === "&>");
         for (const [op, f] of outs) this.write(f, "", op === ">>", "bash"); // the file is opened before the command runs, as the user you are
-        if (grp !== undefined && a.length) throw new Sh("syntax error near unexpected token `('", 2); const cwd = this.cwd, g = grp !== undefined && this.list(grp); if (g) this.cwd = cwd; const r = g ? { o: g.map(x => x.o || "").join(""), e: g.map(x => x.e || "").join(""), code: this.last } : a.length ? this.cmd(a, stdin) : ""; if (typeof r === "string") o = r; else { o = r.o || ""; e = r.e || ""; code = r.code ?? (e ? 1 : 0); }
-        if (merge) { o += e; e = ""; }
+        if (grp !== undefined && a.length) throw new Sh("syntax error near unexpected token `('", 2);
+        const g = node ? this.block(node) : grp !== undefined ? this.apart(() => this.list(grp)) : null; if (g && alone) return g;
+        const r = g ? { o: g.map(x => x.o || "").join(""), e: g.map(x => x.e || "").join(""), code: this.last } : a.length ? this.cmd(a, stdin) : ""; if (typeof r === "string") o = r; else { o = r.o || ""; e = r.e || ""; code = r.code ?? (e ? 1 : 0); if (r.l && alone) { this.last = code; return r.l; } }
+        if (merge) { o += e; e = ""; } else if (loud) { e = o + e; o = ""; } // >&2: what it says goes where the errors go
         for (const [op, f] of red) { if (op === ">" || op === ">>" || op === "&>") { this.write(f, op === "&>" ? o + e : o, true, "bash"); o = ""; if (op === "&>") e = ""; } if (op === "2>" || op === "2>>") { if (f !== "/dev/null") this.write(f, e, op === "2>>", "bash"); e = ""; } }
-      } catch (x) { if (!(x instanceof Sh)) { if (x && x.kind) x = new Sh("that search pattern has too many ways to match. Make it simpler."); else throw x; } e = x.message.replace(/\n?$/, "\n"); code = x.code; o = ""; if (merge) { o = e; e = ""; } if (red.some(r => r[0].startsWith("2>") || r[0] === "&>")) e = ""; }
-      if (o.length > 2e6) o = o.slice(0, 2e6);
+      } catch (x) { if (!(x instanceof Sh)) { if (x && x.kind) x = new Sh("that search pattern has too many ways to match. Make it simpler."); else throw x; } e = x.message.replace(/\n?$/, "\n"); code = x.code; o = ""; if (merge) { o = e; e = ""; } if (red.some(r => r[0].startsWith("2>") || r[0] === "&>")) e = ""; } finally { this.io = old; }
+      if (o.length > 2e6) o = o.slice(0, 2e6); this.made += o.length;
       if (e) errs.push({ e }); stdin = o; this.last = code;
-    });
+    }
     return stdin ? [...errs, { o: stdin }] : errs;
   }
   cmd(a, stdin) {
-    while (a.length && /^[A-Za-z_]\w*=/.test(a[0])) { const k = a[0].indexOf("="); this.env[a[0].slice(0, k)] = a[0].slice(k + 1); a = a.slice(1); }
-    if (!a.length) return "";
-    let [n, ...r] = a; const full = /^\/(?:usr\/)?(?:local\/)?s?bin\/([\w.-]+)$/.exec(n); if (full && Object.hasOwn(C, full[1])) n = full[1];
-    if (/^(if|for|while|until|case|function|then|do|done|fi)$/.test(n)) throw new Sh(`${n}: this lab only knows plain commands, without if or loops`, 2);
+    let n = 0; while (n < a.length && /^[A-Za-z_]\w*=/.test(a[n])) n++;
+    if (n) { const V = a.slice(0, n).map(x => [x.slice(0, x.indexOf("=")), x.slice(x.indexOf("=") + 1)]); if (n === a.length) { for (const [k, v] of V) this.let(k, v); return { code: this.subc }; } const env = this.env, was = V.map(([k]) => [k, Object.hasOwn(env, k) ? env[k] : null]); for (const [k, v] of V) this.let(k, v); try { return this.cmd(a.slice(n), stdin); } finally { for (const [k, v] of was) if (v === null) delete env[k]; else env[k] = v; } } // NAME=x command: only for that command
+    let r; [n, ...r] = a; const full = /^\/(?:usr\/)?(?:local\/)?s?bin\/([\w.-]+)$/.exec(n); if (full && Object.hasOwn(C, full[1])) n = full[1];
     if (this.sc.cmd) { const x = this.sc.cmd(this, n, r, stdin); if (x !== undefined) return x; }
     if (n.includes("/")) return this.script(n, r);
-    if (!Object.hasOwn(C, n)) throw new Sh(`${n}: command not found`, 127);
+    if (!Object.hasOwn(C, n)) throw new Sh(/^(shift|type|command|local|declare|typeset|getopts|trap|eval|source|printenv|mapfile|readarray|unset|readonly|select)$/.test(n) ? `${n}: that's a real command, but this lab doesn't know it. There's another way.` : `${n}: command not found`, 127);
     if (r.includes("--help") && MAN[n]) return MAN[n] + "\n";
     return C[n](this, r, stdin);
   }
-  script(f, args, how) { // plain lines, no loops
+  script(f, args, how) {
     const p = this.path(f); if (!this.has(p)) throw new Sh(`bash: ${f}: No such file or directory`, 127); if (!this.fs.has(p)) throw new Sh(`bash: ${f}: Is a directory`, 126);
     if (!this.can(p, how ? 4 : 1)) throw new Sh(`bash: ${f}: Permission denied`, 126);
     const src = this.fs.get(p); if (src.startsWith("\u0000")) throw new Sh(`bash: ${f}: cannot execute binary file`, 126);
-    if (/^\s*(for|while|if|case|function|until)\b/m.test(src)) throw new Sh(`${f}: this lab only runs scripts with plain commands, without if or loops`);
-    let o = "", e = ""; const cwd = this.cwd, env = { ...this.env }; const stop = /^\s*set\s+-\w*e/m.test(src);
-    args.forEach((x, k) => { this.env[k + 1] = x; }); this.inS++;
-    for (const l of lines(src)) { if (this.quit) break; const t = l.trim(); if (!t || t[0] === "#" || /^set\s/.test(t)) continue; let r; try { r = this.list(t); } catch (x) { if (!(x instanceof Sh)) throw x; r = [{ e: `${f}: ${x.message}\n` }]; this.last = x.code; } r.forEach(x => { o += x.o || ""; e += x.e || ""; }); if (this.last && stop) break; }
-    this.inS--; this.quit = false; this.cwd = cwd; this.env = env; return { o, e, code: this.last };
+    const by = /^#!\s*(.*)/.exec(src); if (by && !how && !/^\/(usr\/)?bin\/(env\s+)?(ba|da)?sh(\s|$)/.test(by[1])) throw new Sh(`bash: ${f}: ${by[1].split(/\s/)[0]}: bad interpreter: No such file or directory`, 126);
+    const { env, cwd, sf, stopE, loop, jump, quit, noE } = this, w = this.who.length; this.env = { ...env }; for (const k of Object.keys(this.env)) if (/^\d$/.test(k)) delete this.env[k]; this.env["@"] = args; args.forEach((x, k) => { if (k < 9) this.env[k + 1] = x; }); Object.assign(this, { sf: f, stopE: !!by && /\s-\w*e/.test(by[1]), loop: 0, jump: null, quit: false, noE: 0 }); this.inS++;
+    try { let l; try { l = this.list(src); } catch (x) { if (!(x instanceof Sh)) throw x; l = [{ e: `${f}: ${x.message}\n` }]; this.last = x.code; } return { l, o: l.map(x => x.o || "").join(""), e: l.map(x => x.e || "").join(""), code: this.last }; }
+    finally { this.inS--; Object.assign(this, { sf, stopE, loop, jump, quit, noE }); if (this.who.length === w) { this.env = env; this.cwd = cwd; } }
   }
+  fresh() { Object.assign(this, { inS: 0, quit: false, deep: 0, ast: [], steps: 0, made: 0, until: Date.now() + 4000, loop: 0, noE: 0, jump: null, io: null, sf: "", stopE: false, inSub: 0, tty: true }); }
   run(line) { // for the screen
-    this.edit = null; this.clear = false; this.inS = 0; this.quit = false; this.real = []; let t = line.trim(); const again = /(^|\s)!!/.test(t) && this.hist.length; if (again) t = t.replace(/!!/g, () => this.hist[this.hist.length - 1]); if (t) this.hist.push(t);
-    let r; try { r = this.list(t); } catch (x) { if (!(x instanceof Sh)) throw x; this.last = x.code; r = [{ e: "bash: " + x.message + "\n" }]; } this.deep = 0; if (again) r = [{ o: t + "\n" }, ...r];
-    const seg = []; r.forEach(x => { const s = x.o ?? x.e, p = seg[seg.length - 1]; if (p && !p.e === !x.e) p.s += s; else seg.push({ s, e: x.e }); });
-    return seg.map(x => { let s = x.s.replace(/\u0000(GZ|TAR)[^]*/, m => "\u0000\u0001" + [...m.slice(0, 160)].map((c, k) => String.fromCharCode(33 + (c.charCodeAt(0) * 7 + k * 13) % 90)).join("") + "\n").replace(/\u0000(BIN|GZ|TAR)?/g, "\ufffd\ufffd").replace(/[\u0001-\u0008\u000e-\u001f]/g, "\ufffd"); if (s.length > MAXOUT) s = s.slice(0, MAXOUT) + "\n... and much more. Use grep, head or tail.\n"; return { t: s.replace(/\n$/, ""), c: x.e ? "err" : "" }; }).filter(x => x.t);
+    this.edit = null; this.clear = false; this.real = []; this.fresh(); let t = line.replace(/[\u0000-\u0008]/g, "").trim(); const again = /(^|\s)!!/.test(t) && this.hist.length; if (again) t = t.replace(/!!/g, () => this.hist[this.hist.length - 1]); if (t) this.hist.push(t);
+    let r; try { r = this.list(t); } catch (x) { if (!(x instanceof Sh || x instanceof Stop)) throw x; this.last = x.code || 130; r = [{ e: (x instanceof Stop ? "" : "bash: ") + x.message + "\n" }]; } this.fresh(); if (again) r = [{ o: t + "\n" }, ...r];
+    const g = this.sc.steps ? GUIDE(this, t, r.map(x => x.o || "").join(""), r.map(x => x.e || "").join("")) : [], seg = []; r.forEach(x => { const s = x.o ?? x.e, p = seg[seg.length - 1]; if (p && !p.e === !x.e) p.s += s; else seg.push({ s, e: x.e }); });
+    return seg.map(x => { let s = x.s.replace(/\u0000(GZ|TAR)[^]*/, m => "\u0000\u0001" + [...m.slice(0, 160)].map((c, k) => String.fromCharCode(33 + (c.charCodeAt(0) * 7 + k * 13) % 90)).join("") + "\n").replace(/\u0000(BIN|GZ|TAR)?/g, "\ufffd\ufffd").replace(/[\u0001-\u0008\u000e-\u001f]/g, "\ufffd"); if (s.length > MAXOUT) s = s.slice(0, MAXOUT) + "\n... and much more. Use grep, head or tail.\n"; return { t: s.replace(/\n$/, ""), c: x.e ? "err" : "" }; }).filter(x => x.t).concat(g);
   }
   prompt() { const h = this.env.HOME; return `${this.user}@${this.host}:${this.cwd === h ? "~" : this.cwd.startsWith(h + "/") ? "~" + this.cwd.slice(h.length) : this.cwd}${this.root ? "#" : "$"}`; }
   become(u) { this.who.push([this.user, this.cwd, this.host, this.env]); this.user = u; this.env = { ...this.env, HOME: this.users[u].home, USER: u }; this.cwd = this.env.HOME; }
   as(u, fn) { const old = this.user, n = this.who.length; this.user = u; this.real.push(old); try { return fn(); } finally { this.real.pop(); if (this.who.length > n) this.who[n][0] = old; else this.user = old; } }
-  sudoer(u) { return u === "root" || this.users[u].groups.includes("sudo") || this.sudoers[u] === "ALL" || [...this.fs.keys()].some(k => /^\/etc\/sudoers(\.d\/[\w-]+)?$/.test(k) && this.fs.get(k).split("\n").some(l => { const m = /^\s*(%?)([\w-]+)\s+ALL\s*=\s*(\(\s*ALL\s*(:\s*ALL\s*)?\)\s*)?(NOPASSWD:\s*)?ALL\s*$/.exec(l); return m && (m[1] ? this.users[u].groups.includes(m[2]) : m[2] === u); })); }
+  sudoer(u) { if (!this.users[u]) return false; return u === "root" || this.users[u].groups.includes("sudo") || this.sudoers[u] === "ALL" || [...this.fs.keys()].some(k => /^\/etc\/sudoers(\.d\/[\w-]+)?$/.test(k) && this.fs.get(k).split("\n").some(l => { const m = /^\s*(%?)([\w-]+)\s+ALL\s*=\s*(\(\s*ALL\s*(:\s*ALL\s*)?\)\s*)?(NOPASSWD:\s*)?ALL\s*$/.exec(l); return m && (m[1] ? this.users[u].groups.includes(m[2]) : m[2] === u); })); }
   /* ---------- timed jobs ---------- */
   jobs() { // every line that cron would run: { file, user, f: the five time fields, cmd }
-    const out = []; for (const [k, t] of this.fs) { const own = /^\/var\/spool\/cron\/crontabs\/([^/]+)$/.exec(k), sys = k === "/etc/crontab" || /^\/etc\/cron\.d\/[\w-]+$/.test(k); if (own || sys) for (const l of t.split("\n")) { const m = (own ? /^\s*((?:[\d*,/\-a-z]+\s+){5})()(\S.*)$/i : /^\s*((?:[\d*,/\-a-z]+\s+){5})(\S+)\s+(\S.*)$/i).exec(l); if (m && !/^\s*#/.test(l)) out.push({ file: k, user: own ? own[1] : m[2], f: m[1].trim().split(/\s+/), cmd: m[3].replace(/(^|[^\\])%[^]*/, "$1") }); } }
+    const out = []; for (const [k, t] of this.fs) { const own = /^\/var\/spool\/cron\/crontabs\/([^/]+)$/.exec(k), sys = k === "/etc/crontab" || /^\/etc\/cron\.d\/[\w-]+$/.test(k); if (own || sys) for (const l0 of t.split("\n")) { const l = l0.replace(/^\s*@(daily|midnight|hourly|weekly|monthly)(?=\s)/, (x, w) => ({ daily: "0 0 * * *", midnight: "0 0 * * *", hourly: "0 * * * *", weekly: "0 0 * * 0", monthly: "0 0 1 * *" })[w]), m = (own ? /^\s*((?:[\d*,/\-a-z]+\s+){5})()(\S.*)$/i : /^\s*((?:[\d*,/\-a-z]+\s+){5})(\S+)\s+(\S.*)$/i).exec(l); if (m && !/^\s*#/.test(l)) out.push({ file: k, user: own ? own[1] : m[2], f: m[1].trim().split(/\s+/), cmd: m[3].replace(/(^|[^\\])%[^]*/, "$1") }); } }
     return out;
   }
   // Do what the timer would do, look at the result, and put everything back.
   trial(j, before, look) {
-    if (!this.users[j.user]) return false; const keep = { fs: this.fs, dirs: this.dirs, meta: this.meta, env: this.env, cwd: this.cwd, who: this.who, last: this.last, hist: this.hist, notes: this.notes, pen: this.pen, svc: this.svc, st: this.st, edit: this.edit, user: this.user, fw: this.fw, clear: this.clear };
-    Object.assign(this, { fs: new Map(keep.fs), dirs: new Set(keep.dirs), meta: JSON.parse(JSON.stringify(keep.meta)), who: [], notes: [...keep.notes], svc: Object.assign(Object.create(null), ...Object.entries(keep.svc).map(([n, s]) => ({ [n]: { ...s, log: [...s.log] } }))), st: JSON.parse(JSON.stringify(keep.st)), fw: { ...keep.fw, rules: [...keep.fw.rules] }, user: j.user, cwd: this.users[j.user].home, env: { HOME: this.users[j.user].home, USER: j.user, PATH: "/usr/bin:/bin" } });
-    try { before(); this.list(j.cmd); return !!look(); } catch (e) { return false; } finally { this.deep = 0; Object.assign(this, keep); }
+    if (!this.users[j.user]) return false; const keep = { fs: this.fs, dirs: this.dirs, meta: this.meta, env: this.env, cwd: this.cwd, who: this.who, last: this.last, hist: this.hist, notes: this.notes, pen: this.pen, svc: this.svc, st: this.st, edit: this.edit, user: this.user, fw: this.fw, clear: this.clear, users: this.users, groups: this.groups, pkgs: this.pkgs, sudoers: this.sudoers, proc: this.proc, old: this.old, real: this.real };
+    Object.assign(this, { fs: new Map(keep.fs), dirs: new Set(keep.dirs), meta: JSON.parse(JSON.stringify(keep.meta)), who: [], notes: [...keep.notes], svc: Object.assign(Object.create(null), ...Object.entries(keep.svc).map(([n, s]) => ({ [n]: { ...s, log: [...s.log] } }))), st: JSON.parse(JSON.stringify(keep.st)), fw: { ...keep.fw, rules: [...keep.fw.rules] }, users: Object.assign(Object.create(null), ...Object.entries(keep.users).map(([n, u]) => ({ [n]: { ...u, groups: [...u.groups] } }))), groups: new Set(keep.groups), pkgs: new Set(keep.pkgs), sudoers: { ...keep.sudoers }, proc: keep.proc.map(x => ({ ...x })), real: [], user: j.user, cwd: this.users[j.user].home, env: { HOME: this.users[j.user].home, USER: j.user, PATH: "/usr/bin:/bin" } });
+    this.fresh(); this.oops = ""; try { before(); const r = this.list(j.cmd); return !!look(r.map(x => x.o || "").join(""), r.map(x => x.e || "").join("")); } catch (e) { if (e instanceof Stop) this.oops = e.message; else if (!(e instanceof Sh)) throw e; return false; } finally { Object.assign(this, keep); this.fresh(); }
   }
   needRoot(m) { if (!this.root) throw new Sh(m); }
   /* ---------- services ---------- */
@@ -258,22 +365,26 @@ const portsOf = w => {
 };
 const svcName = x => (x || "").replace(/\.service$/, "");
 const C = {
-  pwd: b => b.cwd + "\n", whoami: b => b.user + "\n", true: () => "", false: () => ({ code: 1 }), clear: b => { b.clear = true; return ""; }, uname: (b, a) => (a.includes("-a") ? `Linux ${b.host} 6.8.0-45-generic x86_64 GNU/Linux` : "Linux") + "\n",
+  pwd: b => b.cwd + "\n", whoami: b => b.user + "\n", true: () => "", ":": () => "", false: () => ({ code: 1 }), clear: b => { b.clear = true; return ""; }, uname: (b, a) => (a.includes("-a") ? `Linux ${b.host} 6.8.0-45-generic x86_64 GNU/Linux` : "Linux") + "\n",
   hostname: (b, a) => (a[0] === "-I" ? b.sc.ip || "10.0.0.40" : b.host) + "\n", uptime: b => " 09:14:22 up 12 days,  3:02,  1 user,  load average: 0.08, 0.05, 0.01\n",
-  date: (b, a) => { const f = a.find(x => x[0] === "+"); return (f ? f.slice(1).replace(/%F/g, DAY).replace(/%Y/g, "2026").replace(/%m/g, "12").replace(/%d/g, "05").replace(/%H/g, "09").replace(/%M/g, "14").replace(/%T/g, "09:14:22").replace(/%a/g, "Sat").replace(/%u/g, "6").replace(/%s/g, "1796462062") : "Sat Dec  5 09:14:22 UTC 2026") + "\n"; },
+  date: (b, a) => { const V = { F: DAY, Y: "2026", y: "26", m: "12", d: "05", e: " 5", H: "09", I: "09", M: "14", S: "22", p: "AM", T: "09:14:22", R: "09:14", D: "12/05/26", a: "Sat", A: "Saturday", b: "Dec", h: "Dec", B: "December", j: "339", u: "6", w: "6", V: "49", U: "48", W: "48", G: "2026", s: "1796462062", N: "000000000", Z: "UTC", z: "+0000", c: "Sat Dec  5 09:14:22 2026", x: "12/05/26", X: "09:14:22", n: "\n", t: "\t", "%": "%" }; let f = null;
+    for (const x of a) { if (x[0] === "+") f = x.slice(1); else if (/^(-I(date)?|--iso-8601(=date)?)$/.test(x)) f = "%F"; else if (!/^(-u|--utc)$/.test(x)) throw new Sh(`date: this lab only knows today, and not '${x}'. Choose how it looks with +, for example: date +%F`); }
+    return (f === null ? "Sat Dec  5 09:14:22 UTC 2026" : f.replace(/%([-_0]?)(.)/g, (m, z, c) => { if (!Object.hasOwn(V, c)) throw new Sh(`date: this lab doesn't know ${m}. Try %F, or %Y %m %d`); return z === "-" ? V[c].replace(/^[ 0]+(?=\d)/, "") : V[c]; })) + "\n"; },
+  let: (b, a) => { let v = 0; a.forEach(x => { v = b.calc(x); }); return { code: v ? 0 : 1 }; }, expr: (b, a) => { const t = a.join(" "); if (!/^[-+*/%()\d\s]+$/.test(t)) throw new Sh("expr: this lab only calculates with it, such as: expr 2 + 3"); const v = b.calc(t); return { o: v + "\n", code: v ? 0 : 1 }; },
   echo: (b, a) => { let nl = "\n", esc = false; while (a.length && /^-[neE]+$/.test(a[0])) { if (a[0].includes("n")) nl = ""; if (a[0].includes("e")) esc = true; a = a.slice(1); } const t = a.join(" "); return (esc ? t.replace(/\\n/g, "\n").replace(/\\t/g, "\t") : t) + nl; },
-  printf: (b, a) => { oneOf(a, 1, "printf"); let k = 1; return a[0].replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/%[sd]/g, () => a[k++] ?? ""); },
+  printf: (b, a) => { oneOf(a, 1, "printf"); let k = 1, o = "", was; do { was = k; o += a[0].replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/%(-?)(0?)(\d*)([sd%])/g, (m, l, z, w, t) => { if (t === "%") return "%"; const v = a[k++] ?? (t === "d" ? "0" : ""), n = Math.min(+w || 0, 200); return l ? v.padEnd(n) : v.padStart(n, z ? "0" : " "); }); } while (k > was && k < a.length); return o; },
   cd: (b, a) => { const t = a[0] === "-" ? b.old || b.cwd : a[0] ?? b.env.HOME, p = b.path(t); if (!b.has(p)) throw new Sh(`bash: cd: ${t}: No such file or directory`); if (b.fs.has(p)) throw new Sh(`bash: cd: ${t}: Not a directory`); if (!b.can(p, 1)) throw new Sh(`bash: cd: ${t}: Permission denied`); b.old = b.cwd; b.cwd = p; return ""; },
   ls: (b, a) => {
-    const [o, r] = opts("lahrtR1dSF", a, "ls"), many = r.length > 1;
-    const list = (p, names) => o.l ? join(names.map(n => longLine(b, n === "." ? p : n === ".." ? dirOf(p) : (p === "/" ? "" : p) + "/" + n, n, o.h))) : names.length ? names.map(n => /[\s'*]/.test(n) ? `'${n}'` : n).join(o[1] ? "\n" : "  ") + "\n" : "";
+    const [o, r] = opts("lahrtR1dSF", a, "ls"); r.sort(); const many = r.length > 1;
+    const list = (p, names) => o.l ? join(names.map(n => longLine(b, n === "." ? p : n === ".." ? dirOf(p) : (p === "/" ? "" : p) + "/" + n, n, o.h))) : names.length ? names.map(n => b.tty && /[\s'*]/.test(n) ? `'${n}'` : n).join(o[1] || !b.tty ? "\n" : "  ") + "\n" : "";
     const show = (p, t) => { if (!b.can(p, 4)) throw new Sh(`ls: cannot open directory '${t}': Permission denied`, 2); let n = b.kids(p).filter(x => o.a || x[0] !== "."); if (o.S) n.sort((x, y) => b.info(p + "/" + y).size - b.info(p + "/" + x).size); if (o.r) n.reverse(); if (o.a) n = [".", "..", ...n]; return (o.l ? `total ${n.length * 4}\n` : "") + list(p, n) + (o.R ? n.filter(x => !/^\.\.?$/.test(x) && b.isDir(p + "/" + x) && !b.fs.has(p + "/" + x)).map(x => `\n${t}/${x}:\n` + show(p + "/" + x, t + "/" + x)).join("") : ""); };
     const files = r.filter(t => b.fs.has(b.path(t))), rest = (r.length ? r : ["."]).filter(t => !files.includes(t)); let first = !files.length;
     const x = each(rest, t => { const p = b.path(t); if (!b.has(p)) throw new Sh(`ls: cannot access '${t}': No such file or directory`, 2); if (o.d) return o.l ? longLine(b, p, t, o.h) + "\n" : t + "\n"; const s = (many ? (first ? "" : "\n") + t + ":\n" : "") + show(p, t); first = false; return s; });
-    return { ...x, o: (files.length ? (o.l ? join(files.map(t => longLine(b, b.path(t), t, o.h))) : files.join("  ") + "\n") : "") + x.o };
+    return { ...x, o: (files.length ? (o.l ? join(files.map(t => longLine(b, b.path(t), t, o.h))) : files.join(o[1] || !b.tty ? "\n" : "  ") + "\n") : "") + x.o };
   },
   cat: (b, a, i) => { const [o, r] = opts("nAbeEtTuvs", a, "cat"); if (!r.length || r.includes("-")) { if (!i) throw new Sh("cat waits for the keyboard here. A lone - means the keyboard, not a file. To read a file called -, give its path: ./-"); } const x = r.length ? each(r, f => f === "-" ? i : b.read(f, "cat")) : { o: i }; if (o.n) x.o = join(lines(x.o).map((l, k) => String(k + 1).padStart(6) + "\t" + l)); return x; },
   less: (b, a, i) => C.cat(b, a.filter(x => x[0] !== "-" || x === "-"), i), more: (b, a, i) => C.less(b, a, i),
+  basename: (b, a) => { oneOf(a, 1, "basename"); const n = a[0].replace(/\/+$/, "").split("/").pop() || "/"; return (a[1] && n !== a[1] && n.endsWith(a[1]) ? n.slice(0, -a[1].length) : n) + "\n"; }, dirname: (b, a) => { oneOf(a, 1, "dirname"); return (a[0].includes("/") ? dirOf(a[0].replace(/(.)\/+$/, "$1")) : ".") + "\n"; },
   tac: (b, a, i) => join(lines(b.text(a, i, "tac")).reverse()), rev: (b, a, i) => join(lines(b.text(a, i, "rev")).map(l => [...l].reverse().join(""))),
   head: (b, a, i, tail) => { const n0 = tail ? "tail" : "head"; a = a.map((x, k) => /^-\d+$/.test(x) && a[k - 1] !== "-n" && a[k - 1] !== "-c" ? "-n" + x.slice(1) : x); const [o, r] = opts("n:c:fFq", a, n0), n = o.n === undefined ? 10 : parseInt(o.n), plus = tail && String(o.n)[0] === "+"; if (o.n !== undefined && isNaN(n)) throw new Sh(`${n0}: invalid number of lines: '${o.n}'`); const f = t => { if (o.c) return tail ? t.slice(-o.c) : t.slice(0, +o.c); const l = lines(t); return join(tail ? plus ? l.slice(n - 1) : n ? l.slice(-Math.abs(n)) : [] : n < 0 ? l.slice(0, n) : l.slice(0, n)); }; return r.length > 1 ? each(r, x => `==> ${x} <==\n` + f(b.read(x, n0)) + "\n") : f(b.text(r, i, n0)); },
   tail: (b, a, i) => C.head(b, a, i, true),
@@ -348,7 +459,7 @@ const C = {
   gunzip: (b, a) => { oneOf(a, 1, "gunzip"); return each(a, f => { const t = b.read(f, "gzip"); if (!t.startsWith(GZ)) throw new Sh(t.startsWith(TAR) ? `gzip: ${f}: this is a packed folder. Use tar -xzf.` : `gzip: ${f}: not in gzip format`); b.write(f.replace(/\.gz$/, ""), t.slice(3), false, "gzip"); b.fs.delete(b.path(f)); return ""; }); },
   zcat: (b, a) => { oneOf(a, 1, "zcat"); return each(a, f => { const t = b.read(f, "gzip"); if (!t.startsWith(GZ)) throw new Sh(`gzip: ${f}: not in gzip format`); return t.slice(3); }); },
   tar: (b, a) => {
-    if (a[0] && a[0][0] !== "-") a = ["-" + a[0], ...a.slice(1)]; const [o, r] = opts("ctxzvjf:C:p", a, "tar"); if (!o.f) throw new Sh("tar: give the file with -f, for example: tar -tzf backup.tar.gz", 2); const in_ = o.C ? b.path(o.C) : b.cwd; if (o.C && !b.isDir(in_)) throw new Sh(`tar: ${o.C}: Cannot open: No such file or directory`, 2);
+    if (a[0] && a[0][0] !== "-") a = ["-" + a[0], ...a.slice(1)]; const [o, r] = opts("ctxzvjf:C:p", short(a, { create: "c", extract: "x", get: "x", list: "t", gzip: "z", verbose: "v", file: "f", directory: "C" }), "tar"); if (!o.f) throw new Sh("tar: give the file with -f, for example: tar -tzf backup.tar.gz", 2); const in_ = o.C ? b.path(o.C) : b.cwd; if (o.C && !b.isDir(in_)) throw new Sh(`tar: ${o.C}: Cannot open: No such file or directory`, 2);
     if (o.c) { oneOf(r, 1, "tar"); const m = {}; let e = "", v = ""; for (const x of r) { const old = b.cwd; b.cwd = in_; const p = b.path(x); b.cwd = old; if (!b.has(p)) { e += `tar: ${x}: Cannot stat: No such file or directory\n`; continue; } if (p === "/") throw new Sh("tar: packing the whole disk is too much for this lab"); for (const k of b.under(p)) { const n = (x.replace(/^\/+/, "").replace(/\/$/, "") + k.slice(p.length)).replace(/^\.\/(?=.)/, ""); if (n === ".") continue; if (!b.fs.has(k)) { m[n + "/"] = null; v += n + "/\n"; continue; } if (!b.can(k, 4)) { e += `tar: ${n}: Cannot open: Permission denied\n`; continue; } m[n] = b.fs.get(k); v += n + "\n"; } } if (o.f === "-") return { o: TAR + JSON.stringify(m), e, code: e ? 2 : 0 }; b.write(o.f, TAR + JSON.stringify(m), false, "tar"); return { o: o.v ? v : "", e, code: e ? 2 : 0 }; }
     const t = b.read(o.f, "tar").replace(/^(\u0000GZ)+/, ""); if (!t.startsWith(TAR)) throw new Sh("tar: This does not look like a tar archive", 2); const m = JSON.parse(t.slice(4)); if (o.t) return join(Object.keys(m)); if (!o.x) throw new Sh("tar: You must specify one of the '-ctx' options", 2);
     const names = Object.keys(m).filter(n => !r.length || r.some(x => n === x || n.startsWith(x.replace(/\/$/, "") + "/"))); if (r.length && !names.length) throw new Sh(`tar: ${r[0]}: Not found in archive`, 2); for (const n of names) { const p = in_ + "/" + n.replace(/\/$/, ""); let d = m[n] === null ? p : dirOf(p); const need = []; while (!b.isDir(d)) { need.unshift(d); d = dirOf(d); } need.forEach(x => { if (!b.can(x, 2)) throw new Sh(`tar: ${n}: Cannot mkdir: Permission denied`, 2); b.born(x); b.dirs.add(x); }); if (m[n] !== null) b.write(p.replace("//", "/"), m[n], false, "tar"); } return o.v ? join(names) : "";
@@ -365,9 +476,10 @@ const C = {
   stat: (b, a) => { oneOf(a, 1, "stat"); return each(a.filter(x => x[0] !== "-"), f => { const p = b.path(f); if (!b.has(p)) throw new Sh(`stat: cannot statx '${f}': No such file or directory`); const i = b.info(p); return `  File: ${f}\n  Size: ${i.size}\t${i.dir ? "directory" : "regular file"}\nAccess: (${i.perm.padStart(4, "0")}/${i.dir ? "d" : "-"}${permText(i.perm)})  Uid: ${i.owner}   Gid: ${i.group}\n`; }); },
   id: (b, a) => { const n = a.find(x => x[0] !== "-") || b.user, u = b.users[n]; if (a[0] === "-un") return n + "\n"; if (!u) throw new Sh(`id: '${n}': no such user`); return `uid=${u.uid}(${n}) gid=${u.uid}(${u.groups[0]}) groups=${u.groups.map((g, k) => (k ? 1100 + [...b.groups].indexOf(g) : u.uid) + `(${g})`).join(",")}\n`; },
   groups: (b, a) => { const n = a[0] || b.user; if (!b.users[n]) throw new Sh(`groups: '${n}': no such user`); return (a[0] ? n + " : " : "") + b.users[n].groups.join(" ") + "\n"; },
-  env: b => join(Object.entries(b.env).filter(([k]) => !/^\d/.test(k)).map(([k, v]) => k + "=" + v)), printenv: (b, a) => a[0] ? (!Object.hasOwn(b.env, a[0]) ? { code: 1 } : b.env[a[0]] + "\n") : C.env(b), export: (b, a) => { a.forEach(x => { const k = x.indexOf("="); if (k > 0) b.env[x.slice(0, k)] = x.slice(k + 1); }); return ""; }, unset: (b, a) => { a.forEach(x => delete b.env[x]); return ""; }, alias: (b, a) => { if (a.length) throw new Sh("this lab has no alias. Type the whole command."); return ""; }, set: () => "", sync: () => "", sleep: () => "",
+  env: b => join(Object.entries(b.env).filter(([k]) => !/^[\d@]/.test(k)).map(([k, v]) => k + "=" + v)), printenv: (b, a) => a[0] ? (!Object.hasOwn(b.env, a[0]) ? { code: 1 } : b.env[a[0]] + "\n") : C.env(b), export: (b, a) => { a.forEach(x => { const k = x.indexOf("="); if (k > 0) b.env[x.slice(0, k)] = x.slice(k + 1); }); return ""; }, unset: (b, a) => { a.forEach(x => delete b.env[x]); return ""; }, alias: (b, a) => { if (a.length) throw new Sh("this lab has no alias. Type the whole command."); return ""; }, set: (b, a) => { if (a[0] === "--") throw new Sh("set --: this lab doesn't know that. Use names for your values."); if (b.inS) for (const x of a) if (/^[-+]\w*e/.test(x)) b.stopE = x[0] === "-"; return ""; }, break: (b, a) => { if (!b.loop) throw new Sh("break: only meaningful in a `for', `while', or `until' loop"); b.jump = { k: "break", n: Math.min(b.loop, Math.max(1, +a[0] || 1)) }; return ""; }, continue: (b, a) => { C.break(b, a); b.jump.k = "continue"; return ""; },
+  read: (b, a) => { const [o, v] = opts("rsp:", a, "read"), io = b.io; if (!io) throw new Sh("read: in this lab a script can't wait for somebody who types. Use $1, or let it read a file: done < list.txt"); let e = io.t.indexOf("\n", io.p); const end = e < 0; if (end) e = io.t.length; let l = io.t.slice(io.p, e); io.p = end ? e : e + 1; if (!v.length) { b.let("REPLY", l); return { code: end ? 1 : 0 }; } const F = Object.hasOwn(b.env, "IFS") ? b.env.IFS : " \t\n", ws = /\s/.test(F), isF = c => F.includes(c); if (!o.r) l = l.replace(/\\(.)/g, "$1"); const trim = s => { let i = 0, k = s.length; while (i < k && ws && isF(s[i])) i++; while (k > i && ws && isF(s[k - 1])) k--; return s.slice(i, k); }; l = trim(l); v.forEach((n, i) => { let k = 0; if (i === v.length - 1) k = l.length; else while (k < l.length && !isF(l[k])) k++; b.let(n, l.slice(0, k)); l = trim(l.slice(k + (ws ? 0 : 1))); }); return { code: end ? 1 : 0 }; }, sync: () => "", sleep: () => "",
   history: b => join(b.hist.map((h, k) => String(k + 1).padStart(5) + "  " + h)), which: (b, a) => each(a, x => { if (!Object.hasOwn(C, x)) throw new Sh(""); return "/usr/bin/" + x + "\n"; }), man: (b, a) => { oneOf(a, 1, "man"); if (!MAN[a[0]]) throw new Sh(`No manual entry for ${a[0]}`, 16); return MAN[a[0]] + "\n"; },
-  bash: (b, a) => { const r = a.filter(x => x !== "-x" && x !== "-e"); if (r[0] === "-c") { b.inS++; let x; try { x = b.list(r[1] || ""); } finally { b.inS--; b.quit = false; } return { o: x.map(y => y.o || "").join(""), e: x.map(y => y.e || "").join(""), code: b.last }; } if (!r.length) return ""; return b.script(r[0], r.slice(1), true); }, sh: (b, a) => C.bash(b, a), source: (b, a) => C.bash(b, a),
+  bash: (b, a) => { if (a[0] === "-n" && a[1]) { b.compile(b.read(a[1], "bash")); return ""; } const r = a.filter(x => x !== "-x" && x !== "-e"); if (r[0] === "-c") { b.inS++; let x; try { x = b.list(r[1] || ""); } finally { b.inS--; b.quit = false; } return { o: x.map(y => y.o || "").join(""), e: x.map(y => y.e || "").join(""), code: b.last }; } if (!r.length) return ""; return b.script(r[0], r.slice(1), true); }, sh: (b, a) => C.bash(b, a), source: (b, a) => C.bash(b, a),
   nano: (b, a) => { const f = a.find(x => x[0] !== "-"); if (!f) throw new Sh("nano: give the name of a file"); const p = b.path(f); if (b.isDir(p) && !b.fs.has(p)) throw new Sh(`nano: ${f} is a directory`); if (!b.isDir(dirOf(p))) throw new Sh(`nano: directory '${dirOf(p)}' does not exist`); if (b.fs.has(p) && !b.can(p, 4)) throw new Sh(`nano: ${f}: Permission denied`); b.edit = { path: p, name: f, text: b.fs.get(p) || "", user: b.user, ro: !b.can(p, 2) }; return ""; }, vi: (b, a) => C.nano(b, a), vim: (b, a) => C.nano(b, a), sudoedit: (b, a) => C.sudo(b, ["nano", ...a]),
   sudo: (b, a, i) => {
     const rule = b.sudoers[b.user], all = b.sudoer(b.user); let as = "root";
@@ -379,7 +491,7 @@ const C = {
     return b.as(as, () => b.cmd(a, i));
   },
   su: (b, a) => { const n = a.find(x => x[0] !== "-") || "root"; if (!b.users[n]) throw new Sh(`su: user ${n} does not exist`); if (!b.root) throw new Sh("Password: \nsu: Authentication failure"); if (a.includes("-c")) { const x = b.as(n, () => b.list(a[a.indexOf("-c") + 1] || "")); return { o: x.map(y => y.o || "").join(""), e: x.map(y => y.e || "").join(""), code: b.last }; } b.become(n); return ""; },
-  exit: (b, a) => { if (b.inS) { b.quit = true; return { code: +a[0] || 0 }; } if (!b.who.length) return "You're in your own session. Use the Back button to leave the job.\n"; [b.user, b.cwd, b.host, b.env] = b.who.pop(); return "logout\n"; }, logout: b => C.exit(b, []),
+  exit: (b, a) => { if (b.inS) { b.quit = true; return { code: a.length ? +a[0] & 255 : b.last }; } if (!b.who.length) return "You're in your own session. Use the Back button to leave the job.\n"; [b.user, b.cwd, b.host, b.env] = b.who.pop(); return "logout\n"; }, logout: b => C.exit(b, []),
   ssh: (b, a) => { const [o, r] = opts("i:p:vo:", a, "ssh"), m = /^(?:(\S+)@)?(\S+)$/.exec(r[0] || ""); if (!m) throw new Sh("usage: ssh [-i identity_file] user@host", 255); const x = b.sc.ssh ? b.sc.ssh(b, m[1] || b.user, m[2], o.i ? b.path(o.i) : null) : undefined; if (x === undefined) throw new Sh(`ssh: Could not resolve hostname ${m[2]}: Name or service not known`, 255); if (typeof x === "string") throw new Sh(x, 255); b.become(x.user); b.host = x.host || b.host; if (r.length > 1) { const y = b.cmd(r.slice(1), ""); C.exit(b, []); return y; } return (x.motd || `Welcome to ${b.host}`) + "\n"; },
   useradd: (b, a, i, ad) => { const [o, r] = opts("mMs:G:g:d:c:u:r", short(a, { "create-home": "m", shell: "s", groups: "G", gid: "g", comment: "c", "home-dir": "d" }), "useradd"); b.needRoot("useradd: Permission denied.\nuseradd: cannot lock /etc/passwd; try again later."); const n = r[0]; oneOf(r, 1, "useradd"); if (!/^[a-z_][a-z0-9_-]*$/.test(n)) throw new Sh(`useradd: invalid user name '${n}'`); if (b.users[n]) throw new Sh(`useradd: user '${n}' already exists`, 9); const g = o.G ? o.G.split(",") : []; for (const x of [...g, ...(o.g ? [o.g] : [])]) if (!b.groups.has(x)) throw new Sh(`useradd: group '${x}' does not exist`, 6); b.users[n] = { uid: 1000 + Object.keys(b.users).length, groups: [o.g || n, ...g], home: "/home/" + n, shell: o.s || (ad ? "/bin/bash" : "/bin/sh") }; if (!o.g) b.groups.add(n); if (o.m || ad) { b.dirs.add("/home/" + n); b.meta["/home/" + n] = { owner: n, group: n, perm: "750" }; } else b.users[n].noHome = true; b.accounts(); return o.s && !SHELLS.test(o.s) ? { e: `useradd: Warning: missing or non-executable shell '${o.s}'\n`, code: 0 } : ""; },
   adduser: (b, a) => { const r = []; let sh = []; for (let k = 0; k < a.length; k++) { const x = a[k], m = /^--(gecos|comment|shell|ingroup|home|uid|gid)(=.*)?$/.exec(x); if (m) { const v = m[2] ? m[2].slice(1) : a[++k]; if (m[1] === "shell") sh = ["-s", v || ""]; } else if (x && x[0] !== "-") r.push(x); } if (r.length === 2) return C.usermod(b, ["-aG", r[1], r[0]]); b.needRoot("adduser: Only root may add a user or group to the system."); C.useradd(b, [...sh, ...r], "", true); return `info: Adding user \`${r[0]}' ...\ninfo: Creating home directory \`/home/${r[0]}' ...\n`; },
@@ -389,7 +501,7 @@ const C = {
   usermod: (b, a) => { const [o, r] = opts("aG:s:LUd:l:", short(a, { append: "a", groups: "G", shell: "s", lock: "L", unlock: "U" }), "usermod"); b.needRoot("usermod: Permission denied."); oneOf(r, 1, "usermod"); const u = b.users[r[0]]; if (!u) throw new Sh(`usermod: user '${r[0]}' does not exist`, 6); if (o.G) { const g = o.G.split(","); for (const x of g) if (!b.groups.has(x)) throw new Sh(`usermod: group '${x}' does not exist`, 6); if (o.a) g.forEach(x => { if (!u.groups.includes(x)) u.groups.push(x); }); else { if (u.groups.length > 1) b.note("usermod -G without -a takes away all other groups. Use -aG.", 10); u.groups = [u.groups[0], ...g]; } } if (o.s) u.shell = o.s; if (o.L) u.locked = true; if (o.U) u.locked = false; b.accounts(); return ""; },
   gpasswd: (b, a) => { b.needRoot("gpasswd: Permission denied."); const [k, n, g] = a; if (!/^-[adM]$/.test(k || "") || !g) throw new Sh("Usage: gpasswd -a user group, gpasswd -d user group, or gpasswd -M user1,user2 group", 2); if (k === "-M") { const l = (n || "").split(",").filter(Boolean); if (!b.groups.has(g)) throw new Sh(`gpasswd: group '${g}' does not exist in /etc/group`); const x = l.find(u => !b.users[u]); if (x) throw new Sh(`gpasswd: user '${x}' does not exist`); for (const [u, y] of Object.entries(b.users)) if (y.groups[0] !== g) y.groups = [...y.groups.filter(q => q !== g), ...(l.includes(u) ? [g] : [])]; b.accounts(); return ""; } if (!b.users[n]) throw new Sh(`gpasswd: user '${n}' does not exist`); if (k === "-a") return C.usermod(b, ["-aG", g, n]); b.users[n].groups = b.users[n].groups.filter(x => x !== g); b.accounts(); return `Removing user ${n} from group ${g}\n`; },
   passwd: (b, a) => { const n = a.find(x => x[0] !== "-") || b.user; if (n !== b.user) b.needRoot("passwd: You may not view or modify password information for " + n + "."); if (!b.users[n]) throw new Sh(`passwd: user '${n}' does not exist`); if (a.includes("-l")) b.users[n].locked = true; else b.users[n].pw = true; return "passwd: password updated successfully (the lab picked a strong one)\n"; },
-  getent: (b, a) => { const [k, n] = a; if (k === "hosts") { const l = lines(b.fs.get("/etc/hosts")).map(x => x.replace(/#.*/, "").trim().split(/\s+/)).find(x => x.slice(1).includes(n)), ip = l ? l[0] : b.dns[n]; return ip ? `${ip.padEnd(15)} ${n}\n` : { code: 2 }; } if (k === "passwd") return join(Object.entries(b.users).filter(([u]) => !n || u === n).map(([u, x]) => `${u}:x:${x.uid}:${x.uid}::${x.home}:${x.shell || "/bin/bash"}`)); if (k === "group") return join([...b.groups].filter(g => !n || g === n).map(g => `${g}:x:${1100 + [...b.groups].indexOf(g)}:${Object.keys(b.users).filter(u => b.users[u].groups.indexOf(g) > 0).join(",")}`)); throw new Sh("usage: getent hosts|passwd|group [name]"); },
+  getent: (b, a) => { const [k, n] = a; if (k === "hosts") { const l = lines(b.fs.get("/etc/hosts")).map(x => x.replace(/#.*/, "").trim().split(/\s+/)).find(x => x.slice(1).includes(n)), ip = l ? l[0] : b.dns[n]; return ip ? `${ip.padEnd(15)} ${n}\n` : { code: 2 }; } if ((k === "passwd" && n && !Object.hasOwn(b.users, n)) || (k === "group" && n && !b.groups.has(n))) return { code: 2 }; if (k === "passwd") return join(Object.entries(b.users).filter(([u]) => !n || u === n).map(([u, x]) => `${u}:x:${x.uid}:${x.uid}::${x.home}:${x.shell || "/bin/bash"}`)); if (k === "group") return join([...b.groups].filter(g => !n || g === n).map(g => `${g}:x:${1100 + [...b.groups].indexOf(g)}:${Object.keys(b.users).filter(u => b.users[u].groups.indexOf(g) > 0).join(",")}`)); throw new Sh("usage: getent hosts|passwd|group [name]"); },
   systemctl: (b, a) => {
     const now = a.includes("--now"), r = a.filter(x => x[0] !== "-"), sub = r[0], names = r.slice(1).map(svcName);
     if (sub === "daemon-reload") { b.needRoot("Failed to reload daemon: Access denied"); return ""; } if (!sub || sub === "list-units" || sub === "list-unit-files" || a.includes("--failed")) { const f = a.includes("--failed"); return "UNIT                 LOAD   ACTIVE   SUB\n" + join(Object.entries(b.svc).filter(([, s]) => !f || s.failed).map(([n, s]) => `${(n + ".service").padEnd(20)} loaded ${s.on ? "active   running" : s.failed ? "failed   failed" : "inactive dead"}   ${s.desc}`)); } if (!names.length) throw new Sh("Too few arguments."); const codes = [];
@@ -426,7 +538,7 @@ const C = {
   },
   crontab: (b, a, i) => { if (a[a.length - 1] === "-u") throw new Sh("crontab: option requires an argument -- 'u'"); const u = a.includes("-u") ? a[a.indexOf("-u") + 1] : b.user, p = "/var/spool/cron/crontabs/" + u; if (u !== b.user) b.needRoot("must be privileged to use -u"); if (!b.users[u]) throw new Sh(`crontab: user '${u}' unknown`); if (a.includes("-l")) { if (!b.fs.has(p)) throw new Sh("no crontab for " + u); return b.fs.get(p); } if (a.includes("-r")) { b.fs.delete(p); return ""; } if (a.includes("-e")) { b.edit = { path: p, name: "crontab", text: b.fs.get(p) || "# minute hour day month weekday command\n", user: "root", owner: u }; return ""; } const f = a.filter((x, k) => x !== "-u" && a[k - 1] !== "-u")[0]; if (!f) throw new Sh("usage: crontab -l | crontab -e"); const t = f === "-" ? i : b.read(f, "crontab"), x = lines(t).findIndex(l => l.trim() && !/^\s*(#|\w+\s*=|@\w+\s+\S|([\d*,/\-a-z]+\s+){5}\S)/i.test(l)); if (x >= 0) throw new Sh(`"${f}":${x + 1}: bad minute\nerrors in crontab file, can't install.`); b.save({ path: p, user: "root", owner: u }, t); return ""; },
   curl: (b, a) => { const [o, r] = opts("sSkLIivfo:H:X:d:u:m:", a, "curl"), u = r[0]; if (!u) throw new Sh("curl: (2) no URL specified", 2); const m = /^(?:(https?):\/\/)?([^/:]+)(?::(\d+))?(\/.*)?$/.exec(u); if (!m) throw new Sh("curl: (3) URL rejected", 3); const port = +(m[3] || (m[1] === "https" ? 443 : 80)), host = m[2], own = ["localhost", "127.0.0.1", b.host, b.sc.ip].includes(host); let t; if (b.sc.curl) t = b.sc.curl(b, { host, port, path: m[4] || "/", own }); if (t === undefined && own) { const s = Object.values(b.svc).find(x => x.on && x.web && (typeof x.port === "function" ? x.port(b) : x.port) === port), p = b.proc.find(x => x.port === port && x.web); t = s ? s.web(b, m[4] || "/") : p ? p.web : undefined; } if (t === undefined) { if (!own) throw new Sh(`curl: (6) Could not resolve host: ${host}`, 6); throw new Sh(`curl: (7) Failed to connect to ${host} port ${port} after 0 ms: Couldn't connect to server`, 7); } const x = typeof t === "string" ? { code: "200 OK", body: t } : t; if (x.err) throw new Sh(x.err, 28); return o.I ? `HTTP/1.1 ${x.code}\nServer: nginx\n` : x.body.replace(/\n?$/, "\n"); }, wget: (b, a, i) => C.curl(b, a.filter(x => !/^-/.test(x)), i),
-  test: (b, a) => { let no = false; while (a[0] === "!") { no = !no; a = a.slice(1); } const [x, y, z] = a, p = b.path(y), num = { "-eq": (m, n) => m === n, "-ne": (m, n) => m !== n, "-gt": (m, n) => m > n, "-lt": (m, n) => m < n, "-ge": (m, n) => m >= n, "-le": (m, n) => m <= n }, one = { "-e": () => b.has(p), "-f": () => b.fs.has(p), "-d": () => b.isDir(p) && !b.fs.has(p), "-s": () => b.fs.has(p) && !!b.fs.get(p), "-r": () => b.has(p) && b.can(p, 4), "-w": () => b.has(p) && b.can(p, 2), "-x": () => b.has(p) && b.can(p, 1), "-n": () => !!y, "-z": () => !y }; let ok; if (a.length < 2) ok = !!x; else if (a.length === 2 && Object.hasOwn(one, x)) ok = one[x](); else if (a.length === 3 && /^(=|==|!=)$/.test(y)) ok = (x === z) === (y !== "!="); else if (a.length === 3 && Object.hasOwn(num, y)) ok = num[y](+x, +z); else throw new Sh("test: this lab knows one test at a time, such as [ -f file ]", 2); return { code: ok !== no ? 0 : 1 }; },
+  test: (b, a) => { let no = false; while (a[0] === "!") { no = !no; a = a.slice(1); } const [x, y, z] = a, p = b.path(y), num = { "-eq": (m, n) => m === n, "-ne": (m, n) => m !== n, "-gt": (m, n) => m > n, "-lt": (m, n) => m < n, "-ge": (m, n) => m >= n, "-le": (m, n) => m <= n }, one = { "-e": () => b.has(p), "-f": () => b.fs.has(p), "-d": () => b.isDir(p) && !b.fs.has(p), "-s": () => b.fs.has(p) && !!b.fs.get(p), "-r": () => b.has(p) && b.can(p, 4), "-w": () => b.has(p) && b.can(p, 2), "-x": () => b.has(p) && b.can(p, 1), "-n": () => !!y, "-z": () => !y }; let ok; if (a.length < 2) ok = !!x; else if (a.length === 2 && Object.hasOwn(one, x)) ok = one[x](); else if (a.length === 3 && /^(=|==|!=)$/.test(y)) ok = (x === z) === (y !== "!="); else if (a.length === 3 && Object.hasOwn(num, y)) { for (const v of [x, z]) if (!/^\s*[-+]?\d+\s*$/.test(v)) throw new Sh(`[: ${v}: integer expression expected`, 2); ok = num[y](+x, +z); } else if (a.length === 2) throw new Sh(`[: ${x}: unary operator expected`, 2); else if (a.length > 3 && !a.some(v => /^(-a|-o|&&|\|\|)$/.test(v))) throw new Sh("[: too many arguments", 2); else throw new Sh("test: this lab knows one test at a time, such as [ -f file ]", 2); return { code: ok !== no ? 0 : 1 }; },
   "[": (b, a) => { if (a[a.length - 1] !== "]") throw new Sh("[: missing `]'", 2); return C.test(b, a.slice(0, -1)); },
   seq: (b, a) => { const n = a.map(Number), [f, s, t] = n.length > 2 ? n : n.length > 1 ? [n[0], 1, n[1]] : [1, 1, n[0]]; if (!n.length || n.some(isNaN) || !s || Math.abs((t - f) / s) > 1e4) throw new Sh("seq: give one, two or three numbers, for example: seq 1 5"); const o = []; for (let x = f; s > 0 ? x <= t : x >= t; x += s) o.push(String(x)); return join(o); },
   who: b => `${b.who.length ? b.who[0][0] : b.user}    pts/0        2026-12-05 09:02 (10.0.4.12)\n`, w: b => C.who(b),
@@ -438,6 +550,6 @@ const C = {
   reboot: b => { b.needRoot("Call to Reboot failed: Access denied"); b.boot(); return `The server restarts ...\nWelcome back on ${b.host}.\n`; }, shutdown: (b, a) => { if (a.includes("-r")) return C.reboot(b); throw new Sh("Nobody can press the power button of this server today. Use reboot."); }
 };
 // What an editor does when it saves
-Box.prototype.save = function (e, text) { text = text.replace(/\r\n/g, "\n"); if (text && !text.endsWith("\n")) text += "\n"; this.as(e.user, () => this.write(e.path, text, false, "nano")); if (e.owner) this.meta[e.path] = { owner: e.owner, group: "crontab", perm: "600" }; };
+Box.prototype.save = function (e, text) { text = text.replace(/\r\n/g, "\n"); if (text && !text.endsWith("\n")) text += "\n"; this.as(e.user, () => this.write(e.path, text, false, "nano")); if (e.owner) this.meta[e.path] = { owner: e.owner, group: "crontab", perm: "600" }; return GUIDE(this, GUIDE.SAVED, "", ""); };
 return { open: sc => new Box(sc), BIN, GZ, TAR, b64, MAN, names: Object.keys(C) };
 })();

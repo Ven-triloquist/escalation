@@ -21,6 +21,10 @@ jobs:
       - run: node tools/test-content.mjs
       - run: node tools/test-linux.mjs
       - run: node tools/test-net.mjs
+      - run: node tools/test-bash.mjs
+      - run: node tools/test-code.mjs
+      - run: node tools/test-cmd.mjs
+      - run: node tools/test-guide.mjs
       - run: node tools/playtest/run.mjs
 
   windows:
@@ -38,6 +42,10 @@ jobs:
         shell: pwsh
         run: |
           foreach ($f in Get-ChildItem web/*.js) { node --check $f; if ($LASTEXITCODE) { exit 1 } }
+
+      - name: Practice Command Prompt acts like the real one
+        shell: pwsh
+        run: node tools/test-cmd.mjs
 
       - name: Read version
         id: ver

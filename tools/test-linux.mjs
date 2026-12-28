@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { WAY, FIX } from "./linux-answers.mjs";
 globalThis.window = globalThis; window.GAME = {};
-for (const f of ["ps", "linux", "linuxjobs"]) await import(new URL(`../web/${f}.js`, import.meta.url));
+for (const f of ["ps", "guide", "linux", "linuxjobs"]) await import(new URL(`../web/${f}.js`, import.meta.url));
 let bad = 0; const no = m => { bad++; console.log("WRONG " + m); };
 const say = (b, l) => { if (!Array.isArray(l)) return b.run(l).map(x => x.t).join("\n"); b.run(l[0]); b.save(b.edit, l[1]); return ""; };
 const L = GAME.linux, PW = "kettle42";
@@ -173,4 +173,6 @@ if (!real) no("no bash to compare with"); else {
 // A pattern that would run forever stops quickly
 const t = Date.now(), b = LX.open({ user: "u", home: "/home/u", files: { "/home/u/x": "a".repeat(60) + "!\n" } }); say(b, "grep -E '(a+)+$' x"); say(b, "sed -E 's/(a|a)*b/x/' x"); if (Date.now() - t > 3000) no("a pattern runs too long");
 for (const l of ["(", ")", "'", "\"", "|", "ls |", "> ", "ls >", "$(", "`ls`", "cat <<x", "a=1 b", "echo ${", "sed", "awk", "tar", "find -exec", "chmod x y", "sudo", "sudo -u", "ssh", "kill x", "uniq -z", "cut -f", "constructor", "__proto__", "toString", "curl", "ping", "crontab", "systemctl", "head -n x one", "sort -k", "; ;", "&& ls"]) try { say(LX.open({ user: "u", home: "/home/u", sudo: { u: "ALL" } }), l); } catch (e) { no(`the lab itself breaks on: ${l}  ${e.message}`); }
+for (const [k, l, re] of [[4, ["sudo sed -i 's/UUID=7d20-b3e1/UUID=7d20-c4f7/; /data/s/defaults/defaults,noauto/' /etc/fstab", "sudo mount /data"], /noauto|restart/], [1, ["sudo sed -i 's/db.contoso.local/10.0.0.88/' /etc/planning/app.conf", "sudo systemctl restart planning"], /name/], [9, [...SCRIPT(TARLINE), ["sudo crontab -e", "30 2 * * * " + TARLINE.replace("%F", "\\%F")]], /doesn't start your script/]]) { const m = other(k, l); if (!re.test(m)) no(`the wrong reason (${k}): ${m}`); }
+{ const b = LX.open(L.build[1]()); for (const [c, w] of [["echo $PWD", "/home/admin"], ["echo err >&2 | wc -l", "err\n0"], ["let n=2+3; echo $n", "5"], ["expr 4 \\* 2", "8"], ["shift", "shift: that's a real command, but this lab doesn't know it. There's another way."]]) if (say(b, c).trim() !== w) no(`${c} says ${say(b, c)}`); }
 console.log(bad ? `${bad} problems` : "All Linux checks passed"); process.exitCode = bad ? 1 : 0;
