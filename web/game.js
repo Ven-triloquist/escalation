@@ -471,7 +471,7 @@ const PAGES = {
   },
   progress: () => {
     const nJobs = allJobs.filter(j => passed(j.id)).length, nEx = G.stages.filter((s, i) => examPassed(i)).length, tk = S.stats.tickets;
-    return `<section class="card"><h2>${esc(G.ranks[allDone() ? N : curStage()])}</h2>${meter(nJobs + nEx, allJobs.length + N, "The whole way to full administrator")}<p>${allDone() ? nJobs < allJobs.length ? `${nJobs} of ${allJobs.length} jobs passed. The new ones are extra.` : "Every job and every exam passed." : `${nJobs + nEx} of ${allJobs.length + N} steps to full administrator: every job and every exam counts as one step.`}</p><p class="muted">L1, L2 and L3 in your job title are the support lines of real IT: L1 answers the first call, L2 takes what L1 can't solve, L3 the hardest. They are not the stage numbers.</p>
+    return `<section class="card"><h2>${esc(G.ranks[allDone() ? N : curStage()])}</h2>${meter(nJobs + nEx, allJobs.length + N, "The whole way to full administrator")}<p>${allDone() ? nJobs < allJobs.length ? `${nJobs} of ${allJobs.length} jobs passed. The new ones are extra.` : "Every job and every exam passed." : `${nJobs + nEx} of ${allJobs.length + N} steps to full administrator: every job and every exam counts as one step.`}</p><p class="muted">L1, L2 and L3 in some job titles are the support lines of real IT: L1 answers the first call, L2 takes what L1 can't solve, L3 the hardest. They are not the stage numbers.</p>
         ${nJobs || nEx || tk ? `<div class="stats"><div><b>${nJobs}</b><span>of ${allJobs.length} jobs passed</span></div><div><b>${nEx}</b><span>of ${N} exams passed</span></div><div><b>${S.xp.toLocaleString("en")}</b><span>XP from your best scores</span></div><div><b>${tk ? Math.round(S.stats.sla / tk * 100) + "%" : "–"}</b><span>${tk ? `of ${tk} live tickets closed in time` : "no live tickets yet"}</span></div></div>` : `<p class="muted">Your scores appear here after your first job.</p>`}</section>
       <section class="card"><h2>Certificates</h2><ul class="certs">${G.stages.map((s, i) => `<li class="${examPassed(i) ? "got" : ""}"><b>${esc(s.cert)}</b><span>${examPassed(i) ? "Passed: " + S.exams[i] : S.exams[i] != null ? `Best ${S.exams[i]}, not passed` : "Not yet"}</span></li>`).join("")}</ul></section>
       ${examPassed(0) || labCount() ? `<section class="card"><h2>${OUTSIDE}</h2><p class="muted">You don't need this: everything you have to know is in the game. It's for those who also like to work with real equipment.${labCount() ? ` You did ${labCount()} so far.` : ""}</p>${outBtn}</section>` : ""}`;
@@ -976,7 +976,7 @@ function shift(el, done, rnd) {
   if (rnd) deck = { id: "shift", k: pick([...G.shiftTickets.keys()], 6, rnd) }; // the daily shift: rnd is seeded, the same tickets for everyone
   const pool = demo ? [COACH.ticket] : rnd ? deck.k.map(k => G.shiftTickets[k]) : deal("shift", G.shiftTickets, 6);
   const q = []; let sel = null, t = 0, next = 22, paused = false, results = [];
-  el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">In time 0</span><button class="mini" id="shPause">Pause</button></div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
+  el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">In time 0</span>${demo ? "" : '<button class="mini" id="shPause">Pause</button>'}</div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
   const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   const spawn = () => {
     if (q.length === pool.length) return;
@@ -994,7 +994,7 @@ function shift(el, done, rnd) {
     more();
   };
   // On a phone the queue is one row that scrolls sideways: say when open tickets are out of view, so none waits unseen.
-  const more = () => { const Q = $(".queue", el); if (!Q) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); } const r = Q.getBoundingClientRect(), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return x.left >= r.right - 8 || x.right <= r.left + 8; }).length; m.textContent = n ? `${n} open ticket${n > 1 ? "s" : ""} out of view in this row: swipe it sideways.` : ""; };
+  const more = () => { const Q = $(".queue", el); if (!Q || !Q.isConnected) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); const r = () => Q.isConnected ? more() : removeEventListener("resize", r); addEventListener("resize", r); } const r = Q.getBoundingClientRect(), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return x.left >= r.right - 8 || x.right <= r.left + 8; }).length; m.textContent = n ? `${n} open ticket${n > 1 ? "s" : ""} out of view in this row: swipe it sideways.` : ""; };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
     $$(".qt", el).forEach((b, i) => {
@@ -1010,10 +1010,10 @@ function shift(el, done, rnd) {
     tick();
   }, 1000);
   cleanup = () => clearInterval(timer);
-  $("#shPause", el).onclick = e => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; $(".desk", el).classList.toggle("held", paused); $(".shbar", el).classList.toggle("held", paused); };
+  if (!demo) $("#shPause", el).onclick = e => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; $(".desk", el).classList.toggle("held", paused); $(".shbar", el).classList.toggle("held", paused); };
   const drawDesk = () => {
     const d = $(".desk", el), k = q[sel];
-    if (!k) { d.innerHTML = `<div class="card"><h3>Your desk</h3><p class="muted">Pick a ticket from the queue. New ones keep coming in, so watch the clocks.</p></div>`; return; }
+    if (!k) { d.innerHTML = `<div class="card"><h3>Your desk</h3><p class="muted">Pick a ticket from the queue.${demo ? "" : " New ones keep coming in, so watch the clocks."}</p></div>`; return; }
     if (k.st === "new") {
       d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><div class="field"><h4>Priority: how many people, and how much hurry?</h4><div class="prio">${PR.map(p => choice(`data-p="${p}"`, `${p} ${G.prio[p][0]}`, `${G.prio[p][1]} Close within ${fmt(SLA[p])}.`)).join("")}</div></div>`;
       $$(".pill", d).forEach(b => b.onclick = () => {
@@ -1024,7 +1024,7 @@ function shift(el, done, rnd) {
       return;
     }
     if (k.st === "work") {
-      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><p class="muted" style="margin:10px 0">${esc(k.prioMsg)} Every action takes time from its clock.</p><div class="cw"></div>`;
+      d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><div class="fb ${k.prioPts === 20 ? "good" : "bad"}" style="margin:10px 0">${k.prioPts === 20 ? "✓" : "✗"} ${esc(k.prioMsg)}</div><p class="muted">Every action takes time from its clock.</p><div class="cw"></div>`;
       runCase($(".cw", d), k, s => { k.cs = s; k.st = "note"; setTimeout(() => { drawQueue(); drawDesk(); if (q[sel] === k) see(d); }, 700); }, { state: k.cs || (k.cs = { used: [], bad: [], log: {}, time: 0, wrong: 0, viol: false, over: false }), noNote: true, onCost: c => { k.extra += c * 4; tick(); } });
       return;
     }
@@ -1618,7 +1618,7 @@ function shell(el, job, done) {
       ${`<div class="ted" hidden></div><div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${pc ? '<button class="sw" data-k="tab" aria-label="Finish the name">Tab</button>' : ""}${(pc || win ? ["\\", '"', "*", "/", ">", "|", "%", ":", "."] : ps ? ["|", "-", "$", "{", "}", "(", ")", '"', "*", ".", "_", "="] : job.id === "bashscript" ? ["$", '"', "[", "]", ";", "(", ")", "=", "|", ">"] : ["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"]).map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>`}
       <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button>${nix || ps ? '<button class="btn ghost" id="tAgain">Start over</button>' : ""}</div><div class="nx"></div>`;
     const out = $("#tOut", el), inp = $("#tIn", el);
-    setTimeout(() => { if (!out.isConnected) return; const over = $("#tForm", el).getBoundingClientRect().bottom + 12 - innerHeight; if (over > 0 && scrollY < 5 && out.offsetHeight - over >= 110) { out.style.height = out.offsetHeight - over + "px"; addEventListener("resize", () => out.style.height = "", { once: true }); } }, 60); // a long task text: the black window gets lower, so the typing line is on the first screen
+    setTimeout(() => { if (!out.isConnected) return; const over = $("#tForm", el).getBoundingClientRect().bottom + 12 - innerHeight; if (over > 0 && scrollY < 5) { const h = Math.min(out.offsetHeight, Math.max(110, out.offsetHeight - over)); if (h < out.offsetHeight) { out.style.height = h + "px"; addEventListener("resize", () => out.style.height = "", { once: true }); } const left = $("#tForm", el).getBoundingClientRect().bottom + 12 - innerHeight; if (left > 0) scrollBy(0, left); /* a short screen: the rest by scrolling */ } }, 60); // a long task text: the black window gets lower, so the typing line is on the first screen
     new ResizeObserver(() => steps ? showStep(out) : newest(out)).observe(out); // the keyboard makes the window smaller: keep the newest answer in view
     const whole = x => esc(x).replace(/\S*-\w\S*/g, m => `<span>${m.replace(/\w?-\w/g, "<i>$&</i>")}</span>`); // -Descending and Sort-Object stay in one piece
     const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (steps && /^(sys|okl)$/.test(cls)) d.innerHTML = whole(t); else d.textContent = t; out.appendChild(d); if (steps) showStep(out); else newest(out); };
@@ -2041,7 +2041,7 @@ const knowRow = ([w, m]) => `<div><dt${/\?$/.test(w) ? ' class="qm"' : /^([a-z]|
 const knowParts = (k, what = "Read part") => { const n = k.length > 8 ? Math.ceil(k.length / 6) : 1, z = Math.ceil(k.length / n); // a long lesson comes in small parts, one after the other
   return Array.from({ length: n }, (_, i) => `${i ? `<button class="btn ghost kmore"${i > 1 ? " hidden" : ""}>${what} ${i + 1} of ${n}</button>` : ""}<dl${i ? " hidden" : ""}>${k.slice(i * z, i * z + z).map(knowRow).join("")}</dl>`).join(""); };
 document.addEventListener("click", e => { const b = e.target.closest(".kmore"); if (b) { const d = b.nextElementSibling; d.hidden = false; if (d.nextElementSibling?.matches(".kmore")) d.nextElementSibling.hidden = false; b.remove(); } }); // only the next part's button shows
-const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4>${knowParts(L.know)}<h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>${L.also ? `<h4>Also in the exam</h4><p>The exam asks about this too. Some of it also helps in the job.</p>${knowParts(L.also, "Read more of Also in the exam: part")}` : ""}`;
+const briefing = L => `<p>${esc(L.why)}</p><h4>What you need to know</h4>${knowParts(L.know)}<h4>How a professional does it</h4><ol>${L.steps.map(s => `<li>${cmdText(s)}</li>`).join("")}</ol>${L.also ? `<h4>Also in the exam</h4><p>The exam asks about this too. Some of it also helps in the job.</p>${knowParts(L.also, "Read more of Also in the exam: part")}` : ""}`;
 const link = (t, u) => esc(t) + (u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace("www.", ""))}</a>` : "");
 // Three real tasks per skill. Their keys in the save: id, id:2 and id:3 (the first one existed before the other two).
 const labKeys = id => [id, id + ":2", id + ":3"], LABS = ["Try it", "Build it", "Show it"], OUTSIDE = "Practise outside the game", outBtn = `<button class="btn ghost" id="readyGo">See the ideas</button>`;

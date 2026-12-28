@@ -144,12 +144,12 @@ a.btn{display:inline-block;text-decoration:none;line-height:1.4}
 .ans.good{background:var(--okbg);border-color:var(--ok)}
 .ans.bad{background:var(--redbg);border-color:var(--red)}
 .shift{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:16px}.qmore{display:none}
-@media(max-width:640px){.shift{grid-template-columns:minmax(0,1fr)}.shift .queue{grid-auto-flow:column;grid-auto-columns:minmax(210px,72%);overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.shift .queue .qt{scroll-snap-align:start}.qmore{display:block;min-height:1.5em;margin:2px 0 6px;font-size:14px}}
+@media(max-width:640px){.shift{grid-template-columns:minmax(0,1fr)}.shift .queue{grid-auto-flow:column;grid-auto-columns:minmax(210px,72%);overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.shift .queue .qt{scroll-snap-align:start}.qmore{display:block;margin:2px 0 6px;font-size:14px}.qmore:empty{display:none}}
 .shbar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:12px;font-weight:600}
 .shbar span{white-space:nowrap}
 .queue{display:grid;gap:10px;align-content:start}
 .qt{text-align:left;border:0;width:100%;min-height:44px}
-.qt.sel{outline:3px solid var(--blueink);outline-offset:2px}
+.qt.sel{outline:3px solid var(--blueink);outline-offset:2px}.queue .qt.sel{outline-offset:-3px}.queue .qt.aim{outline:4px solid var(--blueink)!important;outline-offset:-4px;box-shadow:inset 0 0 0 8px var(--blue)!important}
 .qt{--focus:var(--blueink)}.qt.closed .tag:not(.p1){background:var(--mut);color:var(--panel)}.qt.closed{background:var(--panel);color:var(--mut);box-shadow:none}.qt.closed .who{opacity:1}.qt.closed .bar{background:var(--line)}.qt.closed .bar i:not(.late){background:var(--mut)}
 .qt .row{margin-top:6px;justify-content:space-between}
 @media(max-width:640px){ /* one line per ticket, so the desk stays on screen */

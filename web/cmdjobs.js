@@ -83,7 +83,7 @@ const look = [() => guided({ title: "Look around", files: { [D + "letter.txt"]: 
   brief: "This is the PC of Kim. You type a command, press Enter, and the PC answers. Nothing can break here, so try whatever you like.",
   why: "dir to look, cd to walk. You'll use those two more than all others together.",
   steps: [
-    ["The line starts with C:\\Users\\kim> That's the folder you're in. Look what's in it: type `dir` and press Enter.", ran(/^dir\b/i), "dir    Type these three letters, then press Enter.", "Every line with <DIR> is a folder. The others are files."],
+    ["The line starts with the folder you're in: `C:\\Users\\kim>`. Look what's in it: type `dir` and press Enter.", ran(/^dir\b/i), "dir    Type these three letters, then press Enter.", "Every line with <DIR> is a folder. The others are files."],
     ["You saw a folder Documents. Go into it: cd Documents", at(P), "cd Documents", "cd means change directory. Directory is an old word for folder. See how the line now starts with C:\\Users\\kim\\Documents>"],
     ["Look what's in this folder.", (b, l, o, e) => at(P)(b) && ran(/^dir\b/i)(b, l, o, e), "dir    The same command as in the first step.", "One file, letter.txt, and one folder, Work.", b => at(P)(b) ? "" : "You left Documents. Go back with cd C:\\Users\\kim\\Documents"],
     ["Make a mistake on purpose: type dri", (b, l, o, e) => /not recognized/.test(e), "dri", "\"Not recognized\" means: I don't know this command. It's nearly always a typing mistake. Nothing breaks."],
