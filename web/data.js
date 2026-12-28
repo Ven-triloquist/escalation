@@ -191,7 +191,7 @@ const triageItems = [
   { text: "Can I get Visio installed? I need it next month.", p: "P4", r: "Fix at L1", why: "A standard software request with no urgency." },
   { text: "Printer on floor 3 says paper jam. Floor 2 printer works fine.", p: "P4", r: "Fix at L1", why: "There is a workaround (another printer), so impact is low." },
   { text: "Customer web shop is down. Orders are failing.", p: "P1", r: "Server team", why: "Customers and revenue are affected right now. Top priority." },
-  { text: "Wi-Fi in meeting room B keeps dropping. Cable works.", p: "P3", r: "Network team", why: "Annoying with a workaround, and the cause is in the network layer." },
+  { text: "Wi-Fi in meeting room B keeps dropping. Every meeting there gets interrupted.", p: "P3", r: "Network team", why: "A few people at a time are held up, and Wi-Fi belongs to the Network team." },
   { text: "The CEO's laptop won't boot and the board meeting starts in 1 hour.", p: "P2", r: "Fix at L1", why: "One user, but the deadline is hard. Hand over a loaner laptop now and repair later." },
   { text: "Nobody in the Utrecht office can get online. Wired and Wi-Fi, all 60 desks.", p: "P1", r: "Network team", why: "A whole site can't work. Confirm the scope with a second caller, then raise a major incident with the Network team." },
   { text: "Lots of people say they get MFA prompts they didn't start, and two of them tapped Approve.", p: "P1", r: "Security", why: "Several accounts may be taken over right now. Security leads, and the approved sessions get revoked straight away." },
@@ -199,9 +199,9 @@ const triageItems = [
   { text: "Teams calls keep freezing for everyone on floor 4. Other floors are fine.", p: "P2", r: "Network team", why: "A whole floor is degraded but can still chat and phone. Many users, so it's urgent, but not a full outage." },
   { text: "My work laptop was stolen from my car last night. It had customer files on it.", p: "P2", r: "Security", why: "A possible data breach. Security checks encryption, wipes the device and revokes sessions. One user, but the risk is high." },
   { text: "The file server is really slow for everyone since this morning. Files open, but it takes a minute.", p: "P2", r: "Server team", why: "Everyone is affected but can still work. High impact, a workaround of sorts, so P2 for the Server team." },
-  { text: "Outlook on my laptop doesn't show the Marketing shared mailbox anymore. It still works in Outlook on the web.", p: "P3", r: "Fix at L1", why: "One user with a working alternative. A standard L1 fix in Outlook." },
+  { text: "Outlook on my laptop doesn't show the Marketing shared mailbox anymore. I answer customers from there.", p: "P3", r: "Fix at L1", why: "One person is held up. You can repair this in Outlook yourself." },
   { text: "Excel crashes every time I open the budget sheet. Other files open fine.", p: "P3", r: "Fix at L1", why: "One user, part of their work blocked. L1 can try safe mode, add-ins and a repair first." },
-  { text: "Since the switch in the HR corridor was replaced, two desks have no network on the wall port. They use Wi-Fi for now.", p: "P3", r: "Network team", why: "Two users with a workaround, but the fault sits in the new switch, so the Network team fixes it." },
+  { text: "Since the switch in the HR corridor was replaced, two desks have no network on the wall port. Two people have to work somewhere else.", p: "P3", r: "Network team", why: "Two people are held up. The fault sits in the new switch, so the Network team fixes it." },
   { text: "How do I set an out of office reply in Outlook? I'm on leave from next week.", p: "P4", r: "Fix at L1", why: "A how-to question with no impact and no urgency. Answer it or send the KB article." },
   { text: "Can we get a second monitor for the new intern? She starts in three weeks.", p: "P4", r: "Fix at L1", why: "A standard request with plenty of lead time." },
   { text: "Could the canteen Wi-Fi reach the terrace too? Would be nice for summer.", p: "P4", r: "Network team", why: "A nice-to-have improvement. Nothing is broken, and only the Network team can plan new access points." }
@@ -210,7 +210,7 @@ const triageItems = [
 const prio = { P1: ["Critical", "Everyone, a whole department or all customers can't work."], P2: ["High", "Many people work badly, one person can't wait, or it's a security risk."], P3: ["Normal", "One or a few people are held up, but it can wait its turn."], P4: ["Low", "A question, a wish, or a small thing with an easy way around it."] };
 const triageFields = [
   { key: "p", label: "Priority: how many people, and how much hurry?", opts: ["P1", "P2", "P3", "P4"], near: true, name: Object.fromEntries(Object.entries(prio).map(([k, v]) => [k, `${k} ${v[0]}`])), say: Object.fromEntries(Object.entries(prio).map(([k, v]) => [k, v[1]])) },
-  { key: "r", label: "Who solves it?", opts: ["Fix at L1", "Network team", "Server team", "Security"], say: { "Fix at L1": "You, at the service desk. L1 means level 1, the first line.", "Network team": "Cables in the wall, switches, Wi-Fi and internet.", "Server team": "Shared drives, websites and programs for the whole company.", Security: "Stolen, hacked, or a password in the wrong hands." } }
+  { key: "r", label: "Who solves it?", opts: ["Fix at L1", "Network team", "Server team", "Security"], say: { "Fix at L1": "You, at the service desk. L1 means level 1, the first line.", "Network team": "Network cables, switches, Wi-Fi and internet.", "Server team": "Shared drives, the web shop, payroll and other company programs.", Security: "Stolen, hacked, or a password in the wrong hands." } }
 ];
 
 const skillsQuiz = [
@@ -250,7 +250,7 @@ const shiftTickets = [
       { t: "Reset her password once more and try again", cost: 3, r: "Now there's a third password, and Outlook still tries the old one it saved." }
     ],
     notes: ["Old password was still saved after yesterday's change. Removed it in Credential Manager. No more prompts.", "Outlook asked for a password every few minutes. Worked on her settings, and the prompts have stopped.", "The mail profile was damaged. Rebuilt it and added the account again. The user gets no more prompts."] },
-  { title: "Printer says offline", who: "Reception", p: "P4", report: "The front desk printer shows offline and nothing prints.",
+  { title: "Printer says offline", who: "Reception", p: "P4", report: "The front desk printer shows offline. We use the one in the hall for now.",
     checks: [
       { t: "Look at the printer's display", cost: 1, r: "It says Ready, IP 192.168.1.50." },
       { t: "Ping the printer", cost: 1, r: "Replies in 2 ms." },
@@ -295,7 +295,7 @@ const shiftTickets = [
       { t: "Log into MX01 yourself and restart the mail service", cost: 4, r: "MX01 can't be reached, so you can't sign in either. And the Server team still knows nothing." }
     ],
     notes: ["MX01 not reachable, nobody has mail. Escalated to the Server team as major incident. Status message posted.", "Many calls about mail that doesn't arrive. Passed it on to the Server team, and told the callers to wait.", "MX01 is down because of last night's update. Escalated to the Server team. Mail will be back within the hour."] },
-  { title: "Monitor says No signal", who: "Ahmed, HR", p: "P4", report: "After the cleaners came in, my second screen says no signal.",
+  { title: "Monitor says No signal", who: "Ahmed, HR", p: "P4", report: "After the cleaners came in, my second screen says no signal. I can go on with the first one.",
     checks: [
       { t: "Check the cable at the PC end", cost: 1, r: "The DisplayPort cable hangs half out." },
       { t: "Check the monitor's input source", cost: 1, r: "Set to DisplayPort, which is correct." }
@@ -401,7 +401,7 @@ const shiftTickets = [
       { t: "Reset Jeroen's password and give the new one to Erik for these two weeks", cost: 5, r: "Sharing a password breaks policy, and the MFA prompt goes to Jeroen's phone anyway." },
       { t: "Forward all of Jeroen's mail to Erik, so that he can answer the customers", cost: 3, r: "HR approved two weeks of access. This has no end date, and customers still get no reply that Jeroen is away." }
     ], notes: ["HR approval attached. Erik has Full Access for two weeks and can open it. Auto-reply on, removal planned.", "Erik takes over the mail of Jeroen. Gave him Full Access to the mailbox, and he sees it in his Outlook.", "Jeroen agreed that Erik reads his mail. Access given, auto-reply on, and Erik sees the mailbox in Outlook."] },
-  { title: "Can't book in the director's calendar", who: "Mila, Office manager", p: "P4", report: "I'm supposed to plan meetings for the director, but I can only see when she is busy.", checks: [
+  { title: "Can't book in the director's calendar", who: "Mila, Office manager", p: "P4", report: "I'm supposed to plan meetings for the director, but I can only see when she is busy. The first one is next month.", checks: [
       { t: "Check the director's calendar permissions", cost: 2, r: "Mila has the right Can view when I'm busy. Nothing more." },
       { t: "Ask the director what Mila may do", cost: 1, r: "She replies in Teams: Mila may create and change her meetings." }
     ], fixes: [
@@ -410,6 +410,34 @@ const shiftTickets = [
       { t: "Give Mila full access to the whole mailbox of the director", cost: 3, r: "Now she can read all of the director's mail. The director only agreed to the calendar." }
     ], notes: ["Mila could only see when the director is busy. Director agreed, edit rights given, test meeting worked.", "Mila has to plan meetings for the director. Changed her rights on the calendar, and she can go on now.", "Calendar rights were lost after an update. Gave Mila edit rights again, and a test meeting worked."] }
 ];
+// Why a ticket has this priority: you read it right after choosing.
+const prioWhy = {
+  "Word is read-only": "One person, who can still read files. No deadline.",
+  "14 sign-in prompts last night": "One person, but somebody else may be in the account right now. A security risk goes up.",
+  "Laptop left on the train": "One laptop, but with customer data on it. That's a security risk.",
+  "This device doesn't meet requirements": "One person without mail, no deadline.",
+  "Guest can't get on the Wi-Fi": "A visitor, not somebody's work. A small thing.",
+  "Files gone from SharePoint": "A whole team needs the files this afternoon, so it can't wait its turn.",
+  "Outlook keeps asking for my password": "One person is held up, but mail still works in between.",
+  "Printer says offline": "Printing works on the other printer, so nobody is stuck.",
+  "No internet on my laptop": "One person can't work. Annoying, but no deadline and no risk for others.",
+  "Account locked": "One person. Being in a hurry isn't the same as a deadline.",
+  "Email down?": "Nobody in the company can mail. This goes before everything else.",
+  "Monitor says No signal": "The first screen still works, so the work goes on.",
+  "Teams mic not working": "One person is held up in calls, the rest works.",
+  "Pop-up: your PC is infected": "One person, but a possible break-in. A security risk goes up.",
+  "OneDrive not syncing": "One person and a colleague are held up. The files are still there.",
+  "Shared mailbox gone": "One person. The colleagues still answer the mail.",
+  "BitLocker key screen": "One person, but with a client at 11:00. A hard deadline goes up.",
+  "New phone, no MFA": "One person can't sign in, no deadline.",
+  "VPN won't connect": "One person can't get to the office from home, no deadline.",
+  "Laptop crawling": "One person works slowly.",
+  "Searches go to odd site": "One person, but the add-on may be reading along. A security risk goes up.",
+  "First day, can't log in": "One person is held up, no deadline.",
+  "Access to a colleague's mailbox": "Customers wait a little, but it can take its turn. It also needs approval first.",
+  "Can't book in the director's calendar": "A wish for next month. Nothing is broken."
+};
+shiftTickets.forEach(k => { k.pw = prioWhy[k.title]; });
 
 const exam1 = [
   {"q": "An app on a Windows PC crashes every time. Where do you find the faulting module?", "a": ["Event Viewer, Application log", "Event Viewer, Security log", "Task Manager, Details tab", "Device Manager, hidden devices"], "why": "The Application log names the program and the module that failed."},
@@ -916,10 +944,12 @@ const psLab = [
   { title: "Monday morning lockouts", brief: "08:55, after a company-wide password change. A line of people at the desk is locked out, and all of them showed their badge. Find every locked account and unlock them all, then type check.",
     state: () => ({ users: psDir({ mjansen: { LockedOut: true }, lvisser: { LockedOut: true }, dsmit: { LockedOut: true }, npeters: { LockedOut: true } }) }),
     hints: ["Search-ADAccount -LockedOut lists them.", "The pipe | hands the result to the next command.", "Search-ADAccount -LockedOut | Unlock-ADAccount"],
+    use: ["Search-ADAccount -LockedOut: finds locked accounts", "Unlock-ADAccount: unlocks the accounts it gets through the |"],
     check: c => { const l = psOut(c, u => u.LockedOut); return l ? [false, "Still locked: " + l + "."] : [true, "Nobody is locked any more. Four people unlocked with one line."]; } },
   { title: "Accounts nobody uses", brief: "The auditor wants every account of a person who hasn't signed in for 90 days disabled. Service accounts (svc-...) must stay on: the backup runs on one. Look before you act, then type check.",
     state: () => ({ users: psDir({ sbakker: { days: 140 }, akhan: { days: 203 }, jmulder: { days: 97 }, "svc-backup": { days: 400 } }) }),
     hints: ["Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly shows who it is about. Read the list.", "Add -WhatIf to Disable-ADAccount to see what would happen without doing it.", "Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly | Where-Object SamAccountName -notlike \"svc-*\" | Disable-ADAccount"],
+    use: ["Search-ADAccount -AccountInactive -TimeSpan 30.00:00:00 -UsersOnly: finds accounts nobody used for 30 days", "Where-Object Name -notlike \"Test*\": leaves out names that start with Test", "Disable-ADAccount: switches off the accounts it gets through the |", "-WhatIf behind a command: shows what would happen"],
     check: c => { const svc = c.st.users.find(u => u.SamAccountName === "svc-backup"), on = psOut(c, u => u.days > 90 && u.Enabled && u !== svc), wrong = psOut(c, u => u.days <= 90 && !u.Enabled);
       if (!svc.Enabled) return [false, "The backup service account is disabled: tonight's backup would fail. Enable it again."];
       return on ? [false, "Still enabled: " + on + "."] : wrong ? [false, "Disabled, but in use: " + wrong + "."] : [true, "Three unused accounts disabled, and the backup account still runs. That's the check many scripts forget."]; } },
@@ -927,6 +957,7 @@ const psLab = [
     state: () => ({ services: [["Spooler", "Print Spooler", "Running"], ["W32Time", "Windows Time", "Running"], ["BITS", "Background Intelligent Transfer Service", "Stopped"]].map(([Name, DisplayName, Status]) => ({ _t: "service", Status, Name, DisplayName })),
       files: [["00042.SPL", 8812544], ["00042.SHD", 2048], ["00043.SPL", 151552]].map(([n, Length]) => ({ _t: "file", Length, Name: n, FullName: "C:\\Windows\\System32\\spool\\PRINTERS\\" + n })) }),
     hints: ["The service keeps the files open. Stop-Service -Name Spooler first.", "Remove-Item C:\\Windows\\System32\\spool\\PRINTERS\\*", "Then Start-Service -Name Spooler"],
+    use: ["Get-Service: shows the services", "Stop-Service -Name <service>: stops one", "Start-Service -Name <service>: starts one", "Remove-Item <folder>\\*: deletes everything in a folder"],
     locked: c => c.st.services[0].Status === "Running",
     check: c => c.st.files.length ? [false, `${c.st.files.length} file(s) still in the queue.`] : c.st.services[0].Status !== "Running" ? [false, "The queue is empty, but the Spooler isn't running, so nothing prints."] : [true, "The queue is empty and the Spooler runs. Everyone can print."] },
   { title: "Six new colleagues", brief: "Six people start in Sales. Their accounts exist and their logon names are in C:\\Temp\\newhires.csv. Add all six to the group Sales-Users in one go, then type check.",
@@ -934,14 +965,17 @@ const psLab = [
       return { users: [...psDir(), ...n.map(([f, s]) => ({ _t: "user", Name: f, SamAccountName: s, Department: "Sales", Enabled: true, LockedOut: false, days: 0 }))], groups: { "Sales-Users": ["pdewit", "lvisser", "dsmit"], "Finance-Users": ["mjansen"] },
         files: [{ FullName: "C:\\Temp\\newhires.csv", text: ["Name,SamAccountName,Start", ...n.map(x => x.join(",") + ",Monday")].join("\n") }] }; },
     hints: ["Import-Csv C:\\Temp\\newhires.csv shows the columns.", "ForEach-Object { ... } runs a command for each row. $_.SamAccountName is the value in that row.", "Import-Csv C:\\Temp\\newhires.csv | ForEach-Object { Add-ADGroupMember -Identity Sales-Users -Members $_.SamAccountName }"],
+    use: ["Import-Csv <file>: reads a list, one row per person", "ForEach-Object { ... }: does what's between the brackets for each row", "$_.Name: the column Name of this row", "Add-ADGroupMember -Identity <group> -Members <logon name>: puts someone in a group"],
     check: c => { const g = c.st.groups["Sales-Users"], miss = ["fdejong", "mhendriks", "oaziz", "svandam", "lrossi", "zwillems"].filter(s => !g.includes(s)).length; return miss ? [false, `${miss} of the 6 are not in Sales-Users yet.`] : g.length > 9 ? [false, "There are people in Sales-Users who don't belong there."] : [true, "All six are in. The same line works for six hundred."]; } },
   { title: "Who restarted the server?", brief: "FILE01 restarted at 14:02 today, in the middle of the working day. Find out in the System log which account did it, then type: answer <account name>",
     state: () => ({ events: [["14:06", 6005, "EventLog", "The Event log service was started."], ["14:02", 1074, "User32", "The process shutdown.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user CONTOSO\\tmeijer for the following reason: Other (Unplanned)."], ["14:01", 7036, "Service Control Manager", "The Windows Update service entered the running state."], ["11:15", 7036, "Service Control Manager", "The Print Spooler service entered the running state."], ["03:11", 1074, "User32", "The process TrustedInstaller.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user NT AUTHORITY\\SYSTEM for the following reason: Operating System: Upgrade (Planned)."], ["03:09", 19, "WindowsUpdateClient", "Installation successful: security update."]].map(([Time, Id, ProviderName, Message]) => ({ _t: "event", Time, Id, ProviderName, Message, LogName: "System" })) }),
     hints: ["Get-WinEvent -LogName System shows the log. Look for the event about a restart.", "Event 1074 tells who started a restart: Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074} | Format-List", "Two restarts. The one at 14:02 names CONTOSO\\tmeijer: answer tmeijer"],
+    use: ["Get-WinEvent -LogName System: shows the log", "Get-WinEvent -FilterHashtable @{LogName='System'; Id=7036}: shows only events with that number", "Format-List behind a |: shows the whole text", "Event 1074: a restart, and who asked for it"],
     answer: /^(contoso\\)?tmeijer$/i, right: "Right: tmeijer, at 14:02. The restart at 03:11 was a planned update. Ask Tom kindly: it may have been the wrong window.", wrong: "That isn't what the log says about 14:02." },
   { title: "D: is full", brief: "The disk with the shares is full. Everything in D:\\Shares\\Temp may go. All other folders belong to someone. Find what is big, free at least 50 GB, then type check.",
     state: () => ({ files: [["Temp\\old-vm.vhdx", 88e9], ["Finance\\year-2025.bak", 42e9], ["Design\\campaign.psd", 9e9], ["Temp\\win11.iso", 6e9], ["Temp\\notes.txt", 2048], ["Sales\\offers.xlsx", 4e6]].map(([p, Length]) => ({ _t: "file", Length, Name: p.split("\\")[1], FullName: "D:\\Shares\\" + p })) }),
     hints: ["Get-ChildItem D:\\Shares -Recurse shows every file.", "Get-ChildItem D:\\Shares -Recurse | Sort-Object Length -Descending | Select-Object -First 3", "Remove-Item D:\\Shares\\Temp\\old-vm.vhdx"],
+    use: ["Get-ChildItem <folder> -Recurse: shows all files, also in the folders below", "Sort-Object Length -Descending: the biggest first", "Select-Object -First 5: only the first five", "Remove-Item <file>: deletes a file"],
     guard: f => !/\\temp\\/i.test(f.FullName),
     check: c => c.st.files.some(f => f.Name === "old-vm.vhdx") ? [false, "Less than 50 GB free. Something big is still in Temp."] : [true, "Plenty of space again, and nobody lost a file. The big Finance backup was tempting, but not yours to delete."] }
 ];
@@ -1009,7 +1043,7 @@ const stages = [
       { id: "dispatch", kind: "dispatch", title: "Dispatch board", intro: "Eight tickets, four technicians. Match skills to priorities, spread the load and give juniors room to grow.", ask: 8 },
       { id: "incident", kind: "story", title: "Major incident", intro: "Something big just broke and you are in charge. Five decisions, from the first alarm to the review.", stories: [incident, incidentRansom, incidentMail] },
       { id: "change", kind: "classify", title: "Change board", intro: "Six change requests. Decide what kind of change it is, and whether it may go ahead.", items: changes, ask: 6, fields: changeFields, noun: "Change request" },
-      { id: "phish", kind: "classify", title: "Phishing triage", intro: "Users reported six emails. Decide which are real and which are attacks.", items: phishing, ask: 6, fields: [{ key: "v", label: "Verdict", opts: ["Legit", "Phishing"], say: { Legit: "A real message. Let it through.", Phishing: "A fake one, made to steal something." } }], render: "mail" }
+      { id: "phish", kind: "classify", title: "Phishing triage", intro: "Users reported six emails. Decide which are real and which are attacks.", items: phishing, ask: 6, about: "You work at Contoso, contoso.com. The HR portal is hr.contoso.com, and Contoso uses Microsoft 365. Suppliers you know: Northwind (northwind-supplies.com) and Fabrikam (fabrikam.example), who came to repair your storage this week. Yesterday you reported a strange mail to Security.", fields: [{ key: "v", label: "Is it real?", opts: ["Legit", "Phishing"], name: { Legit: "Real", Phishing: "Phishing" }, say: { Legit: "A real message. Let it through.", Phishing: "A fake one, made to steal something." } }], render: "mail" }
     ], exam: exam4 }
 ];
 

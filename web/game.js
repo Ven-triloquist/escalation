@@ -821,7 +821,7 @@ function build(el, done) {
   const focus = s => { const e = $(s, el); if (e) e.focus({ preventScroll: true }); }; // the keyboard and a screen reader follow the work
   const draw = () => {
     $(".parts", el).classList.toggle("wait", busy);
-    $(".parts", el).innerHTML = parts.map(p => `<button class="part${inst.has(p.id) ? " in" : ""}" data-id="${p.id}" ${inst.has(p.id) || busy ? "disabled" : ""}>${esc(p.label)}</button>`).join("");
+    $(".parts", el).innerHTML = parts.map(p => `<button class="part${inst.has(p.id) ? " in" : ""}" data-id="${p.id}" ${inst.has(p.id) || busy ? "disabled" : ""}>${esc(p.label)}<small>${esc(p.what.replace(/\.$/, ""))}</small></button>`).join("");
     $$(".part", el).forEach(b => b.onclick = () => fit(b.dataset.id));
   };
   const finish = p => { step = null; busy = false; c.innerHTML = ""; clear(); inst.add(p.id); draw(); say(`${p.label}: ${p.what} ${p.tip}`, "good"); if (p.id === "power") after(); else focus(".tray"); }; // not a part: a second Enter would pick it
@@ -981,7 +981,7 @@ function shift(el, done, rnd) {
       d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><div class="field"><h4>Priority: how many people, and how much hurry?</h4><div class="prio">${PR.map(p => choice(`data-p="${p}"`, `${p} ${G.prio[p][0]}`, `${G.prio[p][1]} Close within ${fmt(SLA[p])}.`)).join("")}</div></div>`;
       $$(".pill", d).forEach(b => b.onclick = () => {
         const gap = Math.abs(PR.indexOf(b.dataset.p) - PR.indexOf(k.p));
-        k.prioPts = gap === 0 ? 20 : gap === 1 ? 10 : 0; k.prioMsg = gap === 0 ? `Priority ${k.p}: correct.` : `You said ${b.dataset.p}. The right call is ${k.p} ${G.prio[k.p][0].toLowerCase()}: ${G.prio[k.p][1][0].toLowerCase()}${G.prio[k.p][1].slice(1)}`;
+        k.prioPts = gap === 0 ? 20 : gap === 1 ? 10 : 0; k.prioMsg = gap === 0 ? `Priority ${k.p}: correct. ${k.pw || ""}` : `You said ${b.dataset.p}. The right call is ${k.p} ${G.prio[k.p][0].toLowerCase()}. ${k.pw || G.prio[k.p][1]}`;
         k.st = "work"; drawQueue(); drawDesk(); see(d);
       });
       return;
@@ -1002,7 +1002,7 @@ function shift(el, done, rnd) {
         k.st = "closed"; results.push(k); mark(k.n - 1, k.score >= PASS && k.prioPts === 20 && !s.wrong && !s.viol);
         $("#shDone", el).textContent = `Closed ${results.length} of ${pool.length}`;
         $("#shSla", el).textContent = "In time " + results.filter(r => r.met).length;
-        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Closed in time." : "Closed too late for its SLA, the agreed time."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what, why and how it was confirmed."}</div>`;
+        const fb = d.innerHTML = `<div class="fb ${k.score >= 60 ? "good" : "bad"}"><strong>Closed: ${k.score} points.</strong> ${esc(k.prioMsg)} ${k.met ? "Closed in time." : "Closed too late for its SLA, the agreed time."} ${s.wrong ? s.wrong + " wrong fix(es)." : ""} ${s.viol ? "Security step skipped." : ""} ${best ? "Good note." : "That note won't help the next tech: say what it was, what you did and how you know it works, and only what really happened."}</div>`;
         sel = null; drawQueue(); atTop(el); // back to the queue
         if (results.length === pool.length) {
           cleanup && cleanup(); cleanup = null;
@@ -1024,7 +1024,7 @@ function classify(el, job, done) {
     const card = job.render === "mail"
       ? `<div class="mail"><div class="mh"><div><strong>From:</strong> ${esc(it.from)}</div><div><strong>Subject:</strong> ${esc(it.subj)}</div></div><div class="mb"><p>${esc(it.body)}</p>${it.link ? `<p style="margin:0">Link goes to: <code>${esc(it.link)}</code></p>` : ""}</div></div>`
       : `<div class="note"><b>${job.noun || "Ticket"} ${i + 1}</b><p>"${esc(it.text)}"</p></div>`;
-    el.innerHTML = `<div class="qhead"><span>${i + 1} of ${items.length}</span><span>Score so far ${i ? Math.round(total / i * 100) : 0}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>${card}
+    el.innerHTML = `<div class="qhead"><span>${i + 1} of ${items.length}</span><span>Score so far ${i ? Math.round(total / i * 100) : 0}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>${job.about ? `<p class="muted">${esc(job.about)}</p>` : ""}${card}
       ${job.fields.map(f => `<div class="field"><h4>${esc(f.label)}</h4><div class="prio" data-f="${f.key}">${f.opts.map(o => choice(`data-v="${esc(o)}"`, f.name ? f.name[o] : o, f.say && f.say[o])).join("")}</div></div>`).join("")}
       <div class="row"><button class="btn" id="clSub" disabled>Submit</button></div><div class="fbx" role="status"></div>`;
     $$(".prio", el).forEach(g => $$(".pill", g).forEach(b => b.onclick = () => {
@@ -1219,7 +1219,24 @@ const WIN = {
     if (cmd === "check") { if (s.dhcp) { c.solved = true; return `Address ${s.other || "10.0.20.112"} from ${s.other ? "a static entry" : "DHCP"}, no duplicate, zero packet loss. Sven's connection holds.`; } c.fails++; return "Not yet: 10.0.20.40 is still in use by both the PC and the printer."; }
   }
 };
-const WIN_HELP = "Commands: ipconfig [/all | /release | /renew | /flushdns], ping <host>, nslookup <name>, tracert <host>, arp -a, route print, curl <url>, netsh interface ip set dns|address ..., netsh winhttp show|reset proxy, cls, hint, check";
+const WIN_HELP = `Look:
+ipconfig /all            all settings
+ping 192.168.10.1        does this address answer?
+nslookup www.contoso.com which address has this name?
+tracert 8.8.8.8          the way to an address
+arp -a                   who has which address nearby
+route print              the ways out
+curl http://intranet     get a web page
+netsh winhttp show proxy
+Repair (put in your own numbers):
+ipconfig /renew          ask for an address again
+ipconfig /flushdns       forget old names
+netsh interface ip set address "Ethernet" dhcp
+netsh interface ip set address "Ethernet" static 10.1.1.20 255.255.255.0 10.1.1.1
+   (address, mask, gateway)
+netsh interface ip set dns "Ethernet" static 10.1.1.53
+netsh winhttp reset proxy
+Also: cls, hint, check`;
 
 /* sysadmin servers */
 const big = c => c.fs.has("/var/log/app/debug.log") && c.fs.get("/var/log/app/debug.log").length > 0;
@@ -1231,7 +1248,7 @@ const SRV = {
     dirs: ["/usr", "/opt", "/tmp", "/var/lib"], meta: { "/var/log/app/debug.log": { size: "37G", owner: "app", group: "app" }, "/var/log/app/app.log": { size: "12M", owner: "app", group: "app" } },
     state: { full: true, held: false, nginx: false, stopped: false },
     hints: ["Read the error first: systemctl status nginx", "No space left on device. Check the disk with df -h, then find what's big with du -sh /var/log/*", "Empty the giant log without deleting it: truncate -s 0 /var/log/app/debug.log, then systemctl restart nginx"],
-    help: "Commands: ls, cd, cat, grep, df -h, du -sh <path>, systemctl status|start|stop|restart <svc>, journalctl -u <svc>, lsof +L1, rm, truncate -s 0 <file>, curl localhost, hint, check",
+    help: "Commands: ls, cd, cat, grep, df -h, du -sh <path>, systemctl status|start|stop|restart <svc>, journalctl -u <svc>, lsof +L1, rm, truncate -s 0 <file>, curl localhost, hint, check\nExamples: df -h shows how full each disk is. du -sh /var/* shows how big each folder is. ls -lh /var/log shows the files with their size. lsof +L1 shows deleted files a program still holds. truncate -s 0 /tmp/a.log empties a file but keeps it. rm /tmp/a.log deletes it.",
     run(c, cmd, a, raw) {
       const s = c.st;
       const red = raw.match(/^:?\s*>\s*(\S+)$/);
@@ -1287,7 +1304,7 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "web02: nginx serves the internal wiki on port 80.\n", "/home/dev/README": "quick test server on :80, will kill it later -- dev\n", "/etc/nginx/sites-enabled/wiki": "server {\n  listen 80;\n  root /srv/wiki;\n}\n" },
     dirs: ["/srv/wiki", "/tmp"], meta: {}, state: { py: true, nginx: false, pg: true },
     hints: ["Read why nginx fails: systemctl status nginx or journalctl -u nginx", "Address already in use: something else holds port 80. ss -tlnp shows who.", "kill 4120 (the leftover python test server), then systemctl start nginx"],
-    help: "Commands: ls, cd, cat, systemctl status|start|restart <svc>, journalctl -u <svc>, ss -tlnp, ps aux, kill <pid>, curl localhost, hint, check",
+    help: "Commands: ls, cd, cat, systemctl status|start|restart <svc>, journalctl -u <svc>, ss -tlnp, ps aux, kill <pid>, curl localhost, hint, check\nExamples: systemctl status nginx shows how a service is doing. journalctl -u nginx shows its messages. ss -tlnp shows which program uses which port, with its number (pid). kill 1234 stops program 1234.",
     run(c, cmd, a) {
       const s = c.st;
       if (cmd === "systemctl") {
@@ -1321,7 +1338,7 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "app01 runs billing (systemd unit billing.service).\nIt reads /etc/billing/config.yml, which holds the database password.\n", "/etc/billing/config.yml": "db_host: 10.0.5.12\ndb_user: billing\ndb_password: ********\ninvoice_day: 1\n", "/opt/billing/run": "#!/bin/sh\nexec python3 /opt/billing/app.py\n" },
     dirs: ["/tmp"], meta: {}, state: { owner: "root", group: "root", perm: "600", running: false, warned: false },
     hints: ["See why it crashes: journalctl -u billing", "Permission denied on the config. Who runs the service (systemctl cat billing) and who owns the file (ls -l /etc/billing)?", "chown root:billing /etc/billing/config.yml and chmod 640 /etc/billing/config.yml, then systemctl restart billing"],
-    help: "Commands: ls -l, cd, cat, systemctl status|restart|cat <svc>, journalctl -u <svc>, id <user>, chown <user[:group]> <file>, chgrp, chmod <mode> <file>, hint, check",
+    help: "Commands: ls -l, cd, cat, systemctl status|restart|cat <svc>, journalctl -u <svc>, id <user>, chown <user[:group]> <file>, chgrp, chmod <mode> <file>, hint, check\nExamples: ls -l /etc/app shows who owns the files. systemctl cat app shows as which user a service runs. chown root:app config.yml: root owns it, group app belongs to it. chmod 640 config.yml: the owner may write, the group may read, the rest nothing.",
     run(c, cmd, a) {
       const s = c.st, P = "/etc/billing/config.yml";
       c.meta[P] = { perm: permStr(s.perm), owner: s.owner, group: s.group };
@@ -1357,7 +1374,7 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "app02 runs reports (reports.service) and a queue worker (worker.service).\nBoth restart cleanly with systemctl.\n" },
     dirs: ["/opt/worker", "/opt/reports", "/tmp"], meta: {}, state: { leak: true, reports: false },
     hints: ["Why did it die? systemctl status reports", "The OOM killer stopped it: memory ran out. free -m, then ps aux shows who is eating it.", "systemctl restart worker (it leaks memory), then systemctl start reports"],
-    help: "Commands: systemctl status|start|restart <svc>, journalctl -u <svc>, dmesg, free -m, ps aux, top, kill <pid>, curl localhost, hint, check",
+    help: "Commands: systemctl status|start|restart <svc>, journalctl -u <svc>, dmesg, free -m, ps aux, top, kill <pid>, curl localhost, hint, check\nExamples: free -m shows the memory in MB. top shows which program uses the most. dmesg shows messages of the system itself. journalctl -u nginx shows the messages of one service. systemctl restart nginx starts it again.",
     run(c, cmd, a) {
       const s = c.st;
       const ps = () => "USER       PID %CPU %MEM    RSS COMMAND\nroot         1  0.0  0.1   9800 /sbin/init\nroot       640  0.0  0.1   7100 sshd: /usr/sbin/sshd -D\n" + `worker    3120 ${s.leak ? " 4.1 88.3 7193004" : " 1.2  3.0  246000"} python3 /opt/worker/worker.py\n` + (s.reports ? "reports   5230  2.0  6.4  521000 /opt/reports/server --port 80\n" : "") + "admin     5301  0.0  0.1   5200 -bash";
@@ -1394,7 +1411,7 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "web03 serves shop.contoso.com over HTTPS with nginx.\nCertificates come from Let's Encrypt via certbot and are valid for 90 days.\n", "/etc/nginx/sites-enabled/shop": "server {\n  listen 443 ssl;\n  server_name shop.contoso.com;\n  ssl_certificate /etc/letsencrypt/live/shop.contoso.com/fullchain.pem;\n  ssl_certificate_key /etc/letsencrypt/live/shop.contoso.com/privkey.pem;\n}\n", "/etc/letsencrypt/live/shop.contoso.com/fullchain.pem": "-----BEGIN CERTIFICATE-----\n(certificate data)\n-----END CERTIFICATE-----\n", "/etc/letsencrypt/live/shop.contoso.com/privkey.pem": "(private key: never paste this anywhere)\n" },
     dirs: ["/tmp"], meta: { "/etc/letsencrypt/live/shop.contoso.com/privkey.pem": { perm: "rw-------", owner: "root", group: "root" } }, state: { renewed: false, loaded: false, timer: false },
     hints: ["Check the certificate's dates: openssl x509 -enddate -noout -in /etc/letsencrypt/live/shop.contoso.com/fullchain.pem", "Expired yesterday, and certbot.timer is off, so nothing renewed it. certbot renew gets a new one; nginx only uses it after a reload.", "certbot renew, systemctl reload nginx, systemctl enable --now certbot.timer"],
-    help: "Commands: ls, cd, cat, date, openssl x509 -enddate -noout -in <file>, certbot certificates|renew, systemctl status|reload|restart|enable <unit>, curl https://shop.contoso.com, hint, check",
+    help: "Commands: ls, cd, cat, date, openssl x509 -enddate -noout -in <file>, certbot certificates|renew, systemctl status|reload|restart|enable <unit>, curl https://shop.contoso.com, hint, check\nExamples: date shows the time of the server. certbot certificates shows until when each certificate is valid. openssl x509 -enddate -noout -in /etc/app/cert.pem shows the last day of one file. systemctl reload nginx lets it read its settings again. systemctl enable app.timer starts something by itself from now on.",
     run(c, cmd, a, raw) {
       const s = c.st, exp = s.renewed ? "Mar  5 08:41:10 2027 GMT" : "Dec  4 03:12:40 2026 GMT";
       if (cmd === "date") return "Sat Dec  5 09:20:11 UTC 2026";
@@ -1429,7 +1446,7 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "Change log 08:55 (Kim): added the new hostname to the intranet site config, then restarted nginx.\n", "/etc/nginx/sites-enabled/intranet": "server {\n  listen 80;\n  sever_name intranet.contoso.local intra.contoso.local;\n  root /srv/intranet;\n}\n", "/etc/nginx/nginx.conf": "user www-data;\nworker_processes auto;\ninclude /etc/nginx/sites-enabled/*;\n" },
     dirs: ["/srv/intranet", "/tmp"], meta: {}, state: { running: false, tested: false },
     hints: ["systemctl status nginx, then nginx -t to test the configuration", "unknown directive \"sever_name\": a typo on line 3. No editor here, but sed -i 's/old/new/' <file> replaces text in a file.", "sed -i 's/sever_name/server_name/' /etc/nginx/sites-enabled/intranet, then nginx -t and systemctl restart nginx"],
-    help: "Commands: ls, cd, cat, grep, nginx -t, sed -i 's/old/new/' <file>, systemctl status|restart <svc>, journalctl -u <svc>, curl localhost, hint, check",
+    help: "Commands: ls, cd, cat, grep, nginx -t, sed -i 's/old/new/' <file>, systemctl status|restart <svc>, journalctl -u <svc>, curl localhost, hint, check\nExamples: nginx -t checks the settings and names the wrong line. cat /etc/hosts shows a file. grep -n word file shows the lines with that word. sed -i 's/wrng/wrong/' file changes a word in a file.",
     run(c, cmd, a, raw) {
       const s = c.st, F = "/etc/nginx/sites-enabled/intranet";
       const bad = () => /\bsever_name\b/.test(c.fs.get(F) || "") ? 'unknown directive "sever_name" in /etc/nginx/sites-enabled/intranet:3' : !/server_name/.test(c.fs.get(F) || "") ? 'no "server_name" in /etc/nginx/sites-enabled/intranet: did the edit go wrong? cat the file' : "";
@@ -1491,7 +1508,7 @@ function shell(el, job, done) {
     const prompt = () => lab ? c.prompt() : ps ? "PS C:\\>" : win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
     const t0 = clock(), hist = []; let hp = 0;
     el.innerHTML = `${list.length + skip > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1 + skip} of ${list.length + skip}</span></div><div class="meter"><i style="width:${(i + skip) / (list.length + skip) * 100}%"></i></div>` : ""}
-      <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p>${steps ? '<p id="tStep" class="tstep"></p>' : ""}</div>
+      <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p>${steps ? '<p id="tStep" class="tstep"></p>' : ""}</div>${sc.use ? `<details class="lesson"><summary>Commands for this task</summary><ul class="uses">${sc.use.map(u => { const k = u.search(/: (?=[a-z])/); return `<li><code>${esc(u.slice(0, k))}</code> ${esc(u.slice(k + 2))}</li>`; }).join("")}</ul></details>` : ""}
       <div class="term"><div class="tb"><span id="tTi">${esc(ps ? "Windows PowerShell" : win || pc ? "Command Prompt" : c.user + "@" + c.host)}</span>${pc ? '<button class="tbx" id="tAdm">Run as administrator</button>' : sc.par ? `<b id="tTime">0:00 of ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
       <div class="out" id="tOut"></div><form class="inrow" id="tForm" autocomplete="off"><span class="pr" id="tPr"></span><input id="tIn" aria-label="Command"${steps ? ' placeholder="Type here"' : ""} spellcheck="false" autocapitalize="off" autocorrect="off"></form></div>
       ${`<div class="ted" hidden></div><div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${pc ? '<button class="sw" data-k="tab" aria-label="Finish the name">Tab</button>' : ""}${(pc || win ? ["\\", '"', "*", "/", ">", "|", "%", ":", "."] : ps ? ["|", "-", "$", "{", "}", "(", ")", '"', "*", ".", "_", "="] : job.id === "bashscript" ? ["$", '"', "[", "]", ";", "(", ")", "=", "|", ">"] : ["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"]).map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>`}
@@ -1754,6 +1771,7 @@ function scripting(el, items, done) {
     const t = items[i]; let fails = 0, hints = 0;
     el.innerHTML = `<div class="qhead"><span>${esc(t.title)}</span><span>${i + 1} of ${items.length}</span></div><div class="meter"><i style="width:${i / items.length * 100}%"></i></div>
       <div class="note brief"><p>${esc(t.brief)}</p></div>
+      <details class="lesson"><summary>Commands for this task</summary><ul class="uses">${PSH.uses(t.good).map(([c, x]) => `<li><strong>${esc(c)}</strong>, for example<br><code>${esc(x)}</code></li>`).join("")}${/param\(/.test(t.good) ? "<li><strong>param</strong>, what the function asks for<br><code>function Get-Hello { param([string]$Name) \"Hello $Name\" }</code></li>" : ""}</ul></details>
       <label for="scT"><strong>Your script</strong></label><textarea id="scT" class="code" rows="${Math.max(10, t.start.split("\n").length + 4)}" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off">${esc(drafts.get("script/" + t.title) ?? t.start)}</textarea>
       <div class="ctl keys" role="group" aria-label="Insert a character">${["$", "$_.", "{ }", "( )", "|", '"', "-", "="].map(k => `<button class="sw" data-ins="${esc(k)}">${esc(k)}</button>`).join("")}</div>
       <div class="row"><button class="btn ghost" id="scRun">Run</button><button class="btn" id="scGo">Check</button><button class="btn ghost" id="scHint">Hint (−15)</button><button class="btn ghost" id="scNew">Start over</button><button class="btn ghost" id="scShow" hidden>Show a good script</button></div>
@@ -1993,7 +2011,7 @@ COACH.run = (el, steps, end) => {
   const point = () => { const s = steps[i], x = s.at ? find(s.at) : s.cmd ? $("#tIn", el) : null; if (x === aim && (!x || x.isConnected)) return; if (aim) aim.classList.remove("aim"); aim = x; if (x) { x.classList.add("aim"); x.scrollIntoView({ block: "center" }); } };
   const show = () => {
     const s = steps[i];
-    bar.innerHTML = `<p role="status"><strong>Step ${i + 1} of ${steps.length}.</strong> ${esc(s.t)}${s.cmd ? ` <code>${esc(s.cmd)}</code>` : ""}</p>${s.fill != null || s.cmd ? '<button class="mini" id="coFill">Type it for me</button>' : s.at ? "" : '<button class="btn" id="coNext">Next</button>'}`;
+    bar.innerHTML = `<p role="status"><strong>Step ${i + 1} of ${steps.length}.</strong> ${esc(s.t)}${s.cmd ? ` <code>${esc(s.cmd)}</code>` : ""}</p>${s.fill != null || s.cmd ? `<button class="mini" id="coFill">${s.cmd || $("textarea", el) ? "Type it for me" : "Fill it in for me"}</button>` : s.at ? "" : '<button class="btn" id="coNext">Next</button>'}`;
     if (s.look) { const x = find(s.look); if (x) x.scrollIntoView({ block: "center" }); }
     const f = $("#coFill", bar), n = $("#coNext", bar); if (n) n.onclick = next;
     if (f) f.onclick = () => { point(); if (!aim) return; aim.value = s.cmd || s.fill; if (s.cmd) return $("#tForm", el).requestSubmit(); for (const e of ["input", "change"]) aim.dispatchEvent(new Event(e, { bubbles: true })); };
