@@ -10,6 +10,14 @@
 - **Fairer tickets.** Some tickets said something else than the rule for priorities. Those are repaired, and after each choice you read why it's that priority.
 - **Commands with an example.** PowerShell, script, network and server tasks show the commands you can use, each with an example.
 - **More time to read.** The clock of the Live shift stands still while you read the lesson or the word list.
+- **Four beginners played the whole game.** Every level was played from the screen, as somebody who knows nothing yet, and about a hundred things they ran into are fixed. Some of them:
+- **Exams.** A start page first. Missed questions send you to the lessons they come from. Passed before? Your best score stays.
+- **Points explained.** The result says what cost points, such as "2 hints (−24)". The Hint button shows its price. Practice has no prices and no score. A wrong repair costs points once, not twice.
+- **Linux and servers.** man and --help work everywhere. The Commands list shows only the commands of that task, each with what it does. Every task has Start over. The three hardest server jobs have a warm-up now, and every command a lesson teaches works on its servers.
+- **Networks.** Two devices with the same address no longer pass. Every command in the Network lab works in every case. The first tap after typing is no longer lost. Level 6 networks have an example.
+- **Lessons in small parts.** Long lessons come in parts of about six facts. Words are explained where they first appear, and the lessons no longer point to a wrong answer.
+- **Command windows.** The newest answer stays in view, also when the keyboard opens.
+- **Play again.** A new round starts with your mistakes, then tasks you didn't just play.
 
 ## 0.16.0
 
