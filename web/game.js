@@ -391,13 +391,13 @@ const row = (k, title, state, attr, o = {}) => `<li><button class="jb${o.cls || 
 const isLive = c => live && Object.keys(c).every(k => c[k] === S.cur[k]);
 function jobRow(j, act) {
   const s = S.done[j.id], at = `data-job="${j.id}"`;
-  if (isLive({ t: "job", id: j.id })) return row("pause", j.title, s == null ? "Paused" : `Paused. ${s >= PASS ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
+  if (isLive({ t: "job", id: j.id }) && touched && !demo) return row("pause", j.title, s == null ? "Paused" : `Paused. ${s >= PASS ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
   if (s == null) return row(unlocked(j.stage) ? "none" : "lock", j.title, unlocked(j.stage) ? "Not started" : "Locked", at, { off: !unlocked(j.stage) });
   return s >= PASS ? row("ok", j.title, "Passed, best " + s, at) : row("bad", j.title, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${PASS}`, at, { act: act && "Try again" });
 }
 function examRow(i, act) {
   const s = S.exams[i], at = `data-exam="${i}"`, name = G.stages[i].cert + " exam", n = G.stages[i].jobs.length;
-  if (isLive({ t: "exam", st: i })) return row("pause", name, s == null ? "Paused" : `Paused. ${examPassed(i) ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
+  if (isLive({ t: "exam", st: i }) && touched) return row("pause", name, s == null ? "Paused" : `Paused. ${examPassed(i) ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
   if (examPassed(i)) return row("ok", name, "Passed, best " + s, at);
   if (!unlocked(i) || !examOpen(i)) return row("lock", name, (s == null ? "" : `Best ${s}, you need ${EXAM_PASS}. `) + `Pass all ${n} jobs first`, at, { off: 1 });
   return s == null ? row("none", name, "Not started", at, { cls: " exam" }) : row("bad", name, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${EXAM_PASS}`, at, { act: act && "Try again" });
@@ -560,6 +560,7 @@ askBox.oncancel = e => { e.preventDefault(); askShut(); };
 let touched = false;
 for (const e of ["click", "input"]) ws.addEventListener(e, x => { if (x.target.closest(".eng :is(button,input,select,textarea)")) touched = true; }, true);
 function leaveFor(cur, fn) {
+  if (demo) return fn(); // an example keeps nothing: the job itself opens
   const same = isLive(cur);
   if (same && scr() !== "work") return resume();
   if (!live || (!touched && S.cur.t !== "daily")) return fn(); // a daily shift runs on its own clock, so it always asks
@@ -649,7 +650,7 @@ function openExam(st) {
   const t0 = Date.now(), eg = $("#exGo", el); eg.disabled = true; setTimeout(() => { eg.disabled = false; eg.focus({ preventScroll: true }); }, 700); eg.onclick = () => { if (Date.now() - t0 > 700) go(); }; /* a double tap on the button before doesn't skip this page */ $("#exJobs", el).onclick = () => tab("jobs"); $("#exGo", el).focus({ preventScroll: true });
 }
 // A practice round: only what went wrong. It has no score, so nobody passes a job with two easy tasks.
-const redoName = id => /^exam\d$/.test(id) ? G.stages[id[4]].cert + " exam" : jobById(id).title;
+const redoName = id => /^exam\d$/.test(id) ? G.stages[id[4]].cert + " exam" : id === "shift" ? "Shift tickets" : jobById(id).title; // Live and Daily shift share their tickets and mistakes
 const redoOpen = id => /^exam\d$/.test(id) ? !!G.stages[id[4]] && unlocked(+id[4]) : !!jobById(id) && unlocked(jobById(id).stage);
 const redoList = () => Object.keys(S.miss || {}).filter(id => missOf(id).length && redoOpen(id)).sort((a, b) => S.miss[b].t - S.miss[a].t);
 const redoRow = (id, act) => row("bad", redoName(id), `${missOf(id).length} to do again`, `data-redo="${id}"`, { act: act && "Practise" });
@@ -962,7 +963,7 @@ function trouble(el, cases, done) {
     runCase($(".cs", el), { ...c, fixesOrder: null }, s => {
       const over = Math.max(0, s.time - (s.waste || 0) - c.par), sc = clamp(100 - 25 * s.wrong - (s.viol ? 30 : 0) - 4 * over); // a wrong fix costs 25 once, its minutes not again
       scores.push(sc); mark(i, sc >= PASS && !s.wrong && !s.viol);
-      $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? `${s.wrong} wrong fix${s.wrong > 1 ? "es" : ""}: −25 each.` : "No wrong fixes."}${s.guess ? " Fixed without checking anything first: −30." : s.viol ? " Fixed before the check that proves the cause: −30." : ""}${over ? ` ${over} min over the target (not counting wrong fixes): −${4 * over}.` : s.time > c.par ? ` Over the target time only because of the wrong fix${s.wrong > 1 ? "es" : ""}, so no extra points lost for time.` : ""}${sc < 100 ? ` The right fix: ${c.fixes.find(f => f.ok).t}.` : ""}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next problem" : "Finish"}</button></div></div>`;
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time - (s.waste || 0)} min${s.waste ? ` (${s.waste} min on wrong fixes not counted)` : ""}. Score ${sc}.</strong> ${s.wrong ? `${s.wrong} wrong fix${s.wrong > 1 ? "es" : ""}: −25 each.` : "No wrong fixes."}${s.guess ? " Fixed without checking anything first: −30." : s.viol ? " Fixed before the check that proves the cause: −30." : ""}${over ? ` ${over} min over the target (not counting wrong fixes): −${4 * over}.` : s.time > c.par ? ` Over the target time only because of the wrong fix${s.wrong > 1 ? "es" : ""}, so no extra points lost for time.` : ""}${sc < 100 ? ` The right fix: ${c.fixes.find(f => f.ok).t}.` : ""}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next problem" : "Finish"}</button></div></div>`;
       $("#cn", el).focus();
       $("#cn", el).onclick = () => { i++; if (i < cases.length) { next(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(cases, scores)}. Investigate first: checks are cheap, wrong fixes are not.`); };
     });
@@ -986,7 +987,7 @@ function shift(el, done, rnd) {
   };
   const used = k => k.age + k.extra, openFor = k => "open " + fmt(used(k)) + (k.st === "new" ? "" : " of " + fmt(SLA[k.p]));
   const drawQueue = () => {
-    $(".queue", el).innerHTML = q.map((k, i) => `<button class="qt note${sel === i ? " sel" : ""}${k.st === "closed" ? " closed" : ""}" data-i="${i}">
+    $(".queue", el).innerHTML = q.map((k, i) => [k, i]).sort((x, y) => (x[0].st === "closed") - (y[0].st === "closed")).map(([k, i]) => `<button class="qt note${sel === i ? " sel" : ""}${k.st === "closed" ? " closed" : ""}" data-i="${i}">
       <b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span>
       <div class="row">${k.st === "new" ? '<span class="tag">New</span>' : prioTag(k.p)}<span class="tm">${k.st === "closed" ? (k.met ? "Closed in time" : "Closed late") : openFor(k)}</span></div>
       ${k.st !== "new" ? `<div class="bar"><i style="width:${Math.min(100, used(k) / SLA[k.p] * 100)}%" class="${used(k) > SLA[k.p] ? "late" : ""}"></i></div>` : ""}</button>`).join("");
@@ -997,8 +998,8 @@ function shift(el, done, rnd) {
   const more = () => { const Q = $(".queue", el); if (!Q || !Q.isConnected) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); const r = () => Q.isConnected ? more() : removeEventListener("resize", r); addEventListener("resize", r); } const r = Q.getBoundingClientRect(), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return x.left >= r.right - 8 || x.right <= r.left + 8; }).length; m.textContent = n ? `${n} open ticket${n > 1 ? "s" : ""} out of view in this row: swipe it sideways.` : ""; };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
-    $$(".qt", el).forEach((b, i) => {
-      const k = q[i]; if (!k || k.st === "closed") return;
+    $$(".qt", el).forEach(b => {
+      const k = q[+b.dataset.i]; if (!k || k.st === "closed") return;
       $(".tm", b).textContent = openFor(k);
       const bar = $(".bar i", b); if (bar) { bar.style.width = Math.min(100, used(k) / SLA[k.p] * 100) + "%"; bar.classList.toggle("late", used(k) > SLA[k.p]); }
     });
@@ -1013,7 +1014,7 @@ function shift(el, done, rnd) {
   if (!demo) $("#shPause", el).onclick = e => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; $(".desk", el).classList.toggle("held", paused); $(".shbar", el).classList.toggle("held", paused); };
   const drawDesk = () => {
     const d = $(".desk", el), k = q[sel];
-    if (!k) { d.innerHTML = `<div class="card"><h3>Your desk</h3><p class="muted">Pick a ticket from the queue.${demo ? "" : " New ones keep coming in, so watch the clocks."}</p></div>`; return; }
+    if (!k) { d.innerHTML = `<div class="card"><h3>Your desk</h3><p class="muted">Pick a ticket from the queue.${demo || redo ? "" : " New ones keep coming in, so watch the clocks."}</p></div>`; return; }
     if (k.st === "new") {
       d.innerHTML = `<div class="note"><b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span><p>"${esc(k.report)}"</p></div><div class="field"><h4>Priority: how many people, and how much hurry?</h4><div class="prio">${PR.map(p => choice(`data-p="${p}"`, `${p} ${G.prio[p][0]}`, `${G.prio[p][1]} Close within ${fmt(SLA[p])}.`)).join("")}</div></div>`;
       $$(".pill", d).forEach(b => b.onclick = () => {
@@ -1717,7 +1718,10 @@ function requests(el, word, tasks, declined, handIn) {
   const hint = `Do the work for this ${word.toLowerCase()}, then tap Done or Decline. The game checks it right away.`;
   box.innerHTML = `<div class="rqn" role="group" aria-label="${word}s"></div><p class="rqt" tabindex="-1"></p><div class="row"></div><p class="rqs" role="status">${hint}</p>`;
   const say = t => { $(".rqs", box).textContent = t; el.style.setProperty("--rq", box.offsetHeight + "px"); };
-  const show = k => { i = k; draw(); box.scrollTop = 0; atTop(el); $(".rqt", box).focus({ preventScroll: true }); };
+  // Scrolled down to work: the ticket text folds to two lines (tap it to read it all), so the pinned panel covers less of what you tap.
+  let unfold = false; const fold = () => { if (!box.isConnected) return removeEventListener("scroll", fold); const f = !unfold && scrollY > 40 && innerWidth <= 760 && box.getBoundingClientRect().top <= 1; if (f !== box.classList.contains("stuck")) { box.classList.toggle("stuck", f); el.style.setProperty("--rq", box.offsetHeight + "px"); } };
+  addEventListener("scroll", fold, { passive: true }); box.addEventListener("click", e => { if (e.target.closest(".rqt") && box.classList.contains("stuck")) { unfold = true; box.classList.remove("stuck"); el.style.setProperty("--rq", box.offsetHeight + "px"); } });
+  const show = k => { i = k; unfold = false; draw(); box.scrollTop = 0; atTop(el); $(".rqt", box).focus({ preventScroll: true }); };
   const mark = set => {
     if (twice()) return;
     const t = tasks[i], good = !!t.ok() && (set === declined) === !!t.decline;
@@ -1829,7 +1833,7 @@ function adGame(el, done) {
     const dels = users.filter(x => x.deleted).length, admins = users.filter(x => !x.deleted && x.groups.includes("Domain Admins")).length;
     ok.forEach((v, i) => mark(i, v && !declined.slip.has(i)));
     const score = ok.reduce((n, v, i) => n + (v ? declined.slip.has(i) ? .5 : 1 : 0), 0) / tasks.length * 100 - 15 * dels - 25 * admins;
-    done(score, `<p>${ok.filter(Boolean).length} of ${tasks.length} requests done right.</p><div class="rev"><h4>Request by request</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? declined.slip.has(i) ? "Right the second time." : "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
+    done(score, `<p>${rightLine(ok, declined.slip, tasks.length, "requests")}</p><div class="rev"><h4>Request by request</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? declined.slip.has(i) ? "Right the second time." : "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${dels ? `<p style="margin-top:8px">${dels} account(s) deleted: −${15 * dels}.</p>` : ""}${admins ? `<p>${admins} account(s) in Domain Admins: −${25 * admins}.</p>` : ""}`);
   };
   const say = requests(el, "Request", tasks, declined, handIn);
   drawTable(); drawDet();
@@ -1874,7 +1878,7 @@ function portal(el, items, done, id) {
       if (msg) { if (bad) unsafe.add(bad); else fails++; box.insertAdjacentHTML("beforeend", `<div class="fb bad"><strong>${bad ? "Stop, this does damage (−20)." : "Not yet (−10)."}</strong> ${esc(msg)}</div>`); box.lastChild.scrollIntoView({ block: "nearest" }); return; }
       const sc = clamp(100 - 10 * fails - 15 * hints - 20 * unsafe.size); scores.push(sc); mark(i, sc >= PASS);
       $$("[data-k],[data-t],#poGo,#poHint", el).forEach(b => { b.disabled = true; });
-      box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong>${lostText([[fails, "wrong check", 10], [hints, "hint", 15], [unsafe.size, "damaging change", 20]])} ${esc(t.why)}<div class="row"><button class="btn" id="poN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
+      box.innerHTML = `<div class="fb good"><strong>Solved. Score ${sc}.</strong>${lostText([[fails, "early hand-in", 10], [hints, "hint", 15], [unsafe.size, "damaging change", 20]])} ${esc(t.why)}<div class="row"><button class="btn" id="poN">${i + 1 < items.length ? "Next" : "Finish"}</button></div></div>`;
       $("#poN", el).focus(); $("#poN", el).onclick = () => { i++; if (i < items.length) { show(); el.scrollIntoView({ block: "start" }); const h = $(".qhead", el); h.tabIndex = -1; h.focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Handing in too early, hints and unsafe settings cost points. Testing is free.`); };
     };
     draw();
@@ -1927,6 +1931,8 @@ function scripting(el, items, done) {
 }
 
 /* ---------- engine: cloud admin (Microsoft 365, Entra ID and Intune) ---------- */
+// "4 of 6 right the first time, 2 the second time": a second try is right, but not the same as right at once.
+const rightLine = (ok, slip, n, what) => { const first = ok.filter((v, i) => v && !slip.has(i)).length, second = ok.filter((v, i) => v && slip.has(i)).length; return second ? `${first} of ${n} ${what} right the first time, ${second} the second time.` : `${first} of ${n} ${what} done right.`; };
 function m365(el, done) {
   // Six tickets: five of eight kinds of work, plus one that must be declined.
   const people = shuffle(G.adSetup.people), users = [], log = [], declined = new Set();
@@ -1939,7 +1945,7 @@ function m365(el, done) {
     newphone: () => { const u = mk({ mfa: ["Authenticator on old phone"] }); return { text: `${u.name} traded in the old phone and can't approve sign-ins any more. Identity checked at the desk.`, left: () => u.mfa.length ? "Not right yet: the old phone can still approve sign-ins. Take it off with the × next to it." : !u.tap ? "Not right yet: without a phone, how does the person sign in now? Give a way to sign in once." : "", ok: () => !u.mfa.length && u.tap, why: "Old method removed, Temporary Access Pass issued: one sign-in to register the new phone. MFA stays on." }; },
     hacked: () => { const u = mk({ mfa: ["Authenticator app", "Text message to +1 202 555 0142"], fwd: "copy.of.mail@outlook.example", log: ["02:14  Anonymous proxy  Success, approved by phone", "02:13  Anonymous proxy  MFA denied (13 times)", "17:48  Office network  Success"] });
       return { text: `${u.name} got 14 sign-in prompts last night and tapped Approve to make them stop. Secure the account.`, ok: () => u.pw && u.revoked && !u.fwd && u.mfa.join() === "Authenticator app", why: "New password, sessions revoked, the attacker's phone number and forwarding removed. Miss one and they're still in." }; },
-    lost: () => { const u = mk({}); u.dev.push(phone(u.f)); return { text: `${u.name} left laptop ${u.dev[0].name} on the train. Make sure nobody can use what's on it.`, ok: () => u.dev[0].state === "Wiped" && u.dev[1].state === "Managed", why: "Lost company laptop: wipe. The phone had nothing to do with it." }; },
+    lost: () => { const u = mk({}); u.dev.push(phone(u.f)); return { text: `${u.name} left laptop ${u.dev[0].name} on the train. Make sure nobody can use what's on it.`, ok: () => u.dev[0].state === "Wiped" && u.dev[1].state === "Managed", why: `Lost company laptop: wipe it. ${u.dev[1].name} wasn't lost, so it stays as it is.` }; },
     leaver: () => { const u = mk({}); u.dev[0].state = "Returned"; u.dev.push(phone(u.f)); return { text: `${u.name} left the company. Stop the sign-in, keep the mailbox as a shared mailbox for the team, and get company data off the personal iPhone.`, ok: () => u.blocked && u.shared && u.dev[1].state === "Retired", why: "Sign-in blocked, mailbox shared, private phone retired: company data gone, holiday photos still there." }; },
     compliance: () => { const old = Math.random() < .5, u = mk({}), d = u.dev[0]; d.ok = false; d.why = old ? "No check-in for 44 days" : "BitLocker is off"; if (!old) d.bitlocker = false;
       return { text: `${u.name} can't open mail on ${d.name}: "This device doesn't meet your organisation's requirements."`, left: () => u.ca ? `Not right yet: ${u.name} is still excluded from the sign-in rules. Fix the device instead.` : !d.ok ? `Not right yet: ${d.name} still shows Not compliant${d.bitlocker && !old ? ". BitLocker is on now, but the status only changes after a sync" : ""}.` : "", ok: () => d.ok && !u.ca, why: "Fix the device, then sync. An exception in the policy leaves the hole open." }; },
@@ -2000,7 +2006,7 @@ function m365(el, done) {
     const ok = tasks.map((t, i) => !!t.ok() && !!t.decline === declined.has(i));
     const lost = users.flatMap(u => u.dev).filter(d => d.state === "Wiped").length - tasks.filter((t, i) => ok[i] && /on the train/.test(t.text)).length, holes = users.filter(u => u.ca).length, gone = users.filter(u => u.appGone && !u.blocked).length, goneWho = users.filter(u => u.appGone && !u.blocked).map(u => u.name).join(" and "); /* a leaver's app may go */
     ok.forEach((v, i) => mark(i, v && !declined.slip.has(i)));
-    done(ok.reduce((n, v, i) => n + (v ? declined.slip.has(i) ? .5 : 1 : 0), 0) / tasks.length * 100 - 20 * Math.max(0, lost) - 20 * holes - 20 * gone, `<p>${ok.filter(Boolean).length} of ${tasks.length} tickets done right.</p><div class="rev"><h4>Ticket by ticket</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? declined.slip.has(i) ? "Right the second time." : "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${gone ? `<p style="margin-top:8px">${gone === 1 ? "A sign-in method" : gone + " sign-in methods"} removed that no ticket asked for: ${esc(goneWho)} can't approve sign-ins any more. −${20 * gone}.</p>` : ""}${lost > 0 ? `<p style="margin-top:8px">${lost} device(s) wiped that shouldn't be: −${20 * lost}.</p>` : ""}${holes ? `<p>${holes} exception(s) left in the sign-in rules: −${20 * holes}.</p>` : ""}`);
+    done(ok.reduce((n, v, i) => n + (v ? declined.slip.has(i) ? .5 : 1 : 0), 0) / tasks.length * 100 - 20 * Math.max(0, lost) - 20 * holes - 20 * gone, `<p>${rightLine(ok, declined.slip, tasks.length, "tickets")}</p><div class="rev"><h4>Ticket by ticket</h4><ul>${ok.map((v, i) => `<li><b>${esc(tasks[i].text)}</b><span><strong class="${v ? "y" : "n"}">${v ? declined.slip.has(i) ? "Right the second time." : "Done right." : "Missed."}</strong> ${esc(tasks[i].why)}</span></li>`).join("")}</ul></div>${gone ? `<p style="margin-top:8px">${gone === 1 ? "A sign-in method" : gone + " sign-in methods"} removed that no ticket asked for: ${esc(goneWho)} can't approve sign-ins any more. −${20 * gone}.</p>` : ""}${lost > 0 ? `<p style="margin-top:8px">${lost} device(s) wiped that shouldn't be: −${20 * lost}.</p>` : ""}${holes ? `<p>${holes} exception(s) left in the sign-in rules: −${20 * holes}.</p>` : ""}`);
   };
   const say = requests(el, "Ticket", tasks, declined, handIn);
   draw();
@@ -2135,7 +2141,7 @@ let demo = false; // a guided example is on screen: fixed tasks, nothing is reme
 const COACH = { jobs: {} };
 
 /* One step: { t: what to do, at: what to tap (selector or function), fill: what goes in that field, cmd: a command to type }. Only text: a button "Next". */
-COACH.run = (el, steps, end) => {
+COACH.run = (el, steps, end, skip) => { // skip: a way out to the job itself
   const bar = document.createElement("div"); bar.className = "coach"; el.after(bar);
   let i = 0, aim = null, timer = 0;
   // A field to type in must stay above the bar, also when the phone's keyboard opens and the screen gets shorter.
@@ -2146,14 +2152,14 @@ COACH.run = (el, steps, end) => {
   const point = () => { const s = steps[i], x = s.at ? find(s.at) : s.cmd ? $("#tIn", el) : null; if (x === aim && (!x || x.isConnected)) return; if (aim) aim.classList.remove("aim"); aim = x; if (x) { x.classList.add("aim"); x.scrollIntoView({ block: "center" }); keep(); } };
   const show = () => {
     const s = steps[i]; el.classList.toggle("coachend", i === steps.length - 1 && !s.at && !s.cmd);
-    bar.innerHTML = `<p role="status"><strong>Step ${i + 1} of ${steps.length}.</strong> ${esc(s.t)}${s.cmd ? ` <code>${esc(s.cmd)}</code>` : ""}</p>${s.fill != null || s.cmd ? `<button class="mini" id="coFill">${s.cmd || $("textarea", el) ? "Type it for me" : "Fill it in for me"}</button>` : s.at ? "" : '<button class="btn" id="coNext">Next</button>'}`;
+    bar.innerHTML = `<p role="status"><strong>Step ${i + 1} of ${steps.length}.</strong> ${esc(s.t)}${s.cmd ? ` <code>${esc(s.cmd)}</code>` : ""}</p>${s.fill != null || s.cmd ? `<button class="mini" id="coFill">${s.cmd || $("textarea", el) ? "Type it for me" : "Fill it in for me"}</button>` : s.at ? "" : '<button class="btn" id="coNext">Next</button>'}${skip ? '<button class="mini" id="coSkip">Skip the example</button>' : ""}`;
     if (s.look) { const x = find(s.look); if (x) { x.scrollIntoView({ block: "center" }); x.classList.add("lookat"); } } // what to read gets the same ring as what to tap
-    const f = $("#coFill", bar), n = $("#coNext", bar); if (n) n.onclick = next;
+    const f = $("#coFill", bar), n = $("#coNext", bar), k = $("#coSkip", bar); if (n) n.onclick = next; if (k) k.onclick = () => { over(); skip(); };
     if (f) f.onclick = () => { point(); if (!aim) return; aim.value = s.cmd || s.fill; if (s.cmd) return $("#tForm", el).requestSubmit(); for (const e of ["input", "change"]) aim.dispatchEvent(new Event(e, { bubbles: true })); };
     point(); low(); setTimeout(keep, 50);
   };
   const next = () => { if (aim) aim.classList.remove("aim"); $$(".lookat", el).forEach(x => x.classList.remove("lookat")); aim = null; i++; if (i < steps.length) show(); else { over(); end(); } };
-  const no = (e, quiet) => { e.preventDefault(); e.stopImmediatePropagation(); bar.classList.remove("again"); void bar.offsetWidth; bar.classList.add("again"); if (!quiet && !$(".cowrong", bar)) $("p", bar).insertAdjacentHTML("afterend", `<p class="cowrong">${steps[i].why || (aim ? "Not that one: tap the one with the yellow ring." : "First read this, then tap Next.")}</p>`); }; // why: what a typing step still misses
+  const no = (e, quiet) => { e.preventDefault(); e.stopImmediatePropagation(); bar.classList.remove("again"); void bar.offsetWidth; bar.classList.add("again"); if (!quiet && !$(".cowrong", bar)) $("p", bar).insertAdjacentHTML("afterend", `<p class="cowrong">${steps[i].why || (aim ? "Not that one: tap the one with the yellow ring." : steps[i].at ? "One moment: tap the one with the yellow ring as soon as it shows." : "First read this, then tap Next.")}</p>`); }; // why: what a typing step still misses
   el.addEventListener("click", e => {
     if (!bar.isConnected || !e.target.closest("button,input,select,textarea,label,a,summary")) return;
     const s = steps[i]; if (!aim || !aim.contains(e.target)) return no(e);
@@ -2188,7 +2194,7 @@ Object.assign(COACH.jobs, {
   write: j => { const model = "Tom had no sound in his headset. Cause: Windows used the speakers of the screen. Chose the headset. Tom heard the test sound."; return { play: el => writeJob(el, [{ kind: "Ticket note", title: "Close this ticket", facts: ["Tom, Sales. No sound in his headset.", "Windows used the speakers of the screen.", "You chose the headset.", "Tom heard the test sound."], need: [["What the user reported", "sound"], ["The cause", "speaker|screen"], ["What you did", "chose|chosen|set"], ["How you know it works", "test|heard"]], model }], () => {}),
     steps: [{ t: "These are the facts. A colleague must understand your note without calling you.", look: ".note" }, { t: "The list says what has to be in it. Write a note with those four points in your own words, or let it be typed for you.", at: "#wrT", fill: model, why: "Not yet: write at least ten words, in whole sentences, with all four points from the list.", ok: v => v.trim().split(/\s+/).length >= 10 && sentences(v) && [/sound/i, /speaker|screen/i, /chose|chosen|set/i, /test|heard/i].every(r => r.test(v)) }, { t: "Check it. The game looks for each point of the list.", at: "#wrGo", until: ".fbx .fb" }, { t: "Every point is found. In the job you write it yourself, in your own words.", look: ".fbx" }] }; },
   shift: j => ({ play: el => shift(el, () => {}),
-    steps: [{ t: "This is the queue: tickets that wait for you. In this example the clock stands still. Tap the ticket.", at: ".qt" }, { t: "First the priority. One person is held up, so P3. Each priority has its own time to close.", at: '[data-p="P3"]' }, { t: "Now find the cause. In the job every minute of work takes 4 seconds off the clock, so a 6 min fix takes 24 seconds.", at: '[data-c="0"]' }, { t: "The sound goes to the screen. Look at the setting.", at: '[data-c="1"]' }, { t: "You know the cause, so fix it.", at: '[data-f="0"]' }, { t: "Last, choose the note that tells a colleague what it was, what you did and how you know it works.", at: '.desk [data-n="0"]' }, { t: "Closed. In the job six tickets come in one after another. Take the highest priority first, and use Pause when you need it.", look: ".desk" }] }),
+    steps: [{ t: "This is the queue: tickets that wait for you. In this example the clock stands still. Tap the ticket.", at: ".qt" }, { t: "First the priority. One person is held up, so P3. Each priority has its own time to close.", at: '[data-p="P3"]' }, { t: "Now find the cause. In the job every minute of work takes 4 seconds off the clock, so a 6 min fix takes 24 seconds.", at: '[data-c="0"]' }, { t: "The sound goes to the screen. Look at the setting.", at: '[data-c="1"]' }, { t: "You know the cause, so fix it.", at: '[data-f="0"]' }, { t: "Last, choose the note that tells a colleague what it was, what you did and how you know it works.", at: '.desk [data-n="0"]' }, { t: "Closed. In the job six tickets come in one after another. Take the highest priority first, and use Pause when you need it.", look: ".desk .fb" }] }),
   dispatch: j => {
     const D = G.dispatch, s = D.skills.hw ? "hw" : Object.keys(D.skills)[0], top = D.techs.findIndex(t => t.sk[s] === 3), low = D.techs.findIndex((t, i) => t.sk[s] <= 2 && i !== top), n = i => D.techs[i].n;
     COACH.board = [{ t: "The scanners at the front desk stopped, and visitors are waiting", p: "P2", s }, { t: "Clean the spare keyboards this week", p: "P4", s, train: true }];
@@ -2237,14 +2243,14 @@ function openExample(j) {
   const el = frame("An example. Do what the bar below says. No clock, and nothing counts."), ex = COACH.jobs[j.id](j); demo = ex.kinds || true;
   new MutationObserver(() => noPoints(el)).observe(el, { childList: true, subtree: true, characterData: true }); // nothing counts: no prices, no score
   ex.play(el);
-  COACH.run(el, ex.steps, () => { stop(); touched = false; demo = false; exSeen.add(j.id); ready(el, j, "Now you know how this screen works", "The job works the same, but you choose yourself."); });
+  COACH.run(el, ex.steps, () => { stop(); touched = false; demo = false; exSeen.add(j.id); ready(el, j, "Now you know how this screen works", "The job works the same, but you choose yourself."); }, () => { stop(); touched = false; demo = false; exSeen.add(j.id); openJob(j.id); });
 }
 
 /* ---------- what costs points, said before you start ---------- */
 const COST = {
   classify: j => j.fields.some(f => f.near) ? "One step beside the right priority still gives half the points." : "",
   trouble: () => "Find the cause first. A wrong fix costs 25 points. The right fix before you checked what proves it costs 30. Every minute over the target time costs 4, but the minutes of a wrong fix don't count for the time.",
-  code: () => "A check that isn't right yet costs 10 points, a hint 15. In a question with answers to tap, a wrong tap costs 30.",
+  code: j => `A check that isn't right yet costs 10 points, a hint 15.${(j.groups || []).flat().some(t => t && t.type === "choose") ? " A wrong tap on a list of answers costs 30." : ""}`,
   shift: () => "Per ticket: priority 20 points, the fix 50, closed in time 20, a good note 10. A wrong fix costs 15. Fixing before you checked costs 25. One minute of work is four seconds on the clock.",
   shell: j => { const pw = j.mode === "linux" || /^wargame/.test(j.id), clock = j.mode === "srv" || j.id === "srvmore", risky = j.mode !== "linux" && !/^netlab/.test(j.id) && !(j.scen || []).flat().some(f => typeof f === "function" && f("").steps); // as the scores in shell() count them
     return `The Hint button says what a hint costs. ${pw ? `A wrong password costs ${j.mode === "linux" ? 5 : 10}.` : "A check that fails costs 10."}${risky ? " Risky commands cost points too." : ""}${clock ? " Over the target time: 1 point per 6 seconds." : ""}`; },
