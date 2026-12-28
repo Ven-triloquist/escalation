@@ -12,7 +12,7 @@ export const PC = {
   "On your own: files for Ada": ['md "Desktop\\For Ada"', 'copy Downloads\\*.txt "Desktop\\For Ada"', 'dir /b "Desktop\\For Ada" > "Desktop\\For Ada\\names.txt"'],
   "On your own: no network at all": ["ADMIN", "ipconfig /renew", "ping 8.8.8.8"],
   "On your own: one site is gone": ["ADMIN", "ipconfig /flushdns", "ping intranet.contoso.com"],
-  "The lost quote": ['findstr /s /m /c:"Harbour Foods" Documents\\*.txt', "copy Documents\\Quotes\\2026\\q-2044.txt Desktop"],
+  "The lost price offer": ['findstr /s /m /c:"Harbour Foods" Documents\\*.txt', "copy Documents\\Offers\\2026\\po-2044.txt Desktop"],
   "Errors in a pile of logs": ["findstr /s ERROR C:\\Kassa\\Logs\\*.log > Desktop\\errors.txt"],
   "The program that hangs": ["tasklist /v", "taskkill /pid 7588 /f"],
   "A drive that's gone": ["net use S: /delete", "net use S: \\\\FS02\\sales /persistent:yes"],
