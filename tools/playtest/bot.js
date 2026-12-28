@@ -35,7 +35,7 @@ addEventListener("load", async () => {
   for (const list of [NB.basic, NB.adv, TRACE.cases]) list.forEach((f, k) => { list[k] = () => window.ITEM = f(); }); // what's on screen right now
   const QS = [...G.stages.flatMap(s => [...s.exam, ...s.jobs.filter(j => j.kind === "quiz").flatMap(j => j.items)]), ...G.buildAfter.flatMap(s => s.qs)];
   const quiz = async () => { if (q("#exGo")) { q("#exGo").click(); await w(20); } while (!over()) { const t = must(q("h3.q"), "question").textContent, o = qa(".opt").map(b => b.textContent); btn(".opt", must(QS.find(x => x.q === t && x.a.every(a => o.includes(a))), "answer to " + t).a[0]).click(); q("#qn").click(); await w(5); } };
-  const fix = (root, c) => { const f = c.fixes.find(f => f.ok); (f.needs || []).forEach(n => root.querySelector(`.act[data-c="${n}"]`).click()); root.querySelector(`.act[data-f="${c.fixes.indexOf(f)}"]`).click(); };
+  const fix = (root, c) => { const f = c.fixes.find(f => f.ok); (f.needs || []).forEach(n => root.querySelector(`.act[data-c="${[].concat(n)[0]}"]`).click()); root.querySelector(`.act[data-f="${c.fixes.indexOf(f)}"]`).click(); };
   const send = c => { must(q("#tIn"), "prompt").value = c; q("#tForm").requestSubmit(); return q("#tOut").lastChild.textContent; };
   const NET = { dhcp: "ipconfig /renew", dns: 'netsh interface ip set dns "Ethernet" static 10.0.0.53', mask: 'netsh interface ip set address "Ethernet" static 192.168.10.130 255.255.255.0 192.168.10.1', gw: 'netsh interface ip set address "Ethernet" static 192.168.20.45 255.255.255.0 192.168.20.1', proxy: "netsh winhttp reset proxy", dup: 'netsh interface ip set address "Ethernet" dhcp' };
   const SRV = {
@@ -316,7 +316,7 @@ addEventListener("load", async () => {
       const is = (x, what) => { if (!x) throw new Error("what went wrong: " + what); }, bad = id => (save().miss[id] || { k: [] }).k, two = j => j.kind === "ad" ? ["admin", "unlock"] : j.kind === "m365" ? ["snoop", "mailbox"] : [0, (j.items || j.cases || j.stories || j.pool || (j.scen && j.scen.flat()) || (j.groups && j.groups.flat()) || (j.kind === "shift" ? G.shiftTickets : G.dispatch.tickets)).length - 1];
       const todo = [...jobs.filter(j => j.kind !== "build").map(j => [j.id, j, two(j)]), ...G.stages.map((x, i) => ["exam" + i, null, [0, x.exam.length - 1]])].filter((x, k) => k % 2 === +window.PART);
       if (!sessionStorage.wrong) {
-        sessionStorage.wrong = 1; localStorage.setItem(KEY, JSON.stringify({ v: 1, gen: 0, stage: 4, finished: true, done: Object.fromEntries(jobs.map(j => [j.id, 70])), exams: { 0: 80, 1: 80, 2: 80, 3: 80, 4: 80, 5: 80 }, xp: 1, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, cur: null, miss: Object.fromEntries(todo.map(([id, , k], n) => [id, { t: n + 1, k }])) })); location.reload(); return "reload";
+        sessionStorage.wrong = 1; localStorage.setItem(KEY, JSON.stringify({ v: 1, gen: 0, stage: 4, finished: true, done: Object.fromEntries(jobs.map(j => [j.id, 70])), exams: { 0: 80, 1: 80, 2: 80, 3: 80, 4: 80, 5: 80 }, xp: 1, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, cur: null, miss: Object.fromEntries(todo.map(([id, , k], n) => [id, { t: n + 1, k, v: 2 }])) })); location.reload(); return "reload";
       }
       is(home() && q("#hmRedo") && qa("#page [data-redo]").length === 3, "it's the first thing on Home after a restart");
       for (const [id, j] of todo.reverse()) {
@@ -330,7 +330,7 @@ addEventListener("load", async () => {
       // for real: one wrong answer in a round, and the same question is in the next one
       const start = async () => { await pickJob(0, '[data-job="parts"]'); begin(); await w(20); }, P = jobs.find(j => j.id === "parts"), it = () => P.items.find(x => x.q === q(".q").textContent);
       await start(); const first = it(); for (let n = 0; q(".q") && !over(); n++) { const x = it(); qa(".opt").find(o => (o.textContent === x.a[0]) === n > 0).click(); q("#qn").click(); await w(5); }
-      is(bad("parts").length === 1 && q("#rsRedo") && /Play again starts a new round with it in it/.test(q("#ws").textContent), "the result says what happens with it");
+      is(bad("parts").length === 1 && q("#rsRedo") && /Play again starts a new round that begins with what you missed/.test(q("#ws").textContent), "the result says what happens with it");
       q("#rsRetry").click(); await w(20); is(it() === first && /went wrong last time/.test(q("#ws").textContent), "Play again starts with it");
       await pickJob(1, '[data-job="triage"]'); begin(); await w(20); await go(); is(q("#hmGo").textContent === "Continue" && (!q("#hmRedo") || (q("#hmGo").compareDocumentPosition(q("#hmRedo")) & 4)), "a paused job goes first");
       await tab("jobs"); q('#page [data-redo="parts"]').click(); await yes(); is(title() === "Practice: Know your parts" && /of 1$/.test(q(".qhead span").textContent), "only that question"); qa(".opt").find(o => o.textContent !== first.a[0]).click(); q("#qn").click(); is(/1 still to do again/.test(q("#ws").textContent), "wrong again: it stays"); log.push("a real mistake comes back");

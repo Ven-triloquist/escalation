@@ -28,7 +28,7 @@ function dealEach(id, groups) { // one task from every group
 function mark(i, ok) { // task i of this round went right or wrong
   const k = deck && deck.k[i]; if (k == null) return;
   const old = missOf(deck.id), rest = old.filter(x => x !== k); if (ok && rest.length === old.length) return;
-  S.miss = { ...S.miss, [deck.id]: { t: Date.now(), k: ok ? rest : [...rest, k].slice(-30) } }; saveLocal();
+  S.miss = { ...S.miss, [deck.id]: { t: Date.now(), k: ok ? rest : [...rest, k].slice(-30), v: 2 } }; saveLocal();
 }
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -58,7 +58,9 @@ let cloudRef = null, saving = false, again = false;
 let savedAt = "Saved in this browser.";
 const setSave = t => { savedAt = t; const e = $("#save"); if (e) e.textContent = t; };
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked */ } };
-function loadLocal() { try { const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+function loadLocal() { try { const t = localStorage.getItem(KEY); return t ? upMiss(JSON.parse(t)) : null; } catch (e) { return null; } }
+// 0.17.0 put a new task in Think like a script at place 3: older saved mistakes there move one up. Entries written since carry v: 2.
+const upMiss = s => { const t = s && s.miss && s.miss.think; if (t && !t.v && Array.isArray(t.k)) s.miss = { ...s.miss, think: { ...t, k: t.k.map(x => x >= 3 ? x + 1 : x), v: 2 } }; return s; };
 async function persist() {
   saveLocal();
   if (sync.code) { clearTimeout(sync.timer); sync.timer = setTimeout(syncNow, 600); }
@@ -109,7 +111,7 @@ const progKey = s => JSON.stringify([s.gen || 0, s.stage || 0, !!s.finished, sor
 const sum = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
 function merge(a, b) {
   if ((a.gen || 0) !== (b.gen || 0)) return Object.assign(fresh(), JSON.parse(JSON.stringify((a.gen || 0) > (b.gen || 0) ? a : b)));
-  const m = Object.assign(fresh(), JSON.parse(JSON.stringify(a)));
+  const m = upMiss(Object.assign(fresh(), JSON.parse(JSON.stringify(a)))); b = upMiss(JSON.parse(JSON.stringify(b)));
   for (const [k, v] of Object.entries(b.done || {})) m.done[k] = Math.max(m.done[k] ?? 0, +v || 0);
   for (const [k, v] of Object.entries(b.exams || {})) m.exams[k] = Math.max(m.exams[k] ?? 0, +v || 0);
   m.daily = m.daily || {};
@@ -657,7 +659,7 @@ const nextWord = n => n.t === "job" ? "Next: " + jobById(n.id).title : n.t === "
 function result(score, pass, title, det, retry, lesson, promo = "", kept = null) {
   live = false;
   const nextLabel = nextWord(nextTarget()), id = deck && deck.id, bad = id ? missOf(id).length : 0;
-  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : kept != null ? `Not this time. You passed before: your best stays ${kept}.` : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? '<button class="btn" id="rsLesson">Read the lesson</button>' : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}${bad ? '<button class="btn ghost" id="rsRedo">Practise what went wrong</button>' : ""}<button class="btn ghost" id="rsJobs">All jobs</button></div>${bad ? `<p class="muted back">${bad} ${bad === 1 ? "is" : "are"} on your list to do again. Practise ${bad === 1 ? "it" : "them"} now or from Home.${title === "Daily shift" ? "" : ` ${pass ? "Play" : "Try"} again starts a new round with ${bad === 1 ? "it" : "them"} in it.`}</p>` : ""}</div>`;
+  ws.innerHTML = `<div class="card"><div class="res"><div class="big ${pass ? "ok" : "bad"}">${score}</div><div><h2>${esc(title)}</h2><p class="muted">${pass ? "Passed." : kept != null ? `Not this time. You passed before: your best stays ${kept}.` : "Not passed yet. You need " + (title.includes("exam") ? EXAM_PASS : PASS) + " or more."}</p></div></div>${promo}${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${pass ? `<button class="btn" id="rsNext">${esc(nextLabel)}</button><button class="btn ghost" id="rsRetry">Play again</button>` : `${lesson ? '<button class="btn" id="rsLesson">Read the lesson</button>' : ""}<button class="btn${lesson ? " ghost" : ""}" id="rsRetry">Try again</button>`}${bad ? '<button class="btn ghost" id="rsRedo">Practise what went wrong</button>' : ""}<button class="btn ghost" id="rsJobs">All jobs</button></div>${bad ? `<p class="muted back">${bad} ${bad === 1 ? "is" : "are"} on your list to do again. Practise ${bad === 1 ? "it" : "them"} now or from Home.${title === "Daily shift" ? "" : ` ${pass ? "Play" : "Try"} again starts a new round that begins with what you missed.`}</p>` : ""}</div>`;
   $$(".rev", ws).forEach(r => ws.firstElementChild.append(r)); // the buttons come before the long list
   bindJobs(ws);
   const lb = $("#rsLesson", ws); if (lb) lb.onclick = () => openJob(lesson);
@@ -925,7 +927,8 @@ function runCase(el, c, onEnd, o = {}) {
       const i = +b.dataset.f, f = c.fixes[i];
       s.time += f.cost; o.onCost && o.onCost(f.cost);
       if (!f.ok) { s.wrong++; s.waste = (s.waste || 0) + (f.cost || 0); s.bad.push(i); say("f" + i, f.r, "bad"); return show("f" + i); }
-      if (f.needs && f.needs.some(n => !s.used.includes(n))) { s.viol = true; say("f" + i, f.needMsg, "bad"); }
+      if (f.needs && f.needs.some(n => ![].concat(n).some(m => s.used.includes(m)))) { // [[0, 2]]: either check shows it
+      s.viol = true; say("f" + i, f.needMsg, "bad"); }
       say("f" + i, f.r, "good"); s.over = true; show("f" + i);
       onEnd(s);
     });
@@ -1437,7 +1440,7 @@ const SRV = {
         return `kill: (${t}) - No such process`;
       }
       if (cmd === "curl") return s.reports ? "HTTP/1.1 200 OK\n\n<title>Contoso reports</title>" : "curl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused";
-      if (cmd === "check") { if (s.reports && !s.leak) { c.solved = true; return "Reports run, memory use is back to 1.1 GB of 8 GB.\nReal-world follow-up: put MemoryMax= on the worker unit so it can't starve the box, and give the developers the leak."; } c.fails++; return "Not yet: " + (s.leak ? "memory is still almost full." : "reports isn't running."); }
+      if (cmd === "check") { if (s.reports && !s.leak) { c.solved = true; return "Reports run, memory use is back to 1.1 GB of 8 GB.\nNext step in real life: set a memory limit for the worker (MemoryMax= in its service file), so it can't use up all memory of the server. And tell the developers their program keeps taking more memory: only they can fix that leak."; } c.fails++; return "Not yet: " + (s.leak ? "memory is still almost full." : "reports isn't running."); }
     }
   },
   cert: {
@@ -1672,7 +1675,7 @@ function adGame(el, done) {
     unlock: () => { const p = nextP(); mk(p, dept(), { status: "Locked" });
       return { text: `${p.name} is locked out and passed the callback check. Unlock the account.`, ok: () => find(p.id) && find(p.id).status === "Enabled", why: "Unlocked after a verified callback." }; },
     reset: () => { const p = nextP(); mk(p, dept());
-      return { text: `${p.name} forgot the password. Reset it and force a change at next logon.`, ok: () => find(p.id) && find(p.id).pwReset && find(p.id).mustChange, why: `Reset with "must change at next logon", so only ${p.f} ends up knowing the password.` }; },
+      return { text: `${p.name} forgot the password and passed the callback check. Reset it and force a change at next logon.`, ok: () => find(p.id) && find(p.id).pwReset && find(p.id).mustChange, why: `Reset with "must change at next logon", so only ${p.f} ends up knowing the password.` }; },
     leaver: () => { const p = nextP(); mk(p, dept());
       return { text: `${p.name} left today. The mailbox must be kept for 90 days. Block the account and move it to the folder Leavers.`, ok: () => find(p.id) && find(p.id).status === "Disabled" && find(p.id).ou === "Leavers", why: "Disabled and moved to Leavers: logon blocked, mailbox kept. Deleting would destroy the mail you must keep." }; },
     share: () => { const p = nextP(); mk(p, "Finance");
@@ -1686,7 +1689,7 @@ function adGame(el, done) {
     mover: () => { const p = nextP(), [from, to] = pick(depts, 2); mk(p, from);
       return { text: `${p.name} moves from ${from} to ${to} today. Move the account and swap the department group.`, left: () => { const u = find(p.id); return !u || u.ou !== to ? `Not right yet: the account isn't in ${to} yet. Choose ${to} and tap Move.` : !u.groups.includes(DG[to]) ? `Not right yet: add the group ${DG[to]}.` : u.groups.includes(DG[from]) ? `Not right yet: the account is still in ${DG[from]}. Tap the × next to it.` : ""; }, ok: () => { const u = find(p.id); return u && u.ou === to && u.groups.includes(DG[to]) && !u.groups.includes(DG[from]); }, why: `Moved to ${to}, ${DG[to]} in and ${DG[from]} out. Movers who keep old groups collect access they no longer need.` }; },
     returner: () => { const p = nextP(), d = dept(); mk(p, "Leavers", { status: "Disabled" });
-      return { text: `${p.name} rejoins ${d} today after a year abroad. The old account is still in Leavers. Enable it, move it back, add the ${d} group and give a new password that must change at next logon.`, ok: () => { const u = find(p.id); return u && u.status === "Enabled" && u.ou === d && u.groups.includes(DG[d]) && u.pwReset && u.mustChange; }, why: `Enabled, moved to ${d}, ${DG[d]} added and a fresh password with must change. A year-old password should not work any more.` }; }
+      return { text: `${p.name} rejoins ${d} today after a year abroad and passed the callback check. The old account is still in Leavers. Enable it, move it back, add the ${d} group and give a new password that must change at next logon.`, ok: () => { const u = find(p.id); return u && u.status === "Enabled" && u.ou === d && u.groups.includes(DG[d]) && u.pwReset && u.mustChange; }, why: `Enabled, moved to ${d}, ${DG[d]} added and a fresh password with must change. A year-old password should not work any more.` }; }
   };
   const kinds = demo || shuffle([...wrongFirst("ad", ["admin", "unverified"], 1), ...wrongFirst("ad", ["unlock", "reset", "leaver", "share", "newhire", "mover", "returner"], 5)]);
   if (!demo) deck = { id: "ad", k: kinds };
@@ -2097,7 +2100,7 @@ Object.assign(COACH.jobs, {
   dispatch: j => {
     const D = G.dispatch, s = D.skills.hw ? "hw" : Object.keys(D.skills)[0], top = D.techs.findIndex(t => t.sk[s] === 3), low = D.techs.findIndex((t, i) => t.sk[s] <= 2 && i !== top), n = i => D.techs[i].n;
     COACH.board = [{ t: "The scanners at the front desk stopped, and visitors are waiting", p: "P2", s }, { t: "Clean the spare keyboards this week", p: "P4", s, train: true }];
-    return { play: el => dispatch(el, 2, () => {}), steps: [{ t: `This ticket has a priority and asks for one skill: ${D.skills[s]}. The dots show how good everybody is at it.`, look: ".note" }, { t: `P1 and P2 go to the strongest person who has room. That's ${n(top)}: three dots and no open tickets.`, at: `[data-t="${top}"]` }, { t: "The game says how good your choice was.", look: ".fb" }, { t: `This one has no hurry: good for training. Give it to someone who is still learning, such as ${n(low)}.`, at: `[data-t="${low}"]` }] };
+    return { play: el => dispatch(el, 2, () => {}), steps: [{ t: `This ticket has a priority and asks for one skill: ${D.skills[s]}. The bars show how good everybody is at it: one bar is a beginner, three bars an expert.`, look: ".note" }, { t: `P1 and P2 go to the strongest person who has room: three bars and at most one open ticket. That's ${n(top)}.`, at: `[data-t="${top}"]` }, { t: "The game says how good your choice was.", look: ".fb" }, { t: `This one has no hurry: good for training. Give it to someone who is still learning, such as ${n(low)}.`, at: `[data-t="${low}"]` }] };
   },
   ad: j => ({ play: el => adGame(el, () => {}), kinds: ["unlock", "unverified", "leaver"],
     steps: [{ t: "Here is a request. The numbers show how many there are. Read it.", look: ".rqt" }, { t: "Find the person in the list and tap the name.", at: named(".ubtn") }, { t: "Below you see the account. It's locked, so unlock it.", at: "#aUnlock" }, { t: "The work is done, so say so. The game checks it right away.", at: "#rqDone" }, { t: "The next one. The caller can't prove who they are. You don't help with that, however much hurry there is.", look: ".rqt" }, { t: "So tap Decline.", at: "#rqDec" }, { t: "Somebody left. The account must be blocked and moved to the folder Leavers. First the name.", at: named(".ubtn") }, { t: "Disable blocks the account. The mail stays.", at: "#aToggle" }, { t: "Choose the folder Leavers.", at: "#aOu", fill: "Leavers" }, { t: "And move the account.", at: "#aMove" }, { t: "Done.", at: "#rqDone" }, { t: "Everything has an answer. Submit your work.", at: "#rqSub" }] }),
