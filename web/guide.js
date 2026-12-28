@@ -11,6 +11,7 @@ const replay = (sc, n) => { // the lab as it is after the first n steps, when yo
 };
 window.GUIDE = (b, line, o, e) => { // one command finishes at most one step
   const S = b.sc.steps; if (!S || !line || b.at >= S.length) return []; const s = S[b.at], /* a test may stumble over something that's gone */ ask = f => { try { return f && f(b, line, o, e); } catch (x) { return ""; } }, tell = m => { b.told = true; return [{ t: "\n" + m, c: "sys" }]; };
+  const root = /^\s*(remove-item|rm|ri|del|erase|rd|rmdir)\s.*?['"]?\b([a-z]):\\?\*?['"]?(\s|$)/i.exec(line); if (root) return tell(`That would delete everything on ${root[2].toUpperCase()}:. Not here.`); // the lab may be empty, the lesson isn't
   if (ask(s[1])) { b.at++; b.told = false; b.tries = 0; return [{ t: "\n" + (s[3] || "Right."), c: "okl" }, { t: b.at < S.length ? GUIDE.line(S, b.at) : "", c: "sys" }].filter(x => x.t); }
   const near = same(line) === same(cmdOf(s)), exact = b.sc.mode !== "ps" && (!b.sc.pc || /\bfind(str)?\b/i.test(cmdOf(s))), own = near && (!exact || flat(line) === flat(cmdOf(s))); // Linux and findstr look at capitals
   if (own && ADMIN.test(s[0]) && !b.admin) return tell("That's the right command. But first tap Run as administrator, above the window.");

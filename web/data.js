@@ -25,7 +25,7 @@ const buildAfter = [
       { q: "It boots into BIOS. Your RAM is rated 6000 MT/s but shows 4800. What do you turn on?", a: ["XMP / EXPO memory profile", "Secure Boot", "Fast Boot", "CSM legacy mode"], why: "RAM runs at a safe default speed until you enable its XMP (Intel) or EXPO (AMD) profile." }
     ] },
   { sym: "Power on. Fans spin, the screen stays black and the CPU debug LED is lit.", see: "cpu", qs: [
-      { q: "Fans spin, the screen stays black and the CPU debug LED stays lit. Check this first:", a: ["The 8-pin CPU power cable", "The RAM latches", "The monitor's input source", "The Windows installer"], why: "The CPU LED means the board can't start the processor. On a new build the usual cause is the 8-pin EPS cable at the top left of the board, which is easy to forget." },
+      { q: "Fans spin, the screen stays black and the CPU debug LED stays lit. Check this first:", a: ["The 8-pin CPU power cable", "The RAM latches", "The monitor's input source", "The Windows installer"], why: "The CPU LED means the board can't start the processor. On a new build the usual cause is the 8-pin EPS cable: the CPU power cable at the top left of the board, which is easy to forget." },
       { q: "It now boots into BIOS. Where do you check that the CPU cooler works?", a: ["The hardware monitor page", "The boot order page", "The Secure Boot page", "The memory profile page"], why: "The hardware monitor shows CPU temperature and fan speed. Idle in BIOS you expect roughly 30 to 50 °C and a spinning CPU fan." }
     ] },
   { sym: "Power on. Fans spin, the debug LEDs go out, but the monitor says No signal.", see: "video", qs: [
@@ -74,7 +74,7 @@ const benchCases = [
       { t: "Paperclip-test the power supply", cost: 8, r: "With the switch on, the PSU fan spins. The PSU works." }
     ],
     fixes: [
-      { t: "Flip the PSU switch to I and press power", cost: 1, ok: true, r: "It boots. Total fix: one switch." },
+      { t: "Flip the PSU switch to I and press power", cost: 1, ok: true, needs: [2], needMsg: "Right fix, but nothing you checked showed the cause. Look at the back of the PC first next time.", r: "It boots. Total fix: one switch." },
       { t: "Hold the power button for 30 seconds, then try again", cost: 1, r: "Nothing happens. No power reaches the PC at all." },
       { t: "Replace the power supply, as it gives no power", cost: 20, r: "The new PSU doesn't help either. Wasted part." }
     ] },
@@ -85,7 +85,7 @@ const benchCases = [
       { t: "Look at the air vents with a torch", cost: 2, r: "The intake grille is packed with dust and fluff." }
     ],
     fixes: [
-      { t: "Clean the vents and fan", cost: 6, ok: true, r: "Temperatures drop to 68 °C and the clock speed recovers. Fast again." },
+      { t: "Clean the vents and fan", cost: 6, ok: true, needs: [2], needMsg: "Right fix, but nothing you checked showed why it gets hot. Look at the outside of the laptop first next time.", r: "Temperatures drop to 68 °C and the clock speed recovers. Fast again." },
       { t: "Add more memory, so Windows has more room", cost: 20, r: "Memory was never the bottleneck. Still hot and slow." },
       { t: "Set the power plan to Best performance", cost: 2, r: "The fan screams even louder and it still slows down." }
     ] },
@@ -96,7 +96,7 @@ const benchCases = [
       { t: "Check the monitor cable", cost: 1, r: "Connected to the graphics card. Fine." }
     ],
     fixes: [
-      { t: "Reseat the new RAM stick until both latches click", cost: 2, ok: true, r: "One short beep and it boots. 32 GB detected." },
+      { t: "Reseat the new RAM stick until both latches click", cost: 2, ok: true, needs: [[0, 1]], needMsg: "Right fix, but nothing you checked pointed at a part. Listen to the PC or look inside first next time.", r: "One short beep and it boots. 32 GB detected." },
       { t: "Update the BIOS so it knows the new memory", cost: 15, r: "Risky, and the beeps stay." },
       { t: "Restart it a few times, as new memory needs to get used to the board", cost: 1, r: "The same long beeps every time." }
     ] },
@@ -105,7 +105,7 @@ const benchCases = [
       { t: "Check battery health in the firmware", cost: 3, r: "Battery health 91%. The battery is fine." },
       { t: "Try the other USB-C port", cost: 1, r: "Same message on both ports." }
     ], fixes: [
-      { t: "Swap in a 65 W USB-C PD charger", cost: 2, ok: true, r: "It charges at once. The phone charger goes back to her phone." },
+      { t: "Swap in a 65 W USB-C PD charger", cost: 2, ok: true, needs: [0], needMsg: "Right fix, but nothing you checked showed the cause. Read the labels on the parts first next time.", r: "It charges at once. The phone charger goes back to her phone." },
       { t: "Replace the battery with a new original one", cost: 30, r: "New battery, same message. Wasted part." },
       { t: "Reinstall the battery driver in Device Manager", cost: 1, r: "Same message after a restart." }
     ] },
@@ -114,7 +114,7 @@ const benchCases = [
       { t: "Pull out the toner cartridge and look at the drum", cost: 3, r: "A thin scratch runs around the drum, lined up with the line on the page. Someone cleared a jam with a paperclip." },
       { t: "Check the driver version on the PC", cost: 2, r: "Up to date." }
     ], fixes: [
-      { t: "Replace the toner cartridge, which has the drum built in", cost: 5, ok: true, r: "Clean pages. The scratched drum was leaving toner on the same spot every turn." },
+      { t: "Replace the toner cartridge, which has the drum built in", cost: 5, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed which part makes the line. Look inside the printer first next time.", r: "Clean pages. The scratched drum was leaving toner on the same spot every turn." },
       { t: "Replace the fuser, the hot part that presses the toner on the paper", cost: 30, r: "A bad fuser smears or leaves loose toner. The line is still there." },
       { t: "Run the cleaning page from the printer's menu", cost: 2, r: "The cleaning page comes out with the same line." }
     ] },
@@ -124,7 +124,7 @@ const benchCases = [
       { t: "Listen at power on", cost: 1, r: "One short beep. POST passed." },
       { t: "Reseat the RAM", cost: 5, r: "No change. Still one short beep and no signal." }
     ], fixes: [
-      { t: "Move the cable to the graphics card", cost: 1, ok: true, r: "The login screen appears. With a card fitted, the board's own video output stays off." },
+      { t: "Move the cable to the graphics card", cost: 1, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed the cause. Look at the back of the PC first next time.", r: "The login screen appears. With a card fitted, the board's own video output stays off." },
       { t: "Swap the monitor for a spare one", cost: 15, r: "The new monitor also says no signal." },
       { t: "Replace the graphics card with a new one", cost: 30, r: "Still no signal with the new card. Wasted part." }
     ] },
@@ -133,7 +133,7 @@ const benchCases = [
       { t: "Read the SMART data with a disk tool", cost: 3, r: "1840 reallocated sectors and the count rises while you watch. The disk is dying." },
       { t: "Check where her files live", cost: 2, r: "Her Desktop and Documents are only on this disk. Nothing is on the file share." }
     ], fixes: [
-      { t: "Copy her files off now, then fit a new SSD", cost: 20, ok: true, r: "All files saved. The new SSD is silent and fast." },
+      { t: "Copy her files off now, then fit a new SSD", cost: 20, ok: true, needs: [[0, 1]], needMsg: "Right fix, but nothing you checked proved which part is failing. Read what the PC reports about its parts first next time.", r: "All files saved. The new SSD is silent and fast." },
       { t: "Run chkdsk /r tonight to repair the bad sectors", cost: 45, r: "The long surface scan hammers the failing disk. It dies halfway and some files are lost." },
       { t: "Defragment the disk", cost: 10, r: "The ticking gets worse under the load, and more sectors fail. Her files are still not safe." }
     ] },
@@ -143,7 +143,7 @@ const benchCases = [
       { t: "Read the power supply label", cost: 1, r: "450 W. The new card's maker recommends at least 750 W." },
       { t: "Run a memory test", cost: 8, r: "No errors." }
     ], fixes: [
-      { t: "Fit a power supply of 750 W", cost: 12, ok: true, r: "Three exports in a row, no restarts. The old PSU tripped its protection under full load." },
+      { t: "Fit a power supply of 750 W", cost: 12, ok: true, needs: [2], needMsg: "Right fix, but nothing you checked showed the cause. Read the labels on the parts first next time.", r: "Three exports in a row, no restarts. The old PSU tripped its protection under full load." },
       { t: "Replace the motherboard", cost: 45, r: "Still restarts at the same moment. Wasted part." },
       { t: "Update the graphics driver to the newest version", cost: 5, r: "Same restart at the next export." }
     ] },
@@ -152,7 +152,7 @@ const benchCases = [
       { t: "Look at the keyboard status lights", cost: 1, r: "The Num Lock light is on. This laptop has no separate number pad, so U, I, O, J, K, L and M double as number keys." },
       { t: "Check the Windows keyboard language", cost: 1, r: "English (US), as it should be." }
     ], fixes: [
-      { t: "Press Fn + Num Lock to turn it off", cost: 1, ok: true, r: "Letters type as letters again." },
+      { t: "Press Fn + Num Lock to turn it off", cost: 1, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed the cause. Look at the laptop itself first next time.", r: "Letters type as letters again." },
       { t: "Reinstall the keyboard driver", cost: 15, r: "Same result after a restart." },
       { t: "Replace the laptop keyboard", cost: 40, r: "The new keyboard types numbers too. Wasted part." }
     ] }
@@ -207,7 +207,7 @@ const triageItems = [
   { text: "Could the canteen Wi-Fi reach the terrace too? Would be nice for summer.", p: "P4", r: "Network team", why: "A nice-to-have improvement. Nothing is broken, and only the Network team can plan new access points." }
 ];
 // What every choice means stands on its button: nobody has to remember it from the lesson.
-const prio = { P1: ["Critical", "Everyone, a whole department or all customers can't work, or several accounts are being broken into right now."], P2: ["High", "Many people work badly, one person can't wait, or a security risk for one person."], P3: ["Normal", "One or a few people are held up, but it can wait its turn."], P4: ["Low", "A question, a wish, or a small thing with an easy way around it."] };
+const prio = { P1: ["Critical", "Everyone, a whole department or all customers can't work, or several accounts are being broken into right now."], P2: ["High", "Many people work badly, one person has a hard deadline soon (a client, a meeting), or a security risk for one person."], P3: ["Normal", "One or a few people are held up, even if they can't work at all, but there is no deadline. It can wait its turn."], P4: ["Low", "A question, a wish, or a small thing with an easy way around it."] };
 const triageFields = [
   { key: "p", label: "Priority: how many people, and how much hurry?", opts: ["P1", "P2", "P3", "P4"], near: true, name: Object.fromEntries(Object.entries(prio).map(([k, v]) => [k, `${k} ${v[0]}`])), say: Object.fromEntries(Object.entries(prio).map(([k, v]) => [k, v[1]])) },
   { key: "r", label: "Who solves it?", opts: ["Fix at L1", "Network team", "Server team", "Security"], say: { "Fix at L1": "You, at the service desk. L1 means level 1, the first line.", "Network team": "Network cables, switches, Wi-Fi and internet.", "Server team": "Shared drives, the web shop, payroll and other company programs.", Security: "Stolen, hacked, or a password in the wrong hands." } }
@@ -233,19 +233,19 @@ const skillsQuiz = [
 ];
 
 const shiftTickets = [
-  {"title": "Word is read-only", "who": "Isa, new in Sales", "p": "P3", "report": "I started yesterday. Word opens my files but I can't type anything. It says something about a licence.", "checks": [{"t": "Look at the account in the admin centre", "cost": 2, "r": "No licence assigned. Usage location is empty."}, {"t": "Ask if Word on the web works", "cost": 1, "r": "The same: read-only."}], "fixes": [{"t": "Set the usage location and assign the licence", "cost": 2, "ok": true, "r": "After a new sign-in Word works, and the mailbox appears."}, {"t": "Reinstall Office and activate it again", "cost": 10, "r": "Fresh Office, same message. The account has no licence."}, {"t": "Let Isa work in Word on the web for the time being", "cost": 1, "r": "Word on the web is read-only too. It needs the same licence."}], "notes": ["New account had no licence. Set the usage location, assigned one, new sign-in. Word and mailbox work.", "Word was read-only for a new colleague in Sales. Solved it in the admin centre. Files can be edited again.", "Office was damaged on the new laptop. Installed it again and signed in. The user says that Word works now."]},
+  {"title": "Word is read-only", "who": "Isa, new in Sales", "p": "P3", "report": "I started yesterday. Word opens my files but I can't type anything. It says something about a licence.", "checks": [{"t": "Look at the account in the admin centre", "cost": 2, "r": "No licence assigned. Usage location is empty."}, {"t": "Ask if Word on the web works", "cost": 1, "r": "The same: read-only."}], "fixes": [{"t": "Set the usage location and assign the licence", "cost": 2, "ok": true, "needs": [0], "needMsg": "Right fix, but nothing you checked showed the cause. Look at her account first next time.", "r": "After a new sign-in Word works, and the mailbox appears."}, {"t": "Reinstall Office and activate it again", "cost": 10, "r": "Fresh Office, same message. The account has no licence."}, {"t": "Let Isa work in Word on the web for the time being", "cost": 1, "r": "Word on the web is read-only too. It needs the same licence."}], "notes": ["New account had no licence. Set the usage location, assigned one, new sign-in. Word and mailbox work.", "Word was read-only for a new colleague in Sales. Solved it in the admin centre. Files can be edited again.", "Office was damaged on the new laptop. Installed it again and signed in. The user says that Word works now."]},
   {"title": "14 sign-in prompts last night", "who": "Rosa, HR", "p": "P2", "report": "My phone kept asking to approve a sign-in all night. At some point I tapped Approve so it would stop.", "checks": [{"t": "Open the sign-in log", "cost": 2, "r": "02:14: successful sign-in through an anonymous proxy, right after her approval."}, {"t": "Look at her mailbox rules", "cost": 2, "r": "A new rule forwards all mail to an outside address."}], "fixes": [{"t": "Reset the password, revoke sessions, remove the rule and alert security", "cost": 5, "ok": true, "needs": [0], "needMsg": "You acted without reading the sign-in log, so security doesn't know since when.", "r": "The attacker is out. Security takes over the investigation."}, {"t": "Explain that she must deny prompts she didn't start, and close the ticket", "cost": 1, "r": "Good advice, but too late. The attacker is still signed in and reads along."}, {"t": "Reset the password and let her choose a longer one, so it can't be guessed", "cost": 3, "r": "The forwarding rule still sends all her mail outside, and security knows nothing."}], "notes": ["User approved an unknown prompt at 02:14. Reset password, ended sessions, removed rule, told security.", "User got sign-in prompts all night. Reset the password and explained that unknown prompts must be denied.", "The Authenticator app sent prompts by mistake. Reset the password, and no new prompts have come since then."]},
   {"title": "Laptop left on the train", "who": "Willem, Sales", "p": "P2", "report": "My laptop is still on the train to Utrecht. There are quotes for clients on it!", "checks": [{"t": "Look up the device in Intune", "cost": 2, "r": "LT-218, encrypted with BitLocker, online 40 minutes ago."}, {"t": "Ask when and where he last had it", "cost": 1, "r": "Train of 08:12, second carriage. He already called the railway."}], "fixes": [{"t": "Wipe LT-218, revoke his sessions and report the loss to security", "cost": 4, "ok": true, "needs": [0], "needMsg": "You wiped without looking up which device it was.", "r": "The wipe starts as soon as the laptop is online. Security decides about a data breach report."}, {"t": "Give the railway a day to find it, because the disk is encrypted", "cost": 1, "r": "Every hour counts, and a report may be required by law within days. Encryption helps, but it's no reason to wait."}, {"t": "Reset his password, hand him a loan laptop and close the ticket", "cost": 3, "r": "He can work again, but the lost laptop isn't wiped and security doesn't know about it."}], "notes": ["LT-218 left on the 08:12 train, BitLocker on. Wipe sent, sessions ended, loss reported to security.", "Willem left his laptop on the train. The railway has been called, and he gets a message when it's found.", "LT-218 was stolen from the 08:12 train. The wipe has finished, so no client data can have leaked."]},
-  {"title": "This device doesn't meet requirements", "who": "Karin, Finance", "p": "P3", "report": "After six weeks of leave I can't open my mail. It says my device doesn't meet the requirements.", "checks": [{"t": "Look at the compliance status in Intune", "cost": 2, "r": "Not compliant: no check-in for 44 days."}, {"t": "Check whether BitLocker is on", "cost": 1, "r": "On. Nothing wrong there."}], "fixes": [{"t": "Install the waiting updates and sync the device", "cost": 4, "ok": true, "r": "Compliant after ten minutes. Mail opens."}, {"t": "Exclude Karin from the policy until the end of the week", "cost": 1, "r": "It works, and now her account is the weakest one in Finance. Security turns it back."}, {"t": "Turn BitLocker off and on again, and then restart", "cost": 6, "r": "BitLocker was already on and fine. The laptop still hasn't checked in for 44 days."}], "notes": ["No check-in for 44 days because of leave. Installed updates and synced. Compliant, and her mail opens.", "Mail was blocked by the policy. Worked on the laptop for a while, and then the user could open mail again.", "BitLocker was off after her leave. Turned it on and synced. The laptop is compliant and mail opens."]},
-  {"title": "Guest can't get on the Wi-Fi", "who": "Reception", "p": "P4", "report": "A visitor wants to use the Wi-Fi, but the page with the code doesn't appear.", "checks": [{"t": "Ask which network the visitor chose", "cost": 1, "r": "Contoso-Guest, connected, no internet."}, {"t": "Ask if a VPN is on", "cost": 1, "r": "Yes, a VPN from the visitor's own company starts automatically."}], "fixes": [{"t": "Pause the VPN, so that the sign-in page can open", "cost": 2, "ok": true, "r": "The page appears and the visitor is online. After that the VPN goes on again."}, {"t": "Give the visitor the password of the office network", "cost": 1, "r": "An unknown laptop on the internal network. Never do that."}, {"t": "Restart the access point at reception and try again", "cost": 4, "r": "Other guests lose their connection for a minute. The visitor's VPN still blocks the page."}], "notes": ["The visitor's own VPN blocked the guest sign-in page. Paused it, signed in, turned it on again. Online now.", "Visitor couldn't get on the guest Wi-Fi. Helped at the desk of reception, and the connection works now.", "The guest Wi-Fi had a fault this morning. The sign-in page came back by itself. The visitor is online."]},
-  {"title": "Files gone from SharePoint", "who": "Marketing", "p": "P2", "report": "The whole folder Spring Campaign is gone. We present it this afternoon!", "checks": [{"t": "Open the recycle bin of the site", "cost": 2, "r": "Spring Campaign, deleted at 09:31 by a colleague who was tidying up."}, {"t": "Ask if anyone has a local copy", "cost": 2, "r": "Only an old version of two slides."}], "fixes": [{"t": "Restore the folder from the recycle bin", "cost": 2, "ok": true, "r": "Everything is back in its place, with all versions."}, {"t": "Ask the backup team for a full restore", "cost": 10, "r": "That takes until tomorrow. The recycle bin is quicker."}, {"t": "Rebuild it from the old slides of a colleague", "cost": 8, "r": "You have two old slides. The whole folder was waiting in the recycle bin."}], "notes": ["A colleague deleted the folder at 09:31. Restored it from the site's recycle bin. The team opened the slides.", "The folder Spring Campaign was gone from the site. It's back in its place, and Marketing can present today.", "SharePoint lost the folder at 09:31. The backup team put it back, and the team has opened the slides."]},
+  {"title": "This device doesn't meet requirements", "who": "Karin, Finance", "p": "P3", "report": "After six weeks of leave I can't open my mail. It says my device doesn't meet the requirements.", "checks": [{"t": "Look at the compliance status in Intune", "cost": 2, "r": "Not compliant: no check-in for 44 days."}, {"t": "Check whether BitLocker is on", "cost": 1, "r": "On. Nothing wrong there."}], "fixes": [{"t": "Install the waiting updates and sync the device", "cost": 4, "ok": true, "needs": [0], "needMsg": "Right fix, but nothing you checked showed why the device fails. Look at what the management system says first next time.", "r": "Compliant after ten minutes. Mail opens."}, {"t": "Exclude Karin from the policy until the end of the week", "cost": 1, "r": "It works, and now her account is the weakest one in Finance. Security turns it back."}, {"t": "Turn BitLocker off and on again, and then restart", "cost": 6, "r": "BitLocker was already on and fine. The laptop still hasn't checked in for 44 days."}], "notes": ["No check-in for 44 days because of leave. Installed updates and synced. Compliant, and her mail opens.", "Mail was blocked by the policy. Worked on the laptop for a while, and then the user could open mail again.", "BitLocker was off after her leave. Turned it on and synced. The laptop is compliant and mail opens."]},
+  {"title": "Guest can't get on the Wi-Fi", "who": "Reception", "p": "P4", "report": "A visitor wants to use the Wi-Fi, but the page with the code doesn't appear.", "checks": [{"t": "Ask which network the visitor chose", "cost": 1, "r": "Contoso-Guest, connected, no internet."}, {"t": "Ask if a VPN is on", "cost": 1, "r": "Yes, a VPN from the visitor's own company starts automatically."}], "fixes": [{"t": "Pause the VPN, so that the sign-in page can open", "cost": 2, "ok": true, "needs": [1], "needMsg": "Right fix, but nothing you checked showed what blocks the page. Ask what else runs on the laptop first next time.", "r": "The page appears and the visitor is online. After that the VPN goes on again."}, {"t": "Give the visitor the password of the office network", "cost": 1, "r": "An unknown laptop on the internal network. Never do that."}, {"t": "Restart the access point at reception and try again", "cost": 4, "r": "Other guests lose their connection for a minute. The visitor's VPN still blocks the page."}], "notes": ["The visitor's own VPN blocked the guest sign-in page. Paused it, signed in, turned it on again. Online now.", "Visitor couldn't get on the guest Wi-Fi. Helped at the desk of reception, and the connection works now.", "The guest Wi-Fi had a fault this morning. The sign-in page came back by itself. The visitor is online."]},
+  {"title": "Files gone from SharePoint", "who": "Marketing", "p": "P2", "report": "The whole folder Spring Campaign is gone. We present it this afternoon!", "checks": [{"t": "Open the recycle bin of the site", "cost": 2, "r": "Spring Campaign, deleted at 09:31 by a colleague who was tidying up."}, {"t": "Ask if anyone has a local copy", "cost": 2, "r": "Only an old version of two slides."}], "fixes": [{"t": "Restore the folder from the recycle bin", "cost": 2, "ok": true, "needs": [0], "needMsg": "Right fix, but nothing you checked showed where the folder went. Look on the site itself first next time.", "r": "Everything is back in its place, with all versions."}, {"t": "Ask the backup team for a full restore", "cost": 10, "r": "That takes until tomorrow. The recycle bin is quicker."}, {"t": "Rebuild it from the old slides of a colleague", "cost": 8, "r": "You have two old slides. The whole folder was waiting in the recycle bin."}], "notes": ["A colleague deleted the folder at 09:31. Restored it from the site's recycle bin. The team opened the slides.", "The folder Spring Campaign was gone from the site. It's back in its place, and Marketing can present today.", "SharePoint lost the folder at 09:31. The backup team put it back, and the team has opened the slides."]},
   { title: "Outlook keeps asking for my password", who: "Maria, Finance", p: "P3", report: "Since this morning Outlook pops up a password box every few minutes.",
     checks: [
       { t: "Ask if the password changed recently", cost: 1, r: "Yes, she changed it yesterday on the web portal." },
       { t: "Open Credential Manager", cost: 2, r: "There is an old saved Office credential from last month." }
     ],
     fixes: [
-      { t: "Remove the stale credential and sign in again", cost: 3, ok: true, r: "No more prompts." },
+      { t: "Remove the stale credential and sign in again", cost: 3, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed what Outlook still uses. Look at what Windows has saved first next time.", r: "No more prompts." },
       { t: "Rebuild her mail profile and add the account", cost: 10, r: "It rebuilds and still prompts. The stale credential is still there." },
       { t: "Reset her password once more and try again", cost: 2, r: "Now there's a third password, and Outlook still tries the old one it saved." }
     ],
@@ -257,7 +257,7 @@ const shiftTickets = [
       { t: "Open the print queue", cost: 1, r: "A job from 09:02 is stuck in Error and blocks everything behind it." }
     ],
     fixes: [
-      { t: "Cancel the stuck job and restart the print spooler", cost: 4, ok: true, r: "The queue clears and test page prints." },
+      { t: "Cancel the stuck job and restart the print spooler", cost: 4, ok: true, needs: [2], needMsg: "Right fix, but nothing you checked showed the cause. Look at the PC's side of the printing first next time.", r: "The queue clears and test page prints." },
       { t: "Reinstall the printer driver on the front desk PC", cost: 8, r: "The stuck job is still blocking the queue." },
       { t: "Turn the printer off and on, and wait until it's ready", cost: 3, r: "It says Ready, as it did before. The stuck job is in the queue on the PC." }
     ],
@@ -268,7 +268,7 @@ const shiftTickets = [
       { t: "Look at the network icon", cost: 1, r: "An airplane symbol. Airplane mode is on." }
     ],
     fixes: [
-      { t: "Turn airplane mode off", cost: 1, ok: true, r: "Wi-Fi reconnects and everything loads." },
+      { t: "Turn airplane mode off", cost: 1, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed the cause. Look at the network settings of the laptop first next time.", r: "Wi-Fi reconnects and everything loads." },
       { t: "Reset the office router", cost: 5, r: "You just disconnected 40 people. His laptop is still offline." },
       { t: "Reinstall the Wi-Fi driver", cost: 6, r: "The driver was fine. Airplane mode is still on, so the Wi-Fi stays off." }
     ],
@@ -290,7 +290,7 @@ const shiftTickets = [
       { t: "Test your own mailbox", cost: 1, r: "Your Outlook is disconnected too." }
     ],
     fixes: [
-      { t: "Escalate to the Server team, as this is a major incident", cost: 1, ok: true, r: "The Server team picks it up and you post a status message for callers." },
+      { t: "Escalate to the Server team, as this is a major incident", cost: 1, ok: true, needs: [[0, 1]], needMsg: "Right fix, but nothing you checked showed how big this is. Test it yourself or look at the monitoring first next time.", r: "The Server team picks it up and you post a status message for callers." },
       { t: "Help the callers restart Outlook, one by one", cost: 10, r: "Doesn't help. The server is down." },
       { t: "Log into MX01 yourself and restart the mail service", cost: 4, r: "MX01 can't be reached, so you can't sign in either. And the Server team still knows nothing." }
     ],
@@ -301,7 +301,7 @@ const shiftTickets = [
       { t: "Check the monitor's input source", cost: 1, r: "Set to DisplayPort, which is correct." }
     ],
     fixes: [
-      { t: "Reseat the DisplayPort cable", cost: 1, ok: true, r: "Picture is back." },
+      { t: "Reseat the DisplayPort cable", cost: 1, ok: true, needs: [0], needMsg: "Right fix, but nothing you checked showed the cause. Look at the connections first next time.", r: "Picture is back." },
       { t: "Swap the monitor for a spare one", cost: 10, r: "The new one also says no signal. The cable is still loose." },
       { t: "Reinstall the video driver", cost: 5, r: "The first screen works, so the driver was fine. The cable still hangs half out." }
     ],
@@ -312,7 +312,7 @@ const shiftTickets = [
       { t: "Check Windows microphone privacy", cost: 1, r: "Apps are allowed to use the microphone." }
     ],
     fixes: [
-      { t: "Select the headset mic in Teams and make a test call", cost: 2, ok: true, r: "The test call plays her voice back clearly." },
+      { t: "Select the headset mic in Teams and make a test call", cost: 2, ok: true, needs: [0], needMsg: "Right fix, but nothing you checked showed the cause. Look at the settings inside Teams first next time.", r: "The test call plays her voice back clearly." },
       { t: "Remove Teams, install it again and sign in", cost: 10, r: "After reinstall it picks the webcam mic again." },
       { t: "Allow the microphone in the Windows settings", cost: 1, r: "Apps were already allowed to use it. Teams still listens to the muted webcam." }
     ],
@@ -323,7 +323,7 @@ const shiftTickets = [
       { t: "Look at the page", cost: 1, r: "A full-screen browser page with a fake Windows logo and a phone number. A tech support scam." }
     ],
     fixes: [
-      { t: "Close the browser in Task Manager, run a full scan and tell Security", cost: 3, ok: true, r: "Scan is clean. Security blocks the domain for everyone." },
+      { t: "Close the browser in Task Manager, run a full scan and tell Security", cost: 3, ok: true, needs: [1], needMsg: "Right fix, but you didn't look at what is on the screen. See it for yourself first next time.", r: "Scan is clean. Security blocks the domain for everyone." },
       { t: "Call the number from your own phone, to find out who is behind it", cost: 5, r: "That's what they want. Now they know that the trick works here, and the page is still open." },
       { t: "Restart the PC so that the page goes away, and close the ticket", cost: 1, r: "The page is gone, but nobody scanned the PC, and Security doesn't know about the scam." }
     ],
@@ -332,7 +332,7 @@ const shiftTickets = [
       { t: "Click the OneDrive cloud icon in the taskbar", cost: 1, r: "It says Syncing paused. She paused it on Friday on the train hotspot and forgot." },
       { t: "Check her OneDrive storage use", cost: 2, r: "12 GB of 1 TB used. Plenty of space." }
     ], fixes: [
-      { t: "Resume syncing and watch the files upload", cost: 1, ok: true, r: "34 waiting files upload and her colleague sees the changes." },
+      { t: "Resume syncing and watch the files upload", cost: 1, ok: true, needs: [0], needMsg: "Right fix, but nothing you checked showed the cause. Look at what OneDrive itself says first next time.", r: "34 waiting files upload and her colleague sees the changes." },
       { t: "Clear the browser cache and sign in on the web", cost: 5, r: "The web still shows the old versions. The changes are sitting on her laptop, waiting for sync." },
       { t: "Ask for more storage, so all files fit", cost: 5, r: "She uses 12 GB of 1 TB, so there was room enough. The sync is still paused." }
     ], notes: ["Sync was paused since Friday. Resumed it, 34 files uploaded, and a colleague sees the new versions.", "OneDrive didn't sync since Friday. Worked on it with the user, and her colleague sees the files again.", "OneDrive was full, so nothing synced. Made room, 34 files uploaded, and a colleague sees the changes."] },
@@ -340,7 +340,7 @@ const shiftTickets = [
       { t: "Ask if anything changed on his PC", cost: 1, r: "He got a replacement laptop yesterday with a fresh Outlook profile." },
       { t: "Check his rights on the mailbox in the admin center", cost: 2, r: "He has Full Access through the CS-Support group. Access via a group doesn't add the mailbox to Outlook by itself." }
     ], fixes: [
-      { t: "Add the mailbox in Account Settings > More Settings > Advanced", cost: 2, ok: true, r: "The Support mailbox shows up in his folder list and he can open new mail." },
+      { t: "Add the mailbox in Account Settings > More Settings > Advanced", cost: 2, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed why the mailbox is missing. Look at how he gets his access first next time.", r: "The Support mailbox shows up in his folder list and he can open new mail." },
       { t: "Rebuild his Outlook profile and wait until all mail is back", cost: 8, r: "New profile, same result. Group access never adds the mailbox on its own." },
       { t: "Put him in the CS-Support group again and restart Outlook", cost: 3, r: "He was already in the group. Access through a group doesn't add the mailbox to Outlook." }
     ], notes: ["New laptop, and access by group doesn't add a mailbox. Added it by hand in Outlook. User can open it.", "Support mailbox was missing in Outlook. Looked at his rights and his profile, and he can open it again.", "User had lost his rights on the mailbox. Put him in the group CS-Support, and he can open it again."] },
@@ -348,7 +348,7 @@ const shiftTickets = [
       { t: "Ask what happened last night", cost: 1, r: "The vendor tool installed a BIOS update overnight." },
       { t: "Look up the Key ID from the screen in Entra ID", cost: 2, r: "The Key ID matches a recovery key stored for his device." }
     ], fixes: [
-      { t: "Enter the matching recovery key and let Windows start", cost: 2, ok: true, r: "Windows starts. A second restart goes straight to the logon screen." },
+      { t: "Enter the matching recovery key and let Windows start", cost: 2, ok: true, needs: [1], needMsg: "Right fix, but you never looked up which key belongs to this laptop. Find it first next time.", r: "Windows starts. A second restart goes straight to the logon screen." },
       { t: "Reinstall Windows from a USB stick and set the laptop up again", cost: 12, r: "Two hours gone and his unsynced files with them. The key was in Entra ID all along." },
       { t: "Turn off Secure Boot in the BIOS", cost: 4, r: "BitLocker sees one more change and still asks for the key. And the laptop is less safe now." }
     ], notes: ["BIOS update at night set off BitLocker. Key ID matched in Entra ID, key entered. Second restart was fine.", "Laptop asked for a BitLocker key this morning. Gave the user the key, and he is in time for his client.", "BitLocker asked for a key after too many wrong passwords. Looked it up, entered it, and Windows starts again."] },
@@ -364,7 +364,7 @@ const shiftTickets = [
       { t: "Ask if his home internet works", cost: 1, r: "Yes, websites and streaming work fine." },
       { t: "Look at his account in Active Directory", cost: 2, r: "His password expired yesterday. The VPN signs in with that password." }
     ], fixes: [
-      { t: "Have him change his password in the self-service portal, then reconnect", cost: 3, ok: true, r: "New password set and the VPN connects." },
+      { t: "Have him change his password in the self-service portal, then reconnect", cost: 3, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed the cause. Look at his account first next time.", r: "New password set and the VPN connects." },
       { t: "Talk him through reinstalling the VPN client and setting it up again", cost: 8, r: "Fresh client, same error. The expired password is still the problem." },
       { t: "Let him restart his router at home and try the connection again", cost: 2, r: "His internet was fine all along. The expired password is still the problem." }
     ], notes: ["AD password expired yesterday. User changed it in the self-service portal, and the VPN connects again.", "VPN gave an error at home. Went through a few steps with the user by phone, and now the VPN connects.", "The VPN client was damaged after the weekend. Installed it again with the user, and the VPN connects again."] },
@@ -373,7 +373,7 @@ const shiftTickets = [
       { t: "Check free space on C:", cost: 1, r: "600 MB free of 256 GB." },
       { t: "Open Settings > System > Storage", cost: 2, r: "The Downloads folder holds 140 GB: years of installers, videos and zip files." }
     ], fixes: [
-      { t: "Clear old downloads with him", cost: 3, ok: true, r: "C: now has 150 GB free and the laptop is quick again." },
+      { t: "Clear old downloads with him", cost: 3, ok: true, needs: [2], needMsg: "Right fix, but nothing you checked showed what takes the space. Look at what fills the disk first next time.", r: "C: now has 150 GB free and the laptop is quick again." },
       { t: "Run a full antivirus scan and wait for the result", cost: 6, r: "The scan is clean and takes an hour on the full disk. Still slow." },
       { t: "Restart the laptop", cost: 1, r: "Half of the memory was free already. It crawls again: 600 MB free is still too little." }
     ], notes: ["C: had 600 MB free, 140 GB in Downloads. Cleaned up with the user, 150 GB free now. It's fast again.", "Laptop was slow and low on space. Removed a number of files and ran a scan. User says that it's better.", "A virus had filled the disk with files. The scan removed it, 150 GB free now. User says that it's fast again."] },
@@ -381,7 +381,7 @@ const shiftTickets = [
       { t: "Open the browser's extensions page", cost: 1, r: "An extension called Easy PDF Convert can read and change data on all websites." },
       { t: "Check the default search engine", cost: 1, r: "Set to an unknown search site and locked by that extension." }
     ], fixes: [
-      { t: "Remove the extension, reset the search engine and tell Security", cost: 3, ok: true, r: "Searches go to Google again. Security blocks the extension for all staff." },
+      { t: "Remove the extension, reset the search engine and tell Security", cost: 3, ok: true, needs: [[0, 1]], needMsg: "Right fix, but nothing you checked showed what changes the searches. Look at the settings of the browser first next time.", r: "Searches go to Google again. Security blocks the extension for all staff." },
       { t: "Set Google as the search engine again in the Chrome settings", cost: 1, r: "Within a minute the extension switches it back to the odd site." },
       { t: "Clear the history and cookies, and run a full virus scan", cost: 6, r: "The sign-in also brings the extension back. The searches still go to the odd site." }
     ], notes: ["Extension Easy PDF Convert changed her searches. Removed it, search reset, Security told. Google is back.", "Searches went to a strange site. Worked on the settings of the browser. The user sees Google again now.", "A virus on the laptop changed her searches. The scan removed it, Security was told, and Google is back."] },
@@ -389,7 +389,7 @@ const shiftTickets = [
       { t: "Ask her to check Caps Lock and the username", cost: 1, r: "She types hanna.devries correctly, Caps Lock is off." },
       { t: "Look up her account in Active Directory", cost: 2, r: "The account exists but is disabled. HR entered her start date as next Monday." }
     ], fixes: [
-      { t: "Confirm the start date with her manager, then enable the account", cost: 3, ok: true, r: "Her manager confirms today is right. She signs in and sets her own password." },
+      { t: "Confirm the start date with her manager, then enable the account", cost: 3, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed the cause. Look at her account first next time.", r: "Her manager confirms today is right. She signs in and sets her own password." },
       { t: "Reset her password and read the new one out to her slowly", cost: 6, r: "The reset works, but a disabled account still can't sign in." },
       { t: "Make a second account for her", cost: 6, r: "Now she has two accounts, and her mail and rights are on the first one. The wrong date is still there." }
     ], notes: ["Account was off: HR had the wrong start date. Manager confirmed today. Enabled it, and she signed in.", "New colleague couldn't sign in on her first day. Worked on the account, and she has set her own password.", "New colleague typed her username wrong. Helped her with it, and she signed in and set her own password."] },
@@ -405,9 +405,9 @@ const shiftTickets = [
       { t: "Check the director's calendar permissions", cost: 2, r: "Mila has the right Can view when I'm busy. Nothing more." },
       { t: "Ask the director what Mila may do", cost: 1, r: "She replies in Teams: Mila may create and change her meetings." }
     ], fixes: [
-      { t: "Give Mila edit rights on the director's calendar", cost: 2, ok: true, r: "Mila creates a test meeting in the director's calendar and it shows up for both." },
+      { t: "Give Mila edit rights on the director's calendar", cost: 2, ok: true, needs: [1], needMsg: "Right fix, but nobody asked the director. Rights on her calendar need her OK first.", r: "Mila creates a test meeting in the director's calendar and it shows up for both." },
       { t: "Publish the calendar as a web link for Mila", cost: 5, r: "A published calendar is read-only. She still can't book anything." },
-      { t: "Give Mila full access to the whole mailbox of the director", cost: 3, r: "Now she can read all of the director's mail. The director only agreed to the calendar." }
+      { t: "Give Mila full access to the whole mailbox of the director", cost: 3, r: "Now she can read all of the director's mail, private mail too. Nobody asked for that much." }
     ], notes: ["Mila could only see when the director is busy. Director agreed, edit rights given, test meeting worked.", "Mila has to plan meetings for the director. Changed her rights on the calendar, and she can go on now.", "Calendar rights were lost after an update. Gave Mila edit rights again, and a test meeting worked."] }
 ];
 // Why a ticket has this priority: you read it right after choosing.
@@ -417,10 +417,10 @@ const prioWhy = {
   "Laptop left on the train": "One laptop, but with customer data on it. That's a security risk.",
   "This device doesn't meet requirements": "One person without mail, no deadline.",
   "Guest can't get on the Wi-Fi": "A visitor, not somebody's work. A small thing.",
-  "Files gone from SharePoint": "A team needs the files this afternoon, so it can't wait its turn. They can still do other work, so not P1.",
+  "Files gone from SharePoint": "A team needs the files this afternoon: a hard deadline, so it can't wait its turn. They can still do other work, so not P1.",
   "Outlook keeps asking for my password": "One person is held up, but mail still works in between.",
   "Printer says offline": "Printing works on the other printer, so nobody is stuck.",
-  "No internet on my laptop": "One person can't work. Annoying, but no deadline and no risk for others.",
+  "No internet on my laptop": "One person can't work. Annoying, but there is no deadline and no risk for others, so it waits its turn.",
   "Account locked": "One person. Being in a hurry isn't the same as a deadline.",
   "Email down?": "Nobody in the company can mail. This goes before everything else.",
   "Monitor says No signal": "The first screen still works, so the work goes on.",
@@ -433,7 +433,7 @@ const prioWhy = {
   "VPN won't connect": "One person can't get to the office from home, no deadline.",
   "Laptop crawling": "One person works slowly.",
   "Searches go to odd site": "One person, but the add-on may be reading along. A security risk goes up.",
-  "First day, can't log in": "One person is held up, no deadline.",
+  "First day, can't log in": "One person can't work yet. A first day feels urgent, but there is no deadline and no risk for others, so it waits its turn.",
   "Access to a colleague's mailbox": "Customers wait a little, but it can take its turn. It also needs approval first.",
   "Can't book in the director's calendar": "A wish for next month. Nothing is broken."
 };
@@ -571,7 +571,7 @@ const exam3 = [
   { q: "Safest way to roll out an OS patch to 200 servers?", a: ["Test in staging, then roll out in waves with a rollback plan", "Test in staging, then patch all 200 in one evening with a backup", "Patch the ten least important servers first, then all the rest", "Let each server update itself in its own night, over one week"], why: "Staged rollouts limit the blast radius: the number of servers one bad patch can break. Waves after a test, and a way back." },
   { q: "Why prefer SSH keys over passwords?", a: ["Keys can't be guessed or brute-forced like passwords", "Keys are shorter and quicker to check than passwords", "Keys change by themselves every day or week", "Passwords travel over SSH without encryption"], why: "And you can disable password logins altogether." },
   { q: "What is the difference between kill -15 and kill -9?", a: ["-15 asks it to stop; -9 forces it", "-15 forces it; -9 asks it to stop", "-9 stops its children too; -15 doesn't", "-15 is for users; -9 is for root"], why: "SIGTERM (15) lets the process clean up and exit. SIGKILL (9) cannot be caught, so use it only as a last resort." },
-  { q: "With umask 027, what permissions does a new regular file get?", a: ["640 (rw-r-----)", "750 (rwxr-x---)", "027 (----w-rwx)", "755 (rwxr-xr-x)"], why: "Files start at 666 and the umask removes bits: 666 minus 027 gives 640. Directories start at 777 and would get 750." },
+  { q: "With umask 027, what permissions does a new regular file get?", a: ["640 (rw-r-----)", "750 (rwxr-x---)", "027 (----w-rwx)", "755 (rwxr-xr-x)"], why: "Files start at 666. Each digit of the umask takes rights away: 0 takes nothing, 2 takes write, 7 takes everything. So 6, 4, 0: 640. Directories start at 777 and get 750." },
   { q: "df -h shows 40% used, yet creating files fails with \"No space left on device\". What do you check?", a: ["Inode usage with df -i", "Free RAM with free -m", "Swap usage with swapon", "File modes with ls -l"], why: "Millions of tiny files can use up all inodes while blocks are still free." },
   { q: "A new data disk must mount at /data after every reboot. Where do you add it?", a: ["/etc/fstab", "/etc/mtab", "/etc/hosts", "/etc/profile"], why: "Add it to fstab by UUID, then run mount -a to test before you reboot. mtab only shows what is mounted now." },
   { q: "/var is on LVM and nearly full. The volume group has free space. How do you grow it online?", a: ["lvextend -r on the logical volume", "fdisk on the disk partition", "mkfs.ext4 on the logical volume", "vgextend on the volume group"], why: "lvextend -r grows the logical volume and resizes the filesystem in one step, without unmounting." },
@@ -915,46 +915,47 @@ const deviceCases = [
     fixes: [ { t: "Copy her folder, repair the .bak key in the registry (ProfileList), sign in again", cost: 12, ok: true, needs: [2], needMsg: "You changed the registry without checking that her files are safe.", r: "Her own desktop is back, with everything on it." }, { t: "Delete C:\\Users\\elif and let Windows make a new profile at the next sign-in", cost: 5, r: "Stop. All of her local files are in there. You restore the folder from the recycle bin." }, { t: "Let her put her files back on the desktop and go on working in this profile", cost: 5, r: "A temporary profile is thrown away at sign-out. After the next sign-in the files are gone again." } ] },
   { title: "Blue screen since yesterday", who: "Noah, Design", report: "Three blue screens today. It says something about nvlddmkm.", par: 15,
     checks: [ { t: "Look up the name in the blue screen", cost: 2, r: "nvlddmkm.sys is the NVIDIA display driver." }, { t: "Reliability Monitor", cost: 2, r: "Yesterday 16:40: NVIDIA driver updated. First crash 17:05." }, { t: "Run a memory test", cost: 30, r: "No errors after a full pass." } ],
-    fixes: [ { t: "Device Manager: roll back the display driver", cost: 8, ok: true, r: "Back on last month's driver. No crash for the rest of the day." }, { t: "Replace the memory", cost: 20, r: "The next blue screen comes within the hour. Same driver name." }, { t: "Remove the NVIDIA driver and let Windows Update pick one", cost: 10, r: "The blue screens come back." } ] },
+    fixes: [ { t: "Device Manager: roll back the display driver", cost: 8, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed what changed. Look at the history of the PC first next time.", r: "Back on last month's driver. No crash for the rest of the day." }, { t: "Replace the memory", cost: 20, r: "The next blue screen comes within the hour. Same driver name." }, { t: "Remove the NVIDIA driver and let Windows Update pick one", cost: 10, r: "The blue screens come back." } ] },
   { title: "Signing in takes four minutes", who: "Femke, Finance", report: "After I type my password I can get coffee before my desktop appears. My colleague doesn't have this.", par: 13,
     checks: [ { t: "Ask since when", cost: 1, r: "Since the old file server was switched off last week." }, { t: "Look at the mapped drives", cost: 2, r: "P: points to \\\\OLDFILES\\projects. A red cross: not available." }, { t: "Check Startup apps", cost: 2, r: "Only Teams and OneDrive." } ],
-    fixes: [ { t: "Point the drive to the new server", cost: 7, ok: true, r: "Desktop in 20 seconds. Windows no longer waits for a server that's gone." }, { t: "Give the laptop more memory", cost: 25, r: "Still four minutes." }, { t: "Remove her profile and let Windows build a new one", cost: 15, r: "A quarter of an hour of setting up, and the next sign-in still takes four minutes." } ] },
+    fixes: [ { t: "Point the drive to the new server", cost: 7, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed what Windows waits for. Look at what it connects to at sign-in first next time.", r: "Desktop in 20 seconds. Windows no longer waits for a server that's gone." }, { t: "Give the laptop more memory", cost: 25, r: "Still four minutes." }, { t: "Remove her profile and let Windows build a new one", cost: 15, r: "A quarter of an hour of setting up, and the next sign-in still takes four minutes." } ] },
   { title: "Every site says \"not secure\"", who: "Ravi, Support", report: "All websites give a certificate warning, and I can't sign in to the network share.", par: 9,
     checks: [ { t: "Open the certificate warning", cost: 2, r: "\"This certificate is not valid yet.\" On every site." }, { t: "Look at the clock", cost: 1, r: "The laptop thinks it is 1 January 2019." }, { t: "Try another browser", cost: 2, r: "The same warning." } ],
-    fixes: [ { t: "Sync the time, and replace the coin battery on the board", cost: 5, ok: true, r: "All sites open, and the share works too: signing in to the domain allows five minutes of difference." }, { t: "Tell him to click \"continue anyway\" on the sites that he knows", cost: 1, r: "You just taught a user to ignore the warning that protects him." }, { t: "Remove the browser and install the newest version", cost: 10, r: "The new browser gives the same warning." } ] },
+    fixes: [ { t: "Sync the time, and replace the coin battery on the board", cost: 5, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed the cause. Look at the settings of the laptop itself first next time.", r: "All sites open, and the share works too: signing in to the domain allows five minutes of difference." }, { t: "Tell him to click \"continue anyway\" on the sites that he knows", cost: 1, r: "You just taught a user to ignore the warning that protects him." }, { t: "Remove the browser and install the newest version", cost: 10, r: "The new browser gives the same warning." } ] },
   { title: "Nothing prints, for anyone", who: "Reception", report: "Everything we send stays in the queue. The first job says \"Deleting\" since this morning.", par: 12,
     checks: [ { t: "Print a test page from the printer's own menu", cost: 2, r: "Perfect page. The printer is fine." }, { t: "Open the queue", cost: 1, r: "11 jobs. The first is stuck on Deleting." }, { t: "Try to cancel all jobs", cost: 1, r: "They stay." } ],
     fixes: [ { t: "Stop the spooler, empty the PRINTERS folder and start it again", cost: 6, ok: true, needs: [2], needMsg: "Try the normal way first: cancel the jobs. Only when they stay do you stop the spooler.", r: "The queue is empty and new jobs print." }, { t: "Turn the printer off, wait half a minute and turn it on again", cost: 4, r: "It comes back, and still nothing prints." }, { t: "Remove the printer from the PC and add it again with a new driver", cost: 9, r: "Windows can't remove it: a job is still being deleted." } ] },
   { title: "No mail on the iPhone", who: "Yusuf, Logistics", report: "I changed my password yesterday. Since then my iPhone gets no mail. The laptop works.", par: 9,
     checks: [ { t: "Ask which mail app he uses", cost: 1, r: "The Outlook app from the company portal." }, { t: "Open the app together", cost: 2, r: "A small red banner: \"Sign in again\". He had swiped it away." }, { t: "Check whether the account is locked", cost: 2, r: "Not locked. The laptop signs in fine." } ],
-    fixes: [ { t: "Sign in again in the Outlook app with the new password", cost: 4, ok: true, r: "Mail comes in. The phone was still using yesterday's password." }, { t: "Restart the phone and wait until the mail syncs", cost: 2, r: "After the restart there is still no mail." }, { t: "Set his password back to the old one on his devices", cost: 3, r: "Refused by the password history, and it's a bad idea anyway." } ] },
+    fixes: [ { t: "Sign in again in the Outlook app with the new password", cost: 4, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed the cause. Look at the phone together with him first next time.", r: "Mail comes in. The phone was still using yesterday's password." }, { t: "Restart the phone and wait until the mail syncs", cost: 2, r: "After the restart there is still no mail." }, { t: "Set his password back to the old one on his devices", cost: 3, r: "Refused by the password history, and it's a bad idea anyway." } ] },
   { title: "Company apps vanished from Android", who: "Kim, Service", report: "The apps with the little briefcase are gone. I need the planning app now.", par: 12,
     checks: [ { t: "Open Company Portal on the phone", cost: 2, r: "\"Work profile removed: device not compliant for 30 days.\"" }, { t: "Look at the Android version", cost: 1, r: "Security patch from 14 months ago. An update is waiting." }, { t: "Look for the app in the normal Play Store", cost: 2, r: "It's there, but it refuses a work account outside the work profile." } ],
     fixes: [ { t: "Install the Android update, then set up the work profile again", cost: 9, ok: true, needs: [1], needMsg: "First look at why the phone isn't compliant: the Android version.", r: "The briefcase apps are back, and the phone is compliant." }, { t: "Leave this phone out of the policy until the next update comes out", cost: 2, r: "A phone with 14-month-old security holes would get company data. Security says no." }, { t: "Send the planning to Kim's private mail", cost: 1, r: "Company data in a private mailbox. That's a data leak with good intentions." } ] },
   { title: "Mac won't join the office Wi-Fi", who: "Lena, Marketing", report: "My MacBook says it can't connect to Contoso-Office. At home it works fine.", par: 13,
     checks: [ { t: "Test another laptop at the same desk", cost: 2, r: "Connects at once. The Wi-Fi is fine." }, { t: "Look at the certificate in Keychain Access", cost: 3, r: "The device certificate for the office network expired two days ago." }, { t: "Check when the Mac last talked to the management server", cost: 2, r: "Seven weeks ago. Lena was on leave." } ],
-    fixes: [ { t: "Connect through guest Wi-Fi, sync with Company Portal, join again", cost: 7, ok: true, r: "A new certificate arrives and the Mac joins the office network." }, { t: "Give her the guest password", cost: 1, r: "She's online, but can't print or reach the shares. And the office Wi-Fi still refuses her." }, { t: "Replace the Wi-Fi card, as other laptops do connect here", cost: 40, r: "It works at home, so the card was never the problem." } ] }
+    fixes: [ { t: "Connect through guest Wi-Fi, sync with Company Portal, join again", cost: 7, ok: true, needs: [1], needMsg: "Right fix, but nothing you checked showed why the office network refuses the Mac. Look at what the Mac signs in with first next time.", r: "A new certificate arrives and the Mac joins the office network." }, { t: "Give her the guest password", cost: 1, r: "She's online, but can't print or reach the shares. And the office Wi-Fi still refuses her." }, { t: "Replace the Wi-Fi card, as other laptops do connect here", cost: 40, r: "It works at home, so the card was never the problem." } ] }
 ];
 
 /* ---------- powershell at work (stage 4). check() returns [solved, message] ---------- */
 const psUsers = [["Maria Jansen", "mjansen", "Finance"], ["Pieter de Wit", "pdewit", "Sales"], ["Aisha Khan", "akhan", "HR"], ["Tom Meijer", "tmeijer", "IT"], ["Lotte Visser", "lvisser", "Sales"], ["Sven Bakker", "sbakker", "Finance"], ["Daan Smit", "dsmit", "Sales"], ["Noor Peters", "npeters", "HR"], ["Emre Yilmaz", "eyilmaz", "IT"], ["Julia Mulder", "jmulder", "Finance"], ["Backup service", "svc-backup", "Service"], ["Scanner service", "svc-scan", "Service"]];
 const psDir = (over = {}) => psUsers.map(([Name, SamAccountName, Department]) => ({ _t: "user", Name, SamAccountName, Department, Enabled: true, LockedOut: false, days: 1 + Name.length % 6, ...(over[SamAccountName] || {}) }));
+const psBase = () => ({ services: [["Spooler", "Print Spooler", "Running"], ["W32Time", "Windows Time", "Running"], ["Dnscache", "DNS Client", "Running"], ["EventLog", "Windows Event Log", "Running"], ["BITS", "Background Intelligent Transfer Service", "Stopped"]].map(([Name, DisplayName, Status]) => ({ _t: "service", Status, Name, DisplayName })), dirs: ["C:\\Program Files", "C:\\Temp", "C:\\Users", "C:\\Windows"] }); // so Get-Service and Get-ChildItem C:\ show something normal in every task
 const psOut = (c, f) => c.st.users.filter(f).map(u => u.Name).join(", ");
 const psLab = [
   { title: "Monday morning lockouts", brief: "08:55, after a company-wide password change. A line of people at the desk is locked out, and all of them showed their badge. Find every locked account and unlock them all, then type check.",
-    state: () => ({ users: psDir({ mjansen: { LockedOut: true }, lvisser: { LockedOut: true }, dsmit: { LockedOut: true }, npeters: { LockedOut: true } }) }),
+    state: () => ({ ...psBase(), users: psDir({ mjansen: { LockedOut: true }, lvisser: { LockedOut: true }, dsmit: { LockedOut: true }, npeters: { LockedOut: true } }) }),
     hints: ["Search-ADAccount -LockedOut lists them.", "The pipe | hands the result to the next command.", "Search-ADAccount -LockedOut | Unlock-ADAccount"],
     use: ["Search-ADAccount -LockedOut: finds locked accounts", "Unlock-ADAccount: unlocks the accounts it gets through the |"],
     check: c => { const l = psOut(c, u => u.LockedOut); return l ? [false, "Still locked: " + l + "."] : [true, "Nobody is locked any more. Four people unlocked with one line."]; } },
   { title: "Accounts nobody uses", brief: "The auditor wants every account of a person who hasn't signed in for 90 days disabled. Service accounts (svc-...) must stay on: the backup runs on one. Look before you act, then type check.",
-    state: () => ({ users: psDir({ sbakker: { days: 140 }, akhan: { days: 203 }, jmulder: { days: 97 }, "svc-backup": { days: 400 } }) }),
+    state: () => ({ ...psBase(), users: psDir({ sbakker: { days: 140 }, akhan: { days: 203 }, jmulder: { days: 97 }, "svc-backup": { days: 400 } }) }),
     hints: ["Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly shows who it is about. Read the list.", "Add -WhatIf to Disable-ADAccount to see what would happen without doing it.", "Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly | Where-Object SamAccountName -notlike \"svc-*\" | Disable-ADAccount"],
-    use: ["Search-ADAccount -AccountInactive -TimeSpan 30.00:00:00 -UsersOnly: finds accounts nobody used for 30 days", "Where-Object SamAccountName -notlike \"test-*\": leaves out logon names that start with test-", "Disable-ADAccount: switches off the accounts it gets through the |", "-WhatIf behind a command: shows what would happen"],
+    use: ["Search-ADAccount -AccountInactive -TimeSpan 30.00:00:00 -UsersOnly: finds accounts nobody used for 30 days", "Where-Object SamAccountName -notlike \"test-*\": leaves out logon names that start with test-", "Disable-ADAccount: switches off the accounts it gets through the |", "-WhatIf: put it behind a command to see what would happen. A target such as CN=Sven Bakker,OU=Finance,DC=contoso,DC=local is the full address of the account in the directory"],
     check: c => { const svc = c.st.users.find(u => u.SamAccountName === "svc-backup"), on = psOut(c, u => u.days > 90 && u.Enabled && u !== svc), wrong = psOut(c, u => u.days <= 90 && !u.Enabled);
       if (!svc.Enabled) return [false, "The backup service account is disabled: tonight's backup would fail. Enable it again: Enable-ADAccount svc-backup"];
       return on ? [false, "Still enabled: " + on + "."] : wrong ? [false, "Disabled, but in use: " + wrong + "."] : [true, "Three unused accounts disabled, and the backup account still runs. That's the check many scripts forget."]; } },
   { title: "The queue that won't empty", brief: "On PRINT01 a broken job blocks all printing. The files are in C:\\Windows\\System32\\spool\\PRINTERS. Clear them and get the Spooler service running again, then type check.",
-    state: () => ({ services: [["Spooler", "Print Spooler", "Running"], ["W32Time", "Windows Time", "Running"], ["BITS", "Background Intelligent Transfer Service", "Stopped"]].map(([Name, DisplayName, Status]) => ({ _t: "service", Status, Name, DisplayName })),
+    state: () => ({ services: [["Spooler", "Print Spooler", "Running"], ["W32Time", "Windows Time", "Running"], ["BITS", "Background Intelligent Transfer Service", "Stopped"], ["Dnscache", "DNS Client", "Running"], ["EventLog", "Windows Event Log", "Running"]].map(([Name, DisplayName, Status]) => ({ _t: "service", Status, Name, DisplayName })), dirs: psBase().dirs,
       files: [["00042.SPL", 8812544], ["00042.SHD", 2048], ["00043.SPL", 151552]].map(([n, Length]) => ({ _t: "file", Length, Name: n, FullName: "C:\\Windows\\System32\\spool\\PRINTERS\\" + n })) }),
     hints: ["The service keeps the files open. Stop-Service -Name Spooler first.", "Remove-Item C:\\Windows\\System32\\spool\\PRINTERS\\*", "Then Start-Service -Name Spooler"],
     use: ["Get-Service: shows the services", "Stop-Service -Name <service>: stops one", "Start-Service -Name <service>: starts one", "Remove-Item <folder>\\*: deletes everything in a folder"],
@@ -962,18 +963,18 @@ const psLab = [
     check: c => c.st.files.length ? [false, `${c.st.files.length} file(s) still in the queue.`] : c.st.services[0].Status !== "Running" ? [false, "The queue is empty, but the Spooler isn't running, so nothing prints."] : [true, "The queue is empty and the Spooler runs. Everyone can print."] },
   { title: "Six new colleagues", brief: "Six people start in Sales. Their accounts exist and their logon names are in C:\\Temp\\newhires.csv. Add all six to the group Sales-Users in one go, then type check.",
     state: () => { const n = [["Finn de Jong", "fdejong"], ["Mila Hendriks", "mhendriks"], ["Omar Aziz", "oaziz"], ["Sofie van Dam", "svandam"], ["Luca Rossi", "lrossi"], ["Zoe Willems", "zwillems"]];
-      return { users: [...psDir(), ...n.map(([f, s]) => ({ _t: "user", Name: f, SamAccountName: s, Department: "Sales", Enabled: true, LockedOut: false, days: 0 }))], groups: { "Sales-Users": ["pdewit", "lvisser", "dsmit"], "Finance-Users": ["mjansen"] },
+      return { ...psBase(), users: [...psDir(), ...n.map(([f, s]) => ({ _t: "user", Name: f, SamAccountName: s, Department: "Sales", Enabled: true, LockedOut: false, days: 0 }))], groups: { "Sales-Users": ["pdewit", "lvisser", "dsmit"], "Finance-Users": ["mjansen"] },
         files: [{ FullName: "C:\\Temp\\newhires.csv", text: ["Name,SamAccountName,Start", ...n.map(x => x.join(",") + ",Monday")].join("\n") }] }; },
     hints: ["Import-Csv C:\\Temp\\newhires.csv shows the columns.", "ForEach-Object { ... } runs a command for each row. $_.SamAccountName is the value in that row.", "Import-Csv C:\\Temp\\newhires.csv | ForEach-Object { Add-ADGroupMember -Identity Sales-Users -Members $_.SamAccountName }"],
     use: ["Import-Csv <file>: reads a list, one row per person", "ForEach-Object { ... }: does what's between the brackets for each row", "$_.Column: the value in that column of this row. Look at the list first: which column is the sign-in name?", "Add-ADGroupMember -Identity <group> -Members <logon name>: puts someone in a group"],
     check: c => { const g = c.st.groups["Sales-Users"], miss = ["fdejong", "mhendriks", "oaziz", "svandam", "lrossi", "zwillems"].filter(s => !g.includes(s)).length; return miss ? [false, `${miss} of the 6 are not in Sales-Users yet.`] : g.length > 9 ? [false, "There are people in Sales-Users who don't belong there."] : [true, "All six are in. The same line works for six hundred."]; } },
   { title: "Who restarted the server?", brief: "FILE01 restarted at 14:02 today, in the middle of the working day. Find out in the System log which account did it, then type: answer <account name>",
-    state: () => ({ events: [["14:06", 6005, "EventLog", "The Event log service was started."], ["14:02", 1074, "User32", "The process shutdown.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user CONTOSO\\tmeijer for the following reason: Other (Unplanned)."], ["14:01", 7036, "Service Control Manager", "The Windows Update service entered the running state."], ["11:15", 7036, "Service Control Manager", "The Print Spooler service entered the running state."], ["03:11", 1074, "User32", "The process TrustedInstaller.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user NT AUTHORITY\\SYSTEM for the following reason: Operating System: Upgrade (Planned)."], ["03:09", 19, "WindowsUpdateClient", "Installation successful: security update."]].map(([Time, Id, ProviderName, Message]) => ({ _t: "event", Time, Id, ProviderName, Message, LogName: "System" })) }),
+    state: () => ({ ...psBase(), events: [["14:06", 6005, "EventLog", "The Event log service was started."], ["14:02", 1074, "User32", "The process shutdown.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user CONTOSO\\tmeijer for the following reason: Other (Unplanned)."], ["14:01", 7036, "Service Control Manager", "The Windows Update service entered the running state."], ["11:15", 7036, "Service Control Manager", "The Print Spooler service entered the running state."], ["03:11", 1074, "User32", "The process TrustedInstaller.exe (FILE01) has initiated the restart of computer FILE01 on behalf of user NT AUTHORITY\\SYSTEM for the following reason: Operating System: Upgrade (Planned)."], ["03:09", 19, "WindowsUpdateClient", "Installation successful: security update."]].map(([Time, Id, ProviderName, Message]) => ({ _t: "event", Time, Id, ProviderName, Message, LogName: "System" })) }),
     hints: ["Get-WinEvent -LogName System shows the log. Look for the event about a restart.", "Event 1074 tells who started a restart: Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074} | Format-List", "Two restarts. The one at 14:02 names CONTOSO\\tmeijer: answer tmeijer"],
-    use: ["Get-WinEvent -LogName System: shows the log", "Get-WinEvent -FilterHashtable @{LogName='System'; Id=7036}: shows only events with that number. @{ } holds what you filter on: name = value, with ; between them", "Format-List behind a |: shows the whole text", "Event 1074: a restart, and who asked for it"],
+    use: ["Get-WinEvent -LogName System: shows the log", "Get-WinEvent -FilterHashtable @{LogName='System'; Id=7036}: shows only events with that number. @{ } holds what you filter on: name = value, with ; between them", "Format-List: put it behind a | to see the whole text", "Event 1074: a restart, and who asked for it"],
     answer: /^(contoso\\)?tmeijer$/i, right: "Right: tmeijer, at 14:02. The restart at 03:11 was a planned update. Ask Tom kindly: it may have been the wrong window.", wrong: "That isn't what the log says about 14:02." },
   { title: "D: is full", brief: "The disk with the shares is full. Everything in D:\\Shares\\Temp may go. All other folders belong to someone. Find what is big, free at least 50 GB, then type check.",
-    state: () => ({ files: [["Temp\\old-vm.vhdx", 88e9], ["Finance\\year-2025.bak", 42e9], ["Design\\campaign.psd", 9e9], ["Temp\\win11.iso", 6e9], ["Temp\\notes.txt", 2048], ["Sales\\offers.xlsx", 4e6]].map(([p, Length]) => ({ _t: "file", Length, Name: p.split("\\")[1], FullName: "D:\\Shares\\" + p })) }),
+    state: () => ({ ...psBase(), files: [["Temp\\old-vm.vhdx", 88e9], ["Finance\\year-2025.bak", 42e9], ["Design\\campaign.psd", 9e9], ["Temp\\win11.iso", 6e9], ["Temp\\notes.txt", 2048], ["Sales\\offers.xlsx", 4e6]].map(([p, Length]) => ({ _t: "file", Length, Name: p.split("\\")[1], FullName: "D:\\Shares\\" + p })) }),
     hints: ["Get-ChildItem D:\\Shares -Recurse shows every file.", "Get-ChildItem D:\\Shares -Recurse | Sort-Object Length -Descending | Select-Object -First 3 FullName, Length. FullName shows the folder too.", "Remove-Item D:\\Shares\\Temp\\old-vm.vhdx"],
     use: ["Get-ChildItem <folder> -Recurse: shows all files, also in the folders below", "Sort-Object Length -Descending: the biggest first", "Select-Object -First 5 FullName, Length: only the first five, with their folder and size", "Remove-Item <file>: deletes a file"],
     guard: f => !/\\temp\\/i.test(f.FullName),

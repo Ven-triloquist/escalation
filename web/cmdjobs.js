@@ -206,12 +206,12 @@ const tools = [() => { const O = "name=till\nport=8080\nprinter=PRN-01\nsound=on
 const fault = [
   () => ({ title: "On your own: no network at all", net: { ip: "169.254.17.88", lost: "10.4.0.31" },
     brief: "Kim's PC was switched on before the network was ready. Now nothing works: no intranet, no internet. The cable is in, and colleagues have no trouble. Give this PC its network back, and prove it.",
-    hints: ["Look at the address with ipconfig. An address that starts with 169.254 means: I asked for one, and nobody answered.", "The PC has to ask again. That changes the PC itself, so tap Run as administrator first.", "ipconfig /renew, and then ping 8.8.8.8 to prove it"],
+    hints: ["Look at the address with ipconfig. An address that starts with 169.254 means: I asked for one, and nobody answered.", "The PC has to ask again. That changes the PC itself, so tap Run as administrator first. Without it the answer is that the operation requires elevation.", "ipconfig /renew, and then ping 8.8.8.8 to prove it"],
     why: "169.254 always means: no answer from DHCP. One PC has it? Ask again. A restart does that too, but then Kim's work has to be saved first. The whole floor has it? Then look at the DHCP server.",
     check: b => b.net.lost ? "This PC still has no good address. Look at ipconfig." : b.got.some(x => !/^127\.|^10\.4\.0\.31$/.test(x[1])) ? "" : "The PC has an address again. Now prove that it works: does something on the network answer?" }),
   () => ({ title: "On your own: one site is gone", net: { cache: { "intranet.contoso.com": "10.4.0.18" } },
     brief: "The intranet moved to another server last night. Everyone can open it, except Kim. Other sites do work on Kim's PC. Find out why, and solve it on this PC.",
-    hints: ["Compare two things: which address does ping intranet.contoso.com use, and which one does nslookup intranet.contoso.com give?", "This PC still remembers the old address. It has to forget it. Tap Run as administrator first.", "ipconfig /flushdns, and then ping intranet.contoso.com"],
+    hints: ["Compare two things: which address does ping intranet.contoso.com use, and which one does nslookup intranet.contoso.com give?", "This PC still remembers the old address. It has to forget it. Tap Run as administrator first, or the answer is that the operation requires elevation.", "ipconfig /flushdns, and then ping intranet.contoso.com"],
     why: "A PC remembers names for a while to save time. nslookup asks the server, ping uses what the PC remembers. If they differ, you've found it. A restart clears that memory too, but this takes a second.",
     check: b => b.ip("intranet.contoso.com") !== "10.4.0.21" ? "This PC still goes to the old address, 10.4.0.18. Compare ping with nslookup." : b.got.some(x => /^intranet/i.test(x[0])) ? "" : "The old address is forgotten. Now prove that the intranet answers." })
 ];

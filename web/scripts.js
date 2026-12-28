@@ -15,6 +15,7 @@ const basics = [
 
 foreach ($server in $servers) {
     $disks = Get-CimInstance Win32_LogicalDisk -ComputerName $server -Filter "DriveType=3"
+    # DriveType=3 means a fixed disk, not a USB stick or DVD
     # $disks has DeviceID, FreeSpace and Size for each disk
 
 }`,
