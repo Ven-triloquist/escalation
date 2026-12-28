@@ -2132,6 +2132,7 @@ COACH.run = (el, steps, end) => {
   let i = 0, aim = null, timer = 0;
   // A field to type in must stay above the bar, also when the phone's keyboard opens and the screen gets shorter.
   const keep = () => { if (!aim || !aim.isConnected || !/^(INPUT|TEXTAREA)$/.test(aim.tagName)) return; const b = bar.getBoundingClientRect().top, r = aim.getBoundingClientRect(); if (r.bottom > b - 8) scrollBy(0, r.bottom - b + 16); else if (r.top < 0) scrollBy(0, r.top - 16); };
+  const low = () => { const g = innerHeight - document.body.offsetHeight + (parseFloat(bar.style.marginTop) || 16) - 16; bar.style.marginTop = g > 0 ? 16 + g + "px" : ""; }; // a short page: the bar still sits at the bottom of the screen
   const vv = window.visualViewport || window; vv.addEventListener("resize", keep); el.addEventListener("focusin", () => setTimeout(keep, 300));
   const find = s => typeof s === "function" ? s(el) : $(s, el), over = () => { clearInterval(timer); vv.removeEventListener("resize", keep); bar.remove(); el.classList.remove("coachend"); };
   const point = () => { const s = steps[i], x = s.at ? find(s.at) : s.cmd ? $("#tIn", el) : null; if (x === aim && (!x || x.isConnected)) return; if (aim) aim.classList.remove("aim"); aim = x; if (x) { x.classList.add("aim"); x.scrollIntoView({ block: "center" }); keep(); } };
@@ -2141,7 +2142,7 @@ COACH.run = (el, steps, end) => {
     if (s.look) { const x = find(s.look); if (x) { x.scrollIntoView({ block: "center" }); x.classList.add("lookat"); } } // what to read gets the same ring as what to tap
     const f = $("#coFill", bar), n = $("#coNext", bar); if (n) n.onclick = next;
     if (f) f.onclick = () => { point(); if (!aim) return; aim.value = s.cmd || s.fill; if (s.cmd) return $("#tForm", el).requestSubmit(); for (const e of ["input", "change"]) aim.dispatchEvent(new Event(e, { bubbles: true })); };
-    point();
+    point(); setTimeout(keep, 50);
   };
   const next = () => { if (aim) aim.classList.remove("aim"); $$(".lookat", el).forEach(x => x.classList.remove("lookat")); aim = null; i++; if (i < steps.length) show(); else { over(); end(); } };
   const no = (e, quiet) => { e.preventDefault(); e.stopImmediatePropagation(); bar.classList.remove("again"); void bar.offsetWidth; bar.classList.add("again"); if (!quiet && !$(".cowrong", bar)) $("p", bar).insertAdjacentHTML("afterend", `<p class="cowrong">${aim ? "Not that one: tap the one with the yellow ring." : "First read this, then tap Next."}</p>`); };
@@ -2152,7 +2153,7 @@ COACH.run = (el, steps, end) => {
   }, true);
   el.addEventListener("input", e => { const s = steps[i]; if (bar.isConnected && s.fill != null && e.target === aim && (s.ok ? s.ok(aim.value) : aim.value.trim().toLowerCase() === String(s.fill).toLowerCase())) setTimeout(next, 0); }, true);
   el.addEventListener("submit", e => { const s = steps[i]; if (!bar.isConnected) return; if (!s.cmd || $("#tIn", el).value.trim().toLowerCase() !== s.cmd.toLowerCase()) { if (s.cmd) { let m = $(".cowarn", bar); if (!m) { m = document.createElement("p"); m.className = "cowarn"; m.setAttribute("role", "alert"); bar.appendChild(m); } m.textContent = `In this example, type: ${s.cmd}`; } return no(e, true); } setTimeout(next, 0); }, true);
-  timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); point(); }, 200); // a screen that draws itself again keeps its pointer
+  timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); point(); low(); }, 200); // a screen that draws itself again keeps its pointer
   show();
 };
 
