@@ -178,13 +178,13 @@ const walk = me({ title: "Walk around on a Linux server", files: { [H + "/welcom
   why: "pwd, ls, cd, cat. With these four you can find your way on any Linux server.",
   steps: [
     ["Where am I? pwd", used(/^pwd\s*$/), "pwd", "Print working directory: the folder you're in. Linux writes / where Windows writes \\"],
-    ["What's here? ls", used(/^ls\s*$/), "ls", "Names only. Capitals count in Linux: Logs and logs are two different things."],
+    ["What's here? ls", used(/^ls\s*$/), "ls", "Names only. Capitals count in Linux: Logs and logs are two different things. The file called - is a strange one: you read it near the end."],
     ["Read a file: cat welcome.txt", used(/^cat\s/, /Good to have/), "cat welcome.txt", "cat shows a text file."],
     ["Go into the folder logs: cd logs", at(H + "/logs"), "cd logs", "Look at the line: ~ means your own folder, so you're in ~/logs now."],
     ["Look what's here.", used(/^ls\b/, /monday\.log/), "ls", "One of the names has a space in it."],
     ["For a space you need quotes: cat \"night shift.txt\"", (b, l, o) => /It was quiet/.test(o), "cat \"night shift.txt\"", "Without quotes, Linux looks for two files: night and shift.txt."],
     ["One folder up: cd ..", at(H), "cd ..", "The same as in Windows. Mind the space."],
-    ["Names that start with a dot are hidden. Show them too: ls -a", used(/^ls\s+-\w*a/, /\.secret/), "ls -a", "-a for all. An extra letter with a dash is called an option."],
+    ["Names that start with a dot are hidden. Show them too: ls -a", used(/^ls\s+-\w*a/, /\.secret/), "ls -a", "-a for all. An extra letter with a dash is called an option. The . is this folder and .. is the folder above it."],
     ["More about every file: ls -l", used(/^ls\s+-\w*l/), "ls -l", "From left to right: the rights, the owner, the size, the date and the name."],
     ["There's a file that's called only -. A dash looks like an option, so say where it is: cat ./-", (b, l, o) => /A strange name/.test(o), "cat ./-", "The dot means: this folder. ./- is the file - in this folder."],
     ["Which lines in the log have the word fine? grep fine logs/monday.log", (b, l, o) => /^grep\b/.test(l) && /all fine/.test(o) && !/start/.test(o), "grep fine logs/monday.log", "grep only shows the lines with that word. You'll use it every day."]

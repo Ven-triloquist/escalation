@@ -78,7 +78,7 @@ addEventListener("load", async () => {
     while (q("#tStep")) {
       const sc = must(STEPS.map(f => f("pw")).find(s => s.brief === q(".brief p").textContent), "guided task");
       for (const [n, s] of sc.steps.entries()) {
-        const at = q("#tStep").textContent; if (!at.startsWith(`Step ${n + 1} of ${sc.steps.length}.`) || !at.includes(s[0].replace(/`/g, ""))) throw new Error(`${sc.title}: expected step ${n + 1}, the screen says ${at}`);
+        const at = q("#tStep").textContent.replace("Type this:", ""); if (!at.startsWith(`Step ${n + 1} of ${sc.steps.length}.`) || !at.includes(s[0].replace(/`/g, ""))) throw new Error(`${sc.title}: expected step ${n + 1}, the screen says ${at}`);
         if (/Tap Run as administrator/.test(s[0])) ck("tAdm"); send(GUIDE.cmd(s));
         const e = q("#tEd"); if (e) { must(q(".edst"), "the step above the editor"); e.value = s[1].fill; ck("tSave"); }
       }
