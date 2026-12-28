@@ -97,7 +97,7 @@ window.traceGame = (el, items, done, { $, $$, esc, clamp, see, atTop, each, shuf
     const under = (r, msg) => `<div class="trac"><p>${esc(c.ask[q].q)}</p><div class="ctl"><button class="btn" id="trGo">This line proves it</button>${[...new Set(r.x.match(/[a-z]+(?=@contoso\.com)|\b\d+\.\d+\.\d+\.\d+\b|\bPC-\d+/g) || [])].map(t => `<button class="mini" data-tag="${esc(t)}">Find ${esc(t)}</button>`).join("")}</div>${msg ? `<p class="trm" role="status">${esc(msg)}</p>` : ""}</div>`;
     const filter = v => { flt = v; $("#trF", el).value = v; draw(); };
     const prove = () => {
-      const k = c.ask[q]; if (!pick1.k || (pick1.k !== k.key && pick1.k !== k.also)) { miss++; draw("Not this one (−8). Read the question again: what exactly must the line show?"); $("#trGo", list).focus({ preventScroll: true }); see($(".trac", list)); return; }
+      const k = c.ask[q]; if (!pick1.k || (pick1.k !== k.key && pick1.k !== k.also)) { miss++; draw(miss % 2 ? "Not this one (−8). Read the question again: what exactly must the line show?" : "Not this one (−8). Think of this: " + k.hint); $("#trGo", list).focus({ preventScroll: true }); see($(".trac", list)); return; }
       $(".trf", el).insertAdjacentHTML("beforeend", `<li><b>${TRACE.at(pick1.t)}</b> ${esc(k.why)}</li>`); q++; pick1 = null; hinted = false;
       if (q < c.ask.length) { filter(""); ask1("Right. "); Q.focus({ preventScroll: true }); see($(".trf", el).lastChild); } else stop1();
     };

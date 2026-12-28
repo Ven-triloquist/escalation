@@ -201,7 +201,7 @@ window.netbuild = (el, items, done, { $, $$, esc, clamp, see, each, PASS, mark }
     const draw = () => {
       const W = NB.work(net), xy = k => [k % 4 * 25 + 12.5, Math.floor(k / 4) * 25 + 12.5], tray = net.dev.filter(d => d.at === null);
       $(".nbtray", el).hidden = !tray.length;
-      $(".nbtray", el).innerHTML = tray.map(d => `<button class="btn ghost" data-put="${esc(d.name)}">+ ${esc(d.name)}</button>`).join("");
+      $(".nbtray", el).innerHTML = tray.map(d => `<button class="btn ghost" data-put="${esc(d.name)}">+ ${esc(d.name)}${d.type === "pc" ? "'s PC" : ""}</button>`).join("");
       $$("[data-m]", el).forEach(b => { b.classList.toggle("sel", b.dataset.m === mode); b.setAttribute("aria-pressed", b.dataset.m === mode); });
       map.innerHTML = `<svg aria-hidden="true">${net.cables.map(k => { const A = NB.get(net, k.a), B = NB.get(net, k.b), [x1, y1] = xy(A.at), [x2, y2] = xy(B.at), lab = (d, p, x, y, u, v) => d.type === "router" && Math.max(Math.abs(u - x), Math.abs(v - y)) > 30 /* no room between neighbours */ ? `<text x="${x + (u - x) * .42}%" y="${y + (v - y) * .42}%" dx="6">${p}</text>` : ""; return `<line x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%"/>` + lab(A, k.ap, x1, y1, x2, y2) + lab(B, k.bp, x2, y2, x1, y1); }).join("")}</svg>` +
         Array.from({ length: 16 }, (x, c) => { const d = net.dev.find(e => e.at === c); if (!d) return mode === "move" && from ? `<button class="nbcell" data-c="${c}" aria-label="Free place, row ${Math.floor(c / 4) + 1}, column ${c % 4 + 1}"></button>` : `<span class="nbcell"></span>`; const f = NB.isHost(d) ? W.F.find(e => e.d === d) : null, to = NB.ends(net, d).map(e => e.to);
