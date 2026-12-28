@@ -82,7 +82,7 @@ const last = [
       hints: ["sudo -l shows what you may do as someone else.", "sudo -u lena cat /home/lena/code.txt"] })],
   [pw => { const port = 8100 + rnd(800); return me(14, { title: "a quiet service", brief: "A small web service runs on this server, on a port nobody wrote down. Ask it for its page and it tells you the password.",
       files: { [H + "readme"]: "The old man said: it listens, but nobody knows where.\n" }, proc: [{ pid: 1893, name: "python3", user: "app", cmd: "python3 -m statuspage", port, web: "status: ok\npassword: " + pw }],
-      cmds: [["ss -tlnp", "which ports are open. The program behind each port shows only with sudo"], ["curl localhost:8080", "ask the service on port 8080 for its page"]],
+      cmds: [["ss -tlnp", "which ports are open. You don't see the programs here, and you don't need them"], ["curl localhost:8080", "ask the service on port 8080 for its page"]],
       hints: ["ss -tlnp shows which ports are open. Port 22 is SSH, so it's the other one.", "curl localhost:" + port] }); },
    pw => me(14, { title: "said out loud", brief: "Someone starts a backup and types the password in the command itself. Everybody on the server can then see it. Show that it's true.",
       files: { [H + "readme"]: "A command line is not a secret place.\n" }, proc: [{ pid: 1201, name: "cron", user: "root", cmd: "/usr/sbin/cron -f" }, { pid: 2290, name: "dump", user: "dba", cmd: "dbdump --user=report --password=" + pw + " shop" }, { pid: 2301, name: "gzip", user: "dba", cmd: "gzip -9" }],

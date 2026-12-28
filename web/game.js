@@ -389,15 +389,16 @@ function pickStage(i) {
 const MARK = { ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', bad: '<path d="M12 5.5v8M12 18h.01"/>', none: '<circle cx="12" cy="12" r="7"/>', pause: '<path d="M9 7v10M15 7v10"/>', lock: '<path d="M7 11h10v8H7zM9 11V8a3 3 0 0 1 6 0v3"/>' };
 const row = (k, title, state, attr, o = {}) => `<li><button class="jb${o.cls || ""}" ${attr} ${o.off ? "disabled" : ""}><i class="mk ${k}">${svg(MARK[k])}</i><span>${esc(title)}<br><small>${esc(state)}</small></span>${o.act ? `<b class="go">${o.act}</b>` : ""}</button></li>`;
 const isLive = c => live && Object.keys(c).every(k => c[k] === S.cur[k]);
+const paused = () => live && !demo && (touched || S.cur.t !== "redo"); // an example never shows as Paused, a practice round only once you did something
 function jobRow(j, act) {
   const s = S.done[j.id], at = `data-job="${j.id}"`;
-  if (isLive({ t: "job", id: j.id }) && !demo) return row("pause", j.title, s == null ? "Paused" : `Paused. ${s >= PASS ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
+  if (isLive({ t: "job", id: j.id }) && paused()) return row("pause", j.title, s == null ? "Paused" : `Paused. ${s >= PASS ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
   if (s == null) return row(unlocked(j.stage) ? "none" : "lock", j.title, unlocked(j.stage) ? "Not started" : "Locked", at, { off: !unlocked(j.stage) });
   return s >= PASS ? row("ok", j.title, "Passed, best " + s, at) : row("bad", j.title, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${PASS}`, at, { act: act && "Try again" });
 }
 function examRow(i, act) {
   const s = S.exams[i], at = `data-exam="${i}"`, name = G.stages[i].cert + " exam", n = G.stages[i].jobs.length;
-  if (isLive({ t: "exam", st: i })) return row("pause", name, s == null ? "Paused" : `Paused. ${examPassed(i) ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
+  if (isLive({ t: "exam", st: i }) && paused()) return row("pause", name, s == null ? "Paused" : `Paused. ${examPassed(i) ? "Passed before, best" : "Best so far"} ${s}`, at, { act: act && "Continue" });
   if (examPassed(i)) return row("ok", name, "Passed, best " + s, at);
   if (!unlocked(i) || !examOpen(i)) return row("lock", name, (s == null ? "" : `Best ${s}, you need ${EXAM_PASS}. `) + `Pass all ${n} jobs first`, at, { off: 1 });
   return s == null ? row("none", name, "Not started", at, { cls: " exam" }) : row("bad", name, `${act ? "" : "Not passed yet. "}Best ${s}, you need ${EXAM_PASS}`, at, { act: act && "Try again" });
@@ -437,19 +438,19 @@ const PAGES = {
   wait: () => `<p class="muted" role="status">Looking for your progress…</p>`,
   home: () => {
     const c = continueTo(), j = c.t === "job" && jobById(c.id), st = curStage(), s = G.stages[st], first = !hasProgress(S);
-    const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, late = lateJobs().length, wrong = redoList(), after = live && nextTarget();
+    const pz = paused(), inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, late = lateJobs().length, wrong = redoList(), after = pz && nextTarget();
     const best = c.t === "job" ? S.done[c.id] : c.t === "exam" ? S.exams[c.st] : null;
-    const label = live ? "Paused" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : first ? "Your first job" : c.t === "exam" ? "Next: the exam" : "Next job";
-    const text = live ? "You left this halfway. Nothing goes on while you're away. It's gone when you start something else or close the game."
+    const label = pz ? "Paused" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : first ? "Your first job" : c.t === "exam" ? "Next: the exam" : "Next job";
+    const text = pz ? "You left this halfway. Nothing goes on while you're away. It's gone when you start something else or close the game."
       : best != null && j ? `Your best is ${best}, you need ${PASS}. Read the lesson first, then try once more.`
       : best != null ? `Your best is ${best}, you need ${EXAM_PASS}. Read the lessons below again first: your mistakes came from there.`
       : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS} or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
     return `${!first && !tipShut("moved") ? `<section class="card tip"><p><strong>New: separate screens.</strong> All jobs, also the ones to retry, are under Jobs. Your scores are under Progress.${IN_APP ? " Sync is the cloud at the top." : ""}</p><button class="btn ghost" id="tipOk">OK</button></section>` : ""}
-      ${live && !demo ? `<section class="note"><span class="who">Paused</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">Continue</button></section>` : ""}
-      ${wrong.length ? `${live && S.cur.t === "redo" ? "" : `<section class="${live ? "card" : "note"}"><span class="who">${live ? "Then" : "Do this first"}</span><b>What went wrong last time</b><p>Only the tasks you got wrong, without a score. Do one right and it's gone from here.</p><button class="btn${live ? " ghost" : ""}" id="hmRedo">Practise</button></section>`}<section class="card"><h2>To do again</h2><ol class="jobs">${wrong.slice(0, 3).map(id => redoRow(id)).join("")}</ol>${wrong.length > 3 ? `<p class="muted newer">And ${wrong.length - 3} more under Jobs.</p>` : ""}</section>` : ""}
-      ${live && after && after.t !== "end" && !isLive(after) ? `<section class="card"><h2>After that</h2><ol class="jobs">${openRow(after, true)}</ol></section>` : ""}
-      ${live ? "" : `<section class="${wrong.length ? "card nextup" : "note"}"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn${wrong.length ? " ghost" : ""}" id="hmGo">${live ? "Continue" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>`}
-      ${!live && best != null && !j ? `<section class="card"><h2>Read these again first</h2><ol class="jobs">${examJobs(c.st)}</ol></section>` : ""}
+      ${pz ? `<section class="note"><span class="who">Paused</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn" id="hmGo">Continue</button></section>` : ""}
+      ${wrong.length ? `${pz && S.cur.t === "redo" ? "" : `<section class="${pz ? "card" : "note"}"><span class="who">${pz ? "Then" : "Do this first"}</span><b>What went wrong last time</b><p>Only the tasks you got wrong, without a score. Do one right and it's gone from here.</p><button class="btn${pz ? " ghost" : ""}" id="hmRedo">Practise</button></section>`}<section class="card"><h2>To do again</h2><ol class="jobs">${wrong.slice(0, 3).map(id => redoRow(id)).join("")}</ol>${wrong.length > 3 ? `<p class="muted newer">And ${wrong.length - 3} more under Jobs.</p>` : ""}</section>` : ""}
+      ${pz && after && after.t !== "end" && !isLive(after) ? `<section class="card"><h2>After that</h2><ol class="jobs">${openRow(after, true)}</ol></section>` : ""}
+      ${pz ? "" : `<section class="${wrong.length ? "card nextup" : "note"}"><span class="who">${label}</span><b>${esc(titleOf(c))}</b><p>${esc(text)}</p><button class="btn${wrong.length ? " ghost" : ""}" id="hmGo">${pz ? "Continue" : c.t === "end" ? "See your career" : best != null && j ? "Read the lesson" : best != null ? "Try again" : "Start"}</button></section>`}
+      ${!pz && best != null && !j ? `<section class="card"><h2>Read these again first</h2><ol class="jobs">${examJobs(c.st)}</ol></section>` : ""}
       <section class="card">${allDone() ? `<h2>You reached the top</h2><p>You're a full administrator in the game. Want to use it outside the game too? There are ideas for every skill you learned.</p>${outBtn}`
         : `<h2>Your goal: ${esc(G.ranks[st + 1])}</h2>${(l => l ? `<p class="muted">L${l} is the ${["", "first", "second", "third"][l]} support line of real IT, ${["", "the one that answers the first call", "the one that takes what L1 can't solve", "the one for the hardest problems"][l]}. It's not a stage number.</p>` : "")(+(/\(L(\d)\)/.exec(G.ranks[st + 1]) || [])[1] || 0)}${meter(inStage, s.jobs.length + 1, "Progress to your next promotion")}<p>${todo && S.exams[st] != null ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"} in this stage. You tried the ${esc(s.cert)} exam before, so it's open already.` : todo ? `Pass ${todo} more ${todo === 1 ? "job" : "jobs"}, then the ${esc(s.cert)} exam.${newHere(s) ? ` ${newHere(s) === 1 ? "It's" : "They're"} new in this stage and count${newHere(s) === 1 ? "s" : ""} for the exam.` : ""}` : `All jobs passed. Only the ${esc(s.cert)} exam is left.`}</p>`}
         ${late ? `<p class="muted newer">There ${late === 1 ? "is 1 new job" : `are ${late} new jobs`}${allDone() ? "" : late === 1 ? " in an earlier stage" : " in earlier stages"}. You find ${late === 1 ? "it" : "them"} under Jobs.</p>` : ""}</section>
@@ -461,7 +462,7 @@ const PAGES = {
     const again = G.stages.flatMap((s, i) => [...allJobs.filter(j => j.stage === i && S.done[j.id] != null && !passed(j.id)).map(j => ({ t: "job", id: j.id })), ...(S.exams[i] != null && !examPassed(i) && examOpen(i) ? [{ t: "exam", st: i }] : [])]).filter(c => !isLive(c));
     const box = (t, text, rows) => rows.length ? `<section><h2>${t}</h2>${text ? `<p class="muted">${text}</p>` : ""}<ol class="jobs">${rows.join("")}</ol></section>` : "";
     return `${hasProgress(S) ? `<p class="muted lead">Play anything again. Your best score stays.</p>` : ""}
-      ${box("Paused", "It's gone when you start something else or close the game.", live ? [openRow(S.cur, 1)] : [])}
+      ${box("Paused", "It's gone when you start something else or close the game.", paused() ? [openRow(S.cur, 1)] : [])}
       ${box("What went wrong", "Only those tasks, without a score.", redoList().filter(id => !isLive({ t: "redo", id })).map(id => redoRow(id, 1)))}
       ${box("Try again", "", again.map(c => openRow(c, 1)))}
       ${box(allDone() ? "New jobs" : "New in earlier stages", "These jobs were added after you passed the exam.", late.map(j => jobRow(j)))}
@@ -494,7 +495,7 @@ function renderPage() {
   const on = (id, fn) => { const b = $("#" + id, pageEl); if (b) b.onclick = fn; };
   on("wlGo", startNew);
   on("wlCode", () => { sync.entering = true; sub("sync"); $("#syCode", pageEl).focus(); });
-  on("hmGo", () => live ? resume() : go(continueTo()));
+  on("hmGo", () => paused() ? resume() : go(continueTo()));
   on("hmRedo", () => { const id = redoList()[0]; leaveFor({ t: "redo", id }, () => openRedo(id)); });
   on("pgLive", resume);
   on("tipOk", () => { tipOff("moved"); tipOff("offer"); renderPage(); $("#ttl").focus({ preventScroll: true }); });
@@ -560,7 +561,7 @@ askBox.oncancel = e => { e.preventDefault(); askShut(); };
 let touched = false;
 for (const e of ["click", "input"]) ws.addEventListener(e, x => { if (x.target.closest(".eng :is(button,input,select,textarea)")) touched = true; }, true);
 function leaveFor(cur, fn) {
-  if (demo) return fn(); // an example keeps nothing: the job itself opens
+  if (demo) { stop(); demo = live = false; return fn(); } // an example keeps nothing: the job itself opens
   const same = isLive(cur);
   if (same && scr() !== "work") return resume();
   if (!live || (!touched && S.cur.t !== "daily")) return fn(); // a daily shift runs on its own clock, so it always asks
@@ -617,7 +618,7 @@ function play(j, el, fin) {
   const id = j.id; aids(el, j);
   ({ quiz: () => quiz(el, deal(id, j.items, j.ask), fin, true), build: () => build(el, fin), trouble: () => trouble(el, deal(id, j.cases, j.ask, true), fin), shift: () => shift(el, fin),
      classify: () => classify(el, j, fin), shell: () => shell(el, j, fin), ad: () => adGame(el, fin), dispatch: () => dispatch(el, j.ask || 8, fin), story: () => story(el, j.items ? deal(id, j.items, j.ask) : deal(id, j.stories, 1)[0], fin, j), m365: () => m365(el, fin), write: () => writeJob(el, deal(id, j.items, j.ask, true), fin), portal: () => portal(el, deal(id, j.items, j.ask, true), fin, id), script: () => scripting(el, deal(id, j.items, j.ask, true), fin), code: () => CODE.play(el, j, dealEach(id, j.groups), fin, UI), netbuild: () => netbuild(el, deal(id, j.items, j.ask, true), fin, UI), trace: () => traceGame(el, deal(id, j.items, j.ask, true), fin, UI) })[j.kind]();
-  if (deck) cameBack(el, deck.id, deck.k);
+  if (deck && j.kind !== "quiz") cameBack(el, deck.id, deck.k); /* a quiz marks the questions themselves */
 }
 // Says on screen that a mistake came back.
 function cameBack(el, id, keys) { const m = missOf(id), n = keys.filter(k => m.includes(k)).length; if (n && !redo) el.insertAdjacentHTML("beforebegin", `<p class="muted back">${n === keys.length ? n === 1 ? "This one went wrong last time, so it's back." : "These went wrong last time, so they're back." : `${n} of these went wrong last time, so ${n === 1 ? "it's" : "they're"} back.`}</p>`); }
@@ -645,7 +646,7 @@ function openExam(st) {
   page({ t: "exam", st }, false); // only the questions count as started
   const s = G.stages[st], n = s.ask || 8;
   const el = frame(`${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions. Passing gets you promoted. Some questions come from "Also in the exam", ${alsoAt(st)}. The real-world equivalent is ${s.realCert}.`);
-  const go = () => { live = true; quiz(el, deal("exam" + st, s.exam, n), (sc, det) => finishExam(st, sc, det), true); aids(el, { kind: "exam" }); cameBack(el, deck.id, deck.k); }; // Words also in the exam, without meanings that give an answer away
+  const go = () => { live = true; quiz(el, deal("exam" + st, s.exam, n), (sc, det) => finishExam(st, sc, det), true); aids(el, { kind: "exam" }); }; // Words also in the exam, without meanings that give an answer away
   el.innerHTML = `<div class="card"><h3>Before you start</h3><p>The questions come from the lessons of ${st ? "this stage and the stages before it" : "this stage"}. You need ${Math.ceil(n * EXAM_PASS / 100)} of the ${n} right. Not sure? Read them again first, under Jobs. Once you start, a wrong tap counts.</p><div class="row"><button class="btn" id="exGo">Start the exam</button><button class="btn ghost" id="exJobs">Back to Jobs</button></div></div>`;
   const t0 = Date.now(), eg = $("#exGo", el); eg.disabled = true; setTimeout(() => { eg.disabled = false; eg.focus({ preventScroll: true }); }, 700); eg.onclick = () => { if (Date.now() - t0 > 700) go(); }; /* a double tap on the button before doesn't skip this page */ $("#exJobs", el).onclick = () => tab("jobs"); $("#exGo", el).focus({ preventScroll: true });
 }
@@ -1664,7 +1665,7 @@ function shell(el, job, done) {
       if (lab) try {
         if (cmd === "check" && sc.check) { const m = sc.check(c); if (m) { if (!steps) c.fails++; print("Not yet: " + m, "err"); } else { c.solved = true; print("Everything works.", "okl"); } }
         else if (cmd === "submit" && !sc.check) submit(a[0]);
-        else { const l = c.run(raw); if (c.clear) out.innerHTML = ""; l.forEach(x => print(pc && out.clientWidth < 520 ? x.t.replace(/^(\d\d\/\d\d\/\d{4}  \d\d:\d\d [AP]M) +(\S+) +/gm, "$1 $2 ") : x.t, x.c)); /* on a phone a line of dir fits then */ if (pc && !c.admin && l.some(x => /requires elevation|elevated mode|System error 5|Reason: Access is denied/.test(x.t))) print("This needs an administrator. Tap Run as administrator at the top of the window, then type it again.", "sys"); if (c.edit) edit(c.edit); if (steps && c.at >= steps.length) c.solved = true; }
+        else { const l = c.run(raw); if (c.clear) out.innerHTML = ""; l.forEach(x => print(pc && out.clientWidth < 520 ? x.t.replace(/^(\d\d\/\d\d\/\d{4}  \d\d:\d\d [AP]M) +(\S+) +/gm, "$1 $2 ") : x.t, x.c)); /* on a phone a line of dir fits then */ if (pc && !c.admin && l.some(x => /requires elevation|elevated mode|System error 5\b|Reason: Access is denied|must be an administrator/.test(x.t))) print("This needs an administrator. Tap Run as administrator at the top of the window, then type it again.", "sys"); if (c.edit) edit(c.edit); if (steps && c.at >= steps.length) c.solved = true; }
         price(); setPr(); if (c.solved) finish(); return;
       } catch (x) { console.error(x); print("Something in this lab went wrong with that command. Your work is still here. Try it another way.", "err"); setPr(); return; }
       let r = runner(c, cmd, a, rawNoSudo);
@@ -1716,11 +1717,11 @@ function requests(el, word, tasks, declined, handIn) {
   let i = 0, last = 0;
   const twice = () => { const now = Date.now(), t = now - last < 400; if (!t) last = now; return t; }; // the second half of a double tap must not hit what appears under the finger
   const hint = `Do the work for this ${word.toLowerCase()}, then tap Done or Decline. The game checks it right away.`;
-  box.innerHTML = `<div class="rqn" role="group" aria-label="${word}s"></div><p class="rqt" tabindex="-1"></p><div class="row"></div><p class="rqs" role="status">${hint}</p>`;
-  const say = t => { $(".rqs", box).textContent = t; el.style.setProperty("--rq", box.offsetHeight + "px"); };
+  box.innerHTML = `<div class="rqn" role="group" aria-label="${word}s"></div><p class="rqt" tabindex="-1"></p><button class="mini rqm">Read it all</button><div class="row"></div><p class="rqs hint" role="status">${hint}</p>`;
+  const say = t => { $(".rqs", box).textContent = t; $(".rqs", box).classList.toggle("hint", t === hint); el.style.setProperty("--rq", box.offsetHeight + "px"); };
   // Scrolled down to work: the ticket text folds to two lines (tap it to read it all), so the pinned panel covers less of what you tap.
   let unfold = false; const fold = () => { if (!box.isConnected) return removeEventListener("scroll", fold); const f = !unfold && scrollY > 40 && innerWidth <= 760 && box.getBoundingClientRect().top <= 1; if (f !== box.classList.contains("stuck")) { box.classList.toggle("stuck", f); el.style.setProperty("--rq", box.offsetHeight + "px"); } };
-  addEventListener("scroll", fold, { passive: true }); box.addEventListener("click", e => { if (e.target.closest(".rqt") && box.classList.contains("stuck")) { unfold = true; box.classList.remove("stuck"); el.style.setProperty("--rq", box.offsetHeight + "px"); } });
+  addEventListener("scroll", fold, { passive: true }); box.addEventListener("click", e => { if (e.target.closest(".rqt, .rqm") && box.classList.contains("stuck")) { unfold = true; box.classList.remove("stuck"); el.style.setProperty("--rq", box.offsetHeight + "px"); } });
   const show = k => { i = k; unfold = false; draw(); box.scrollTop = 0; atTop(el); $(".rqt", box).focus({ preventScroll: true }); };
   const mark = set => {
     if (twice()) return;
@@ -2030,10 +2031,10 @@ function writeJob(el, items, done) {
       const t = $("#wrT", el).value.trim();
       if (t.split(/\s+/).filter(Boolean).length < 10) { $("#wrMsg", el).textContent = "Write at least ten words."; return; }
       if (!sentences(t)) { $("#wrMsg", el).textContent = "Write whole sentences, as you would to a colleague: who had what, what caused it, what you did, how you know it works. A list of words isn't a note."; return; }
-      const hit = it.need.map(n => saysIt(t, n[1], n[0])), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)), denied = it.need.some((n, k) => /what you did/i.test(n[0]) && !hit[k] && new RegExp(n[1], "i").test(t)); /* the note only says what you did NOT do */ // shortcut: looks for key words only, a language model is needed to judge style
-      const s = clamp(Math.min(denied ? PASS - 20 : 100, hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length)); scores.push(s); mark(i, s >= PASS);
+      const hit = it.need.map(n => saysIt(t, n[1], n[0])), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)), denied = it.need.some((n, k) => /what you did/i.test(n[0]) && !hit[k] && new RegExp("\\b(I|we)\\s+(did not|didn't|have not|haven't|never)\\s+(\\w+\\s+)?(" + n[1] + ")", "i").test(t)), nots = x => (x.match(/\b(not|no|never|nothing|nobody|none)\b|n't\b/gi) || []).length, opposite = !denied && nots(t) - nots(it.model) >= 4; /* the note only says what you did NOT do, or turns the facts around */ // shortcut: looks for key words only, a language model is needed to judge style
+      const s = clamp(Math.min(denied || opposite ? PASS - 20 : 100, hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length)); scores.push(s); mark(i, s >= PASS);
       $("#wrT", el).disabled = true; $("#wrGo", el).hidden = true; $("#wrMsg", el).textContent = "";
-      $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}${denied ? '<li class="n">Your note says you did not do the fix. A note tells what really happened.</li>' : ""}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
+      $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}${denied ? '<li class="n">Your note says you did not do the fix. A note tells what really happened.</li>' : opposite ? '<li class="n">Your note says "not" and "no" a lot. Does it tell what really happened?</li>' : ""}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
       $("#wrN", el).focus();
       $("#wrN", el).onclick = () => { i++; if (i < items.length) { show(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Facts first, short sentences, and always say what happens next.`); };
     };
@@ -2042,7 +2043,7 @@ function writeJob(el, items, done) {
 }
 
 /* ---------- lessons, and the optional page with things to do outside the game ---------- */
-const cmdText = s => esc(s).replace(/(^|\s)(-{1,2}\w[\w-]{0,14})/g, '$1<span class="nw">$2</span>').replace(/`([^`]+)`/g, "<code>$1</code>"); // an option such as -aG never breaks after its hyphen
+const cmdText = s => esc(s).replace(/(^|[\s`])(-{1,2}\w[\w-]{0,14})/g, '$1<span class="nw">$2</span>').replace(/`([^`]+)`/g, "<code>$1</code>"); // an option such as -aG never breaks after its hyphen
 const knowRow = ([w, m]) => `<div><dt${/\?$/.test(w) ? ' class="qm"' : /^([a-z]|\.{1,2}\/)/.test(w) && !/ in /.test(w) ? ' class="cm"' : ""}>${esc(w)}</dt><dd>${cmdText(m)}</dd></div>`; // cm: a command, in the terminal letter and without a colon you might type
 const knowParts = (k, what = "Read part") => { const n = k.length > 8 ? Math.ceil(k.length / 6) : 1, z = Math.ceil(k.length / n); // a long lesson comes in small parts, one after the other
   return Array.from({ length: n }, (_, i) => `${i ? `<button class="btn ghost kmore"${i > 1 ? " hidden" : ""}>${what} ${i + 1} of ${n}</button>` : ""}<dl${i ? " hidden" : ""}>${k.slice(i * z, i * z + z).map(knowRow).join("")}</dl>`).join(""); };
@@ -2152,7 +2153,7 @@ COACH.run = (el, steps, end, skip) => { // skip: a way out to the job itself
   const point = () => { const s = steps[i], x = s.at ? find(s.at) : s.cmd ? $("#tIn", el) : null; if (x === aim && (!x || x.isConnected)) return; if (aim) aim.classList.remove("aim"); aim = x; if (x) { x.classList.add("aim"); x.scrollIntoView({ block: "center" }); keep(); } };
   const show = () => {
     const s = steps[i]; el.classList.toggle("coachend", i === steps.length - 1 && !s.at && !s.cmd);
-    bar.innerHTML = `<p role="status"><strong>Step ${i + 1} of ${steps.length}.</strong> ${esc(s.t)}${s.cmd ? ` <code>${esc(s.cmd)}</code>` : ""}</p>${s.fill != null || s.cmd ? `<button class="mini" id="coFill">${s.cmd || $("textarea", el) ? "Type it for me" : "Fill it in for me"}</button>` : s.at ? "" : '<button class="btn" id="coNext">Next</button>'}${skip ? '<button class="mini" id="coSkip">Skip the example</button>' : ""}`;
+    bar.innerHTML = `<p role="status"><strong>Step ${i + 1} of ${steps.length}.</strong> ${esc(s.t)}${s.cmd ? ` <code>${esc(s.cmd)}</code>` : ""}</p>${s.fill != null || s.cmd ? `<button class="mini" id="coFill">${s.cmd || $("textarea", el) ? "Type it for me" : "Fill it in for me"}</button>` : s.at ? "" : '<button class="btn" id="coNext">Next</button>'}${skip && i < steps.length - 1 ? '<button class="mini" id="coSkip">Skip the example</button>' : ""}`;
     if (s.look) { const x = find(s.look); if (x) { x.scrollIntoView({ block: "center" }); x.classList.add("lookat"); } } // what to read gets the same ring as what to tap
     const f = $("#coFill", bar), n = $("#coNext", bar), k = $("#coSkip", bar); if (n) n.onclick = next; if (k) k.onclick = () => { over(); skip(); };
     if (f) f.onclick = () => { point(); if (!aim) return; aim.value = s.cmd || s.fill; if (s.cmd) return $("#tForm", el).requestSubmit(); for (const e of ["input", "change"]) aim.dispatchEvent(new Event(e, { bubbles: true })); };
@@ -2281,7 +2282,7 @@ function aids(el, j) {
   const box = document.createElement("details"); box.className = "lesson words"; box.hidden = true; box.innerHTML = "<summary></summary><dl></dl>";
   const row = document.createElement("div"); row.className = "aidrow"; el.before(row); const les = [...el.parentNode.children].find(x => x.matches("details.lesson") && x !== box); if (les) { row.append(les); les.firstChild.textContent = "Lesson"; } row.append(box); // lesson and words side by side: the work stays near the top
   let was = "", t = 0;
-  const look = () => { t = 0; if (!el.isConnected) return see1.disconnect(); const l = giveaway(wordsIn(textOf($(".q", el) || el)), $$(".opts .opt", el).map(b => b.textContent), ($(".q", el) || {}).textContent || ""), now = l.map(x => x[0]).join(", "); if (now === was) return; was = now; const y = el.getBoundingClientRect().top; box.hidden = false; box.style.visibility = l.length ? "" : "hidden"; /* keeps its place, so nothing below it jumps */ box.firstChild.textContent = `Words (${l.length})`; box.firstChild.setAttribute("aria-label", `Words on this screen, ${l.length}`); box.lastChild.innerHTML = l.map(([k, v]) => `<div><dt>${esc(/^[a-z][a-z -]*$/.test(k) ? k[0].toUpperCase() + k.slice(1) : k)}</dt><dd>${esc(v)}</dd></div>`).join(""); if (scrollY > 0) scrollBy(0, el.getBoundingClientRect().top - y); }; // the task stays where it was
+  const look = () => { t = 0; if (!el.isConnected) return see1.disconnect(); const l = giveaway(wordsIn(textOf($(".q", el) || el)), j.kind === "story" ? [] : $$(".opts .opt", el).map(b => b.textContent), /* a decision has no one right word: explain the words in the choices too */ ($(".q", el) || {}).textContent || ""), now = l.map(x => x[0]).join(", "); if (now === was) return; was = now; const y = el.getBoundingClientRect().top; box.hidden = false; box.style.visibility = l.length ? "" : "hidden"; /* keeps its place, so nothing below it jumps */ box.firstChild.textContent = `Words (${l.length})`; box.firstChild.setAttribute("aria-label", `Words on this screen, ${l.length}`); box.lastChild.innerHTML = l.map(([k, v]) => `<div><dt>${esc(/^[a-z][a-z -]*$/.test(k) ? k[0].toUpperCase() + k.slice(1) : k)}</dt><dd>${esc(v)}</dd></div>`).join(""); if (scrollY > 0) scrollBy(0, el.getBoundingClientRect().top - y); }; // the task stays where it was
   const see1 = new MutationObserver(() => { t = t || setTimeout(look, 60); }); see1.observe(el, { childList: true, subtree: true }); look();
 }
 
