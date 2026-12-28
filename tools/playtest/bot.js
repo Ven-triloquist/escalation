@@ -6,9 +6,10 @@ addEventListener("unhandledrejection", e => errs.push("promise: " + (e.reason &&
 const KEY = "escalation-save-v1", save = () => JSON.parse(localStorage.getItem(KEY));
 const w = ms => new Promise(r => setTimeout(r, ms));
 const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
-const must = (x, what) => { if (!x) throw new Error("not found: " + what); return x; };
+const raw = () => { const m = /\$\{[a-zA-Z]+[(.\[?]|\[object Object\]|\bundefined\b/.exec([...document.querySelectorAll(".eng button:not([data-l]):not([data-o]), .eng .note, .eng h3, .eng h4, .brtop, #scr-home")].map(e => e.innerText).join("\n")); if (m) throw new Error("code on the screen: " + m[0]); };
+  const must = (x, what) => { if (!x) throw new Error("not found: " + what); return x; };
 const btn = (sel, t) => must(qa(sel).find(b => b.textContent.trim() === t.trim()), `${sel} "${t}"`);
-const over = () => !!(q(".res .big") || q("#rdNext, #rsNext")); // a result, or the end of a practice round
+const over = () => { raw(); return !!(q(".res .big") || q("#rdNext, #rsNext")); }; // a result, or the end of a practice round
 
 if (/^(account|reset|wait)$/.test(window.MODE)) { // the Claude artifact: another browser saved different progress to the account
   const s = o => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, finished: false, cur: null, ...o });

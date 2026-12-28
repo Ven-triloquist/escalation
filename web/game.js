@@ -1693,7 +1693,7 @@ function adGame(el, done) {
       <div class="ctl">${u.status === "Locked" ? '<button class="mini" id="aUnlock">${adBtn("Unlock")}</button>' : ""}<button class="mini" id="aToggle">${adBtn(u.status === "Disabled" ? "Enable" : "Disable")}</button><label><input type="checkbox" id="aMust"> The new password must change at next logon</label><button class="mini" id="aReset">${adBtn("Reset password")}</button></div>
       <div class="ctl"><select id="aOu" aria-label="Move to OU">${A.ous.map(o => `<option value="${o}" ${o === u.ou ? "selected" : ""}>${esc(withMean("ad", o))}</option>`).join("")}</select><button class="mini" id="aMove">${adBtn("Move")}</button>
       <select id="aGrp" aria-label="Add to group">${A.groups.filter(g => !u.groups.includes(g)).map(g => `<option value="${g}">${esc(withMean("ad", g))}</option>`).join("")}</select><button class="mini" id="aAdd">${adBtn("Add to group")}</button></div>
-      <div class="ctl">${confirmDel ? `<span>Delete ${esc(u.name)} for good?</span><button class="mini on" id="aDelY">Delete</button><button class="mini" id="aDelN">Keep</button>` : '<button class="mini" id="aDel">${adBtn("Delete user")}</button>'}</div>`;
+      <div class="ctl">${confirmDel ? `<span>Delete ${esc(u.name)} for good?</span><button class="mini on" id="aDelY">Delete</button><button class="mini" id="aDelN">Keep</button>` : `<button class="mini" id="aDel">${adBtn("Delete user")}</button>`}</div>`;
     const re = () => { drawTable(); drawDet(); };
     const on = (id, fn) => { const b = $("#" + id, d); if (b) b.onclick = fn; };
     on("aUnlock", () => { u.status = "Enabled"; audit(`Unlocked ${u.name}.`); re(); });
