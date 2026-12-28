@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.2
+
+- **Writing a file on the phone.** When the editor opens, you see the text field, Save and the special keys together, with the end of the step above it. The field itself is a bit lower and scrolls.
+- **Whole words in commands.** Names such as Sort-Object stay in one piece. Only when a word is wider than the screen does it go on on the next line.
+- **Command Prompt.** dir also sorts names with a _ or a - like the real one, and knows /o- and /o:.
+
 ## 0.15.1
 
 - **Typing in a file on the phone.** The line you type no longer disappears behind the row with special keys, and Save stays within reach.
