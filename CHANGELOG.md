@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.1
+
+- **Typing in a file on the phone.** The line you type no longer disappears behind the row with special keys, and Save stays within reach.
+- **Large letters.** With large letters and the keyboard open, you always see the command of a step. An option such as -Descending is no longer cut in two.
+- **Search inside files.** The yellow part of the command is now only the part that's new.
+- **Command Prompt.** dir puts files and folders in the same order as the real one, also with /o. Moving a file to nul gives the real message.
+
 ## 0.15.0
 
 - **Step by step from zero.** Every new kind of work now starts with small guided steps: the game tells you what to type, you see what happens, and it explains what it means. After that you do it on your own. Did you delete something a step needs? Then the lab puts it back, so you never get stuck.

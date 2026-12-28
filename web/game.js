@@ -11,7 +11,7 @@ const draw = (a, n, id) => { const k = shuffle(a.map((x, i) => i)); if (id && S.
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.15.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.15.1"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, finished: false, cur: null });
@@ -474,7 +474,8 @@ const lockText = v => `Locked. Pass the ${G.stages[v - 1].cert} exam first.`;
 const viewH = () => window.visualViewport ? visualViewport.height : innerHeight;
 const kbEd = a => { const t = a.closest(".ted"); (a.getBoundingClientRect().top - t.getBoundingClientRect().top < viewH() * 0.45 ? t : a).scrollIntoView({ block: "start" }); }; // the step above it too, when both fit
 let maxH = innerHeight, lastW = innerWidth;
-const kbTerm = a => { const t = a.closest(".term"); (t.parentNode.querySelector(".tkeys") || t).scrollIntoView({ block: "end" }); };
+const showStep = o => { const d = o.lastElementChild; o.scrollTop = d && d.className === "sys" && d.offsetHeight + 16 < o.clientHeight ? Math.min(o.scrollHeight, d.offsetTop - o.offsetTop - 4) : o.scrollHeight; }; // a step starts at the top. Too long for that? Then its end, where the command is
+const kbTerm = a => { const t = a.closest(".term"); showStep(t.querySelector(".out")); (t.parentNode.querySelector(".tkeys") || t).scrollIntoView({ block: "end" }); };
 function kbCheck() {
   if (innerWidth !== lastW) { lastW = innerWidth; maxH = innerHeight; }
   maxH = Math.max(maxH, innerHeight);
@@ -1428,9 +1429,9 @@ function shell(el, job, done) {
       ${`<div class="ted" hidden></div><div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${pc ? '<button class="sw" data-k="tab" aria-label="Finish the name">Tab</button>' : ""}${(pc || win ? ["\\", '"', "*", "/", ">", "|", "%", ":", "."] : ps ? ["|", "-", "$", "{", "}", "(", ")", '"', "*", ".", "_", "="] : job.id === "bashscript" ? ["$", '"', "[", "]", ";", "(", ")", "=", "|", ">"] : ["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"]).map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>`}
       <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button></div><div class="nx"></div>`;
     const out = $("#tOut", el), inp = $("#tIn", el);
-    const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = t; out.appendChild(d); out.scrollTop = steps && cls === "sys" ? Math.min(out.scrollHeight, d.offsetTop - out.offsetTop - 4) : out.scrollHeight; }; /* with big letters a step starts at the top, not halfway */
-    const whole = x => esc(x).replace(/(^|\s)(-\w{1,20})(?!\S)/g, "$1<span>$2</span>"); // -Descending stays in one piece
-    const stepHtml = () => { const [t, k, x0, x1] = GUIDE.cut(steps, c.at), code = (x, on) => `<code${on}>${esc(x)}</code>`; return `<strong>Step ${c.at + 1} of ${steps.length}.</strong> ${t.split("`").map((x, n) => n % 2 ? code(x, "") : esc(x)).join("")}${k ? `<code class="big">${x1 > x0 ? whole(k.slice(0, x0)) + "<mark>" + whole(k.slice(x0, x1)) + "</mark>" + whole(k.slice(x1)) : whole(k)}</code>` : ""}`; }; // what you type looks different from the sentence
+    const whole = x => esc(x).replace(/(^|\s)(-\w{1,20})/g, "$1<span>$2</span>"); // -Descending stays in one piece
+    const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (steps && cls === "sys") d.innerHTML = whole(t); else d.textContent = t; out.appendChild(d); if (steps) showStep(out); else out.scrollTop = out.scrollHeight; };
+    const stepHtml = () => { const [t, k, x0, x1] = GUIDE.cut(steps, c.at), code = (x, on) => `<code${on}>${esc(x)}</code>`; return `<strong>Step ${c.at + 1} of ${steps.length}.</strong> ${t.split("`").map((x, n) => n % 2 ? code(x, "") : whole(x)).join("")}${k ? `<code class="big">${x1 > x0 ? whole(k.slice(0, x0)) + "<mark>" + whole(k.slice(x0, x1)) + "</mark>" + whole(k.slice(x1)) : whole(k)}</code>` : ""}`; }; // what you type looks different from the sentence
     const setPr = () => { const p = prompt(); $("#tPr", el).textContent = p; if (pc) { $("#tTi", el).textContent = (c.admin ? "Administrator: " : "") + "Command Prompt"; $("#tAdm", el).textContent = c.admin ? "Normal window" : "Run as administrator"; } if (steps && c.at < steps.length) $("#tStep", el).innerHTML = stepHtml(); };
     let tm = null;
     if (sc.par) { tm = setInterval(() => { const s = Math.floor((clock() - t0) / 1000); const n = $("#tTime", el); if (n) n.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} / par ${Math.floor(sc.par / 60)}:00`; }, 1000); cleanup = () => clearInterval(tm); }
