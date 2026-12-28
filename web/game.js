@@ -1243,6 +1243,37 @@ Also: cls, hint, check`;
 
 /* sysadmin servers */
 const big = c => c.fs.has("/var/log/app/debug.log") && c.fs.get("/var/log/app/debug.log").length > 0;
+// All services of a server, as systemctl without more words shows them. l: [[name, "on" | "failed" | "off"]]
+const units = l => "UNIT                 LOAD   ACTIVE   SUB\n" + l.map(([n, st]) => `${(n + ".service").padEnd(20)} loaded ${st === "on" ? "active   running" : st === "failed" ? "failed   failed" : "inactive dead"}`).join("\n") + "\nsystemctl status <name> tells more about one.";
+const unitFile = (n, desc, user, exec) => `# /lib/systemd/system/${n}.service\n[Unit]\nDescription=${desc}\n\n[Service]\n${user ? "User=" + user + "\n" : ""}ExecStart=${exec}\n\n[Install]\nWantedBy=multi-user.target`;
+// What a server answers when its own story has nothing to add: a healthy machine. Every command of a job's help, lesson and warm-up works on each of its servers.
+const SRVBASE = {
+  df: () => "Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        40G  9.2G   29G  25% /\ntmpfs           2.0G     0  2.0G   0% /dev/shm",
+  free: (c, a) => a.includes("-h") ? "               total        used        free      shared  buff/cache   available\nMem:           7.8Gi       1.1Gi       5.8Gi        12Mi       0.9Gi       6.5Gi\nSwap:             0B          0B          0B" : "               total        used        free      shared  buff/cache   available\nMem:            7951        1120        5940          12         891        6660\nSwap:              0           0           0",
+  du: (c, a) => (a.filter(x => !x.startsWith("-")).length ? a.filter(x => !x.startsWith("-")) : ["."]).map(t => "4.0K    " + t).join("\n"),
+  truncate: (c, a) => { const f = a.filter(x => !x.startsWith("-") && x !== "0")[0], p = resolve(c, f || ""); if (!f) return "truncate: you must specify -s 0 and a file"; if (!c.fs.has(p)) return `truncate: cannot open '${f}' for writing: No such file or directory`; c.fs.set(p, ""); c.meta[p] = { ...c.meta[p], size: "0" }; return ""; },
+  lsof: () => "", uptime: () => " 09:20:11 up 12 days,  3:08,  1 user,  load average: 0.12, 0.09, 0.05", date: () => "Sat Dec  5 09:20:11 UTC 2026",
+  dmesg: () => "[    0.000000] Linux version 6.8.0-45-generic\n[    2.114203] EXT4-fs (sda1): mounted filesystem with ordered data mode",
+  ps: c => `USER       PID %CPU %MEM COMMAND\nroot         1  0.0  0.1 /sbin/init\nroot       702  0.0  0.1 sshd: /usr/sbin/sshd -D\n${c.user}     5100  0.0  0.1 -bash`, top: c => SRVBASE.ps(c),
+  ss: () => "State   Recv-Q Send-Q  Local Address:Port   Process\nLISTEN  0      128           0.0.0.0:22     users:((\"sshd\",pid=702,fd=3))",
+  kill: (c, a) => { const t = a.filter(x => !x.startsWith("-"))[0]; if (!t) return "kill: usage: kill <number of the program>. ps aux shows the numbers."; if (t === "1" || t === "702") { c.pen += 15; c.notes.push("Killed a system process (" + t + "). Read ps output before killing."); return "Operation not permitted (and a very bad idea)"; } return `kill: (${t}) - No such process`; },
+  certbot: (c, a) => a[0] === "certificates" ? "Saving debug log to /var/log/letsencrypt/letsencrypt.log\n\nNo certificates found." : a[0] === "renew" ? "No renewals were attempted." : "Usage: certbot certificates | certbot renew",
+  nginx: c => c.sc.web ? "nginx: the configuration file /etc/nginx/nginx.conf syntax is ok\nnginx: configuration file /etc/nginx/nginx.conf test is successful" : `nginx: command not found. ${c.host} has no web server nginx.`,
+  journalctl: (c, a) => a.includes("-u") ? "-- No entries --" : `Add the name of a service: journalctl -u ${c.sc.unit}`,
+  chown: (c, a) => { const [o, ...f] = a.filter(x => !x.startsWith("-")); if (!f.length) return "chown: missing operand. For example: chown root:app file"; const [u, g] = o.split(":"); return f.map(x => { const p = resolve(c, x); if (!c.fs.has(p) && !isDir(c, p)) return `chown: cannot access '${x}': No such file or directory`; c.meta[p] = { ...c.meta[p], ...(u ? { owner: u } : {}), ...(g ? { group: g } : {}) }; return ""; }).filter(Boolean).join("\n"); },
+  chmod: (c, a) => { const [m, ...f] = a.filter(x => !/^-[A-Z]+$/.test(x)); if (!f.length) return "chmod: missing operand. For example: chmod 640 file"; return f.map(x => { const p = resolve(c, x); if (!c.fs.has(p) && !isDir(c, p)) return `chmod: cannot access '${x}': No such file or directory`; const was = (c.meta[p] || {}).perm || (c.fs.has(p) ? "rw-r--r--" : "rwxr-xr-x"), d = [0, 1, 2].map(g => [..."rwx"].reduce((n, ch, k) => n + (was[g * 3 + k] === ch ? [4, 2, 1][k] : 0), 0)); let n = d;
+      if (/^[0-7]{3,4}$/.test(m)) n = m.slice(-3).split("").map(Number); else { const sm = /^([ugoa]*)([+=-])([rwx]+)$/.exec(m); if (!sm) return `chmod: invalid mode: '${m}'`; const v = [..."rwx"].reduce((t, ch, k) => t + (sm[3].includes(ch) ? [4, 2, 1][k] : 0), 0); n = d.map((x, k) => !sm[1] || sm[1].includes("a") || sm[1].includes("ugo"[k]) ? (sm[2] === "+" ? x | v : sm[2] === "-" ? x & ~v : v) : x); }
+      c.meta[p] = { ...c.meta[p], perm: permStr(n.join("")) }; return ""; }).filter(Boolean).join("\n"); },
+  sed: (c, a) => {
+    const ex = a.find(x => /^s(.).*\1.*\1g?$/.test(x)), file = a.filter(x => !x.startsWith("-") && x !== ex).pop();
+    if (!ex || !file) return "usage: sed -i 's/old/new/' <file>";
+    const p = resolve(c, file); if (!c.fs.has(p)) return `sed: can't read ${file}: No such file or directory`;
+    const d = ex[1], parts = ex.slice(2).split(d); if (parts.length < 2) return "sed: -e expression #1: unterminated `s' command";
+    const [from, to, fl = ""] = parts; if (!from) return "sed: -e expression #1: no previous regular expression";
+    let re; try { re = new RegExp(from, fl.includes("g") ? "g" : ""); } catch (e) { return "sed: -e expression #1: invalid pattern"; }
+    const t = c.fs.get(p).split("\n").map(l => l.replace(re, to)).join("\n"); if (!a.includes("-i")) return t.replace(/\n$/, "") + "\n(sed without -i only shows the result. Add -i to change the file.)"; c.fs.set(p, t); return "";
+  }
+};
 const SRV = {
   disk: {
     title: "web01: shop down", host: "web01", user: "admin", home: "/home/admin", par: 360,
@@ -1251,7 +1282,7 @@ const SRV = {
     dirs: ["/usr", "/opt", "/tmp", "/var/lib"], meta: { "/var/log/app/debug.log": { size: "37G", owner: "app", group: "app" }, "/var/log/app/app.log": { size: "12M", owner: "app", group: "app" } },
     state: { full: true, held: false, nginx: false, stopped: false },
     hints: ["Read the error first: systemctl status nginx", "No space left on device. Check the disk with df -h, then find what's big with du -sh /var/log/*", "Empty the giant log without deleting it: truncate -s 0 /var/log/app/debug.log, then systemctl restart nginx"],
-    help: "Commands: ls, cd, cat, grep, df -h, du -sh <path>, systemctl status|start|stop|restart <svc>, journalctl -u <svc>, lsof +L1, rm, truncate -s 0 <file>, curl localhost, hint, check\nExamples: df -h shows how full each disk is. du -sh /var/* shows how big each folder is. ls -lh /var/log shows the files with their size. lsof +L1 shows deleted files a program still holds. truncate -s 0 /tmp/a.log empties a file but keeps it. rm /tmp/a.log deletes it.",
+    web: true, unit: "nginx", cmds: [["systemctl", "all services: which run, which failed"], ["systemctl status nginx", "is nginx running? Its last message"], ["journalctl -u nginx", "the log of one service"], ["df -h", "how full each disk is (Use%)"], ["du -sh /var/*", "how big each folder in /var is"], ["ls -l /var/log/app", "the files in a folder, with their size"], ["systemctl cat applog", "how a service is set up"], ["truncate -s 0 /var/log/app/debug.log", "empty a file, but keep it"], ["lsof +L1", "deleted files that a program still holds"], ["systemctl restart nginx", "start a service again"], ["curl localhost", "ask the site for its page"]],
     run(c, cmd, a, raw) {
       const s = c.st;
       const red = raw.match(/^:?\s*>\s*(\S+)$/);
@@ -1279,7 +1310,9 @@ const SRV = {
       if (cmd === "lsof") return s.held ? "COMMAND  PID USER   FD   TYPE        SIZE/OFF NLINK NAME\napplog  2231  app    3w   REG     39728447488     0 /var/log/app/debug.log (deleted)" : "";
       if (cmd === "systemctl") {
         const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (!sub) return units([["applog", s.stopped ? "off" : "on"], ["nginx", s.nginx ? "on" : "failed"]]);
         if (sub === "cat" && svc === "applog") return "[Service]\nUser=app\nExecStart=/opt/applog/applog --level=DEBUG --out=/var/log/app/debug.log\nRestart=always";
+        if (sub === "cat" && svc === "nginx") return unitFile("nginx", "A high performance web server", "", "/usr/sbin/nginx");
         if (svc === "nginx") {
           if (sub === "status") return s.nginx ? "● nginx.service - A high performance web server\n     Active: active (running)" : "● nginx.service - A high performance web server\n     Loaded: loaded (/lib/systemd/system/nginx.service; enabled)\n     Active: failed (Result: exit-code) since Sat 2026-12-05 03:00:14\n    Process: 812 ExecStart=/usr/sbin/nginx (code=exited, status=1/FAILURE)\n\nDec 05 03:00:14 web01 nginx[812]: nginx: [emerg] write() to \"/run/nginx.pid\" failed (28: No space left on device)";
           if (sub === "start" || sub === "restart") { if (s.full) return "Job for nginx.service failed because the control process exited with error code.\nSee \"systemctl status nginx.service\" and \"journalctl -xeu nginx.service\" for details."; s.nginx = true; return ""; }
@@ -1291,9 +1324,9 @@ const SRV = {
           if (sub === "start") { s.stopped = false; return ""; }
         }
         if (svc === "nginx" || svc === "applog") return "";
-        return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|start|stop|restart <service>";
+        return svc ? `Unit ${svc.includes(".") ? svc : svc + ".service"} could not be found.` : "Usage: systemctl status|start|stop|restart <service>";
       }
-      if (cmd === "journalctl") { const svc = (a[a.indexOf("-u") + 1] || "").replace(".service", ""); if (svc === "nginx") return "Dec 05 03:00:14 web01 nginx[812]: [emerg] write() to \"/run/nginx.pid\" failed (28: No space left on device)\nDec 05 03:00:14 web01 systemd[1]: nginx.service: Failed with result 'exit-code'."; if (svc === "applog") return "Dec 04 14:02:11 web01 applog[2231]: started with --level=DEBUG (temporary, remove after test -- Kim)\nDec 04 14:02:11 web01 applog[2231]: writing to /var/log/app/debug.log"; return "-- No entries --"; }
+      if (cmd === "journalctl") { const svc = (a[a.indexOf("-u") + 1] || "").replace(".service", ""); if (svc === "nginx") return "Dec 05 03:00:14 web01 nginx[812]: [emerg] write() to \"/run/nginx.pid\" failed (28: No space left on device)\nDec 05 03:00:14 web01 systemd[1]: nginx.service: Failed with result 'exit-code'."; if (svc === "applog") return "Dec 04 14:02:11 web01 applog[2231]: started with --level=DEBUG (temporary, remove after test -- Kim)\nDec 04 14:02:11 web01 applog[2231]: writing to /var/log/app/debug.log"; return SRVBASE.journalctl(c, a); }
       if (cmd === "curl") return s.nginx ? "HTTP/1.1 200 OK\nServer: nginx\n\n<!doctype html><title>Contoso Shop</title>" : "curl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused";
       if (cmd === "check") {
         if (s.nginx && !s.full) { if (s.stopped) { c.pen += 10; c.notes.push("You left applog stopped: the app now logs nothing."); } c.solved = true; return "curl localhost: 200 OK. Disk at 9%. The shop is back.\nReal-world follow-up: set applog back to INFO and add logrotate so this can't happen again."; }
@@ -1307,19 +1340,21 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "web02: nginx serves the internal wiki on port 80.\n", "/home/dev/README": "quick test server on :80, will kill it later -- dev\n", "/etc/nginx/sites-enabled/wiki": "server {\n  listen 80;\n  root /srv/wiki;\n}\n" },
     dirs: ["/srv/wiki", "/tmp"], meta: {}, state: { py: true, nginx: false, pg: true },
     hints: ["Read why nginx fails: systemctl status nginx or journalctl -u nginx", "Address already in use: something else holds port 80. ss -tlnp shows who.", "kill 4120 (the leftover python test server), then systemctl start nginx"],
-    help: "Commands: ls, cd, cat, systemctl status|start|restart <svc>, journalctl -u <svc>, ss -tlnp, ps aux, kill <pid>, curl localhost, hint, check\nExamples: systemctl status nginx shows how a service is doing. journalctl -u nginx shows its messages. ss -tlnp shows which program uses which port, with its number (pid). kill 1234 stops program 1234.",
+    web: true, unit: "nginx", cmds: [["systemctl", "all services: which run, which failed"], ["systemctl status nginx", "is nginx running? Its last message"], ["journalctl -u nginx", "the log of one service"], ["ss -tlnp", "which program holds which port, with its number (pid)"], ["ps aux", "every program, with its number and its user"], ["kill 1234", "stop the program with number 1234"], ["systemctl start nginx", "start a service"], ["curl localhost", "ask the site for its page"]],
     run(c, cmd, a) {
       const s = c.st;
       if (cmd === "systemctl") {
         const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (!sub) return units([["nginx", s.nginx ? "on" : "failed"], ["postgresql", s.pg ? "on" : "failed"]]);
+        if (sub === "cat" && svc === "nginx") return unitFile("nginx", "A high performance web server", "", "/usr/sbin/nginx");
         if (svc === "nginx") {
           if (sub === "status") return s.nginx ? "● nginx.service\n     Active: active (running)" : "● nginx.service - A high performance web server\n     Active: failed (Result: exit-code) since Sat 2026-12-05 07:58:03\n\nDec 05 07:58:03 web02 nginx[990]: nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)";
           if (sub === "start" || sub === "restart") { if (s.py) return "Job for nginx.service failed because the control process exited with error code.\nSee \"systemctl status nginx.service\" and \"journalctl -xeu nginx.service\" for details."; s.nginx = true; return ""; }
           if (sub === "enable") { s.enabled = true; return "Created symlink /etc/systemd/system/multi-user.target.wants/nginx.service."; }
         }
         if (svc === "postgresql" && sub === "status") return s.pg ? "● postgresql.service\n     Active: active (running)" : "● postgresql.service\n     Active: failed";
-        if (svc === "nginx") return "";
-        return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|start|restart <service>";
+        if (svc === "nginx" || svc === "postgresql") return "";
+        return svc ? `Unit ${svc.includes(".") ? svc : svc + ".service"} could not be found.` : "Usage: systemctl status|start|restart <service>";
       }
       if (cmd === "journalctl") return "Dec 05 07:58:03 web02 nginx[990]: nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)\nDec 05 07:58:03 web02 nginx[990]: nginx: [emerg] still could not bind()\nDec 05 07:58:03 web02 systemd[1]: nginx.service: Failed with result 'exit-code'.";
       if (cmd === "ss" || cmd === "netstat") return "State   Recv-Q Send-Q  Local Address:Port   Process\nLISTEN  0      128           0.0.0.0:22     users:((\"sshd\",pid=702,fd=3))\n" + (s.py ? "LISTEN  0      5             0.0.0.0:80     users:((\"python3\",pid=4120,fd=3))\n" : "") + (s.nginx ? "LISTEN  0      511           0.0.0.0:80     users:((\"nginx\",pid=5012,fd=6))\n" : "") + (s.pg ? "LISTEN  0      244         127.0.0.1:5432   users:((\"postgres\",pid=812,fd=5))" : "");
@@ -1341,7 +1376,7 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "app01 runs billing (systemd unit billing.service).\nIt reads /etc/billing/config.yml, which holds the database password.\n", "/etc/billing/config.yml": "db_host: 10.0.5.12\ndb_user: billing\ndb_password: ********\ninvoice_day: 1\n", "/opt/billing/run": "#!/bin/sh\nexec python3 /opt/billing/app.py\n" },
     dirs: ["/tmp"], meta: {}, state: { owner: "root", group: "root", perm: "600", running: false, warned: false },
     hints: ["See why it crashes: journalctl -u billing", "Permission denied on the config. Who runs the service (systemctl cat billing) and who owns the file (ls -l /etc/billing)?", "chown root:billing /etc/billing/config.yml and chmod 640 /etc/billing/config.yml, then systemctl restart billing"],
-    help: "Commands: ls -l, cd, cat, systemctl status|restart|cat <svc>, journalctl -u <svc>, id <user>, chown <user[:group]> <file>, chgrp, chmod <mode> <file>, hint, check\nExamples: ls -l /etc/app shows who owns the files. systemctl cat app shows as which user a service runs. chown root:app config.yml: root owns it, group app belongs to it. chmod 640 config.yml: the owner may write, the group may read, the rest nothing.",
+    unit: "billing", cmds: [["systemctl status billing", "is it running? How did it end?"], ["journalctl -u billing", "the log of one service: read the error"], ["systemctl cat billing", "how it's set up. User= is who runs it"], ["ls -l /etc/billing", "who owns the files, and their rights"], ["id billing", "the user billing and its groups"], ["chown root:billing file", "owner root, group billing"], ["chmod 640 file", "owner reads and writes, group reads, others nothing"], ["systemctl restart billing", "start it again"]],
     run(c, cmd, a) {
       const s = c.st, P = "/etc/billing/config.yml";
       c.meta[P] = { perm: permStr(s.perm), owner: s.owner, group: s.group };
@@ -1349,10 +1384,12 @@ const SRV = {
       const target = x => { const p = resolve(c, x); return p === P || p === "/etc/billing"; };
       if (cmd === "systemctl") {
         const sub = a[0], svc = (a[1] || "").replace(".service", "");
-        if (svc !== "billing") return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|restart|cat <service>";
+        if (!sub) return units([["billing", s.running ? "on" : "failed"]]);
+        if (svc !== "billing") return svc ? `Unit ${svc.includes(".") ? svc : svc + ".service"} could not be found.` : "Usage: systemctl status|restart|cat <service>";
         if (sub === "cat") return "# /etc/systemd/system/billing.service\n[Unit]\nDescription=Billing service\n\n[Service]\nUser=billing\nGroup=billing\nExecStart=/opt/billing/run\nRestart=on-failure\n\n[Install]\nWantedBy=multi-user.target";
         if (sub === "status") return s.running ? "● billing.service - Billing service\n     Active: active (running)" : "● billing.service - Billing service\n     Active: failed (Result: exit-code) since Sat 2026-12-05 06:00:02\n    Process: 3311 ExecStart=/opt/billing/run (code=exited, status=1/FAILURE)";
         if (sub === "start" || sub === "restart") { if (!readable()) return "Job for billing.service failed because the control process exited with error code.\nSee \"systemctl status billing.service\" and \"journalctl -xeu billing.service\" for details."; s.running = true; return ""; }
+        if (sub === "stop") { s.running = false; return ""; } return "";
       }
       if (cmd === "journalctl") return "Dec 05 06:00:02 app01 billing[3311]: Traceback (most recent call last):\nDec 05 06:00:02 app01 billing[3311]:   File \"/opt/billing/app.py\", line 14, in load_config\nDec 05 06:00:02 app01 billing[3311]: PermissionError: [Errno 13] Permission denied: '/etc/billing/config.yml'\nDec 05 06:00:02 app01 systemd[1]: billing.service: Main process exited, code=exited, status=1/FAILURE";
       if (cmd === "id") return a[0] === "billing" ? "uid=1002(billing) gid=1002(billing) groups=1002(billing)" : "uid=1000(admin) gid=1000(admin) groups=1000(admin),27(sudo)";
@@ -1377,30 +1414,34 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "app02 runs reports (reports.service) and a queue worker (worker.service).\nBoth restart cleanly with systemctl.\n" },
     dirs: ["/opt/worker", "/opt/reports", "/tmp"], meta: {}, state: { leak: true, reports: false },
     hints: ["Why did it die? systemctl status reports", "The OOM killer stopped it: memory ran out. free -m, then ps aux shows who is eating it.", "systemctl restart worker (it leaks memory), then systemctl start reports"],
-    help: "Commands: systemctl status|start|restart <svc>, journalctl -u <svc>, dmesg, free -m, ps aux, top, kill <pid>, curl localhost, hint, check\nExamples: free -m shows the memory in MB. top shows which program uses the most. dmesg shows messages of the system itself. journalctl -u nginx shows the messages of one service. systemctl restart nginx starts it again.",
+    unit: "reports", cmds: [["systemctl", "all services: which run, which failed"], ["systemctl status reports", "is it running? How did it end?"], ["journalctl -u reports", "the log of one service"], ["free -m", "the memory in MB: used and free"], ["df -h", "how full each disk is"], ["ps aux", "every program, with its share of the memory (%MEM)"], ["top", "the same, the busiest first"], ["dmesg", "messages of the system itself"], ["systemctl restart worker", "restart a service: that frees its memory"], ["systemctl start reports", "start a service"], ["curl localhost", "ask the reports page"]],
     run(c, cmd, a) {
       const s = c.st;
-      const ps = () => "USER       PID %CPU %MEM    RSS COMMAND\nroot         1  0.0  0.1   9800 /sbin/init\nroot       640  0.0  0.1   7100 sshd: /usr/sbin/sshd -D\n" + `worker    3120 ${s.leak ? " 4.1 88.3 7193004" : " 1.2  3.0  246000"} python3 /opt/worker/worker.py\n` + (s.reports ? "reports   5230  2.0  6.4  521000 /opt/reports/server --port 80\n" : "") + "admin     5301  0.0  0.1   5200 -bash";
+      const ps = () => "USER       PID %CPU %MEM    RSS COMMAND\nroot         1  0.0  0.1   9800 /sbin/init\nroot       640  0.0  0.1   7100 sshd: /usr/sbin/sshd -D\n" + `worker    ${s.pid || 3120} ${s.leak ? " 4.1 88.3 7193004" : " 1.2  3.0  246000"} python3 /opt/worker/worker.py\n` + (s.reports ? "reports   5230  2.0  6.4  521000 /opt/reports/server --port 80\n" : "") + "admin     5301  0.0  0.1   5200 -bash";
       if (cmd === "free") return `               total        used        free      shared  buff/cache   available\nMem:            7951        ${s.leak ? "7790          61" : "1120        5940"}          12         100        ${s.leak ? " 90" : "6660"}\nSwap:              0           0           0`;
       if (cmd === "ps" || cmd === "top") return (cmd === "top" ? `top - 09:21:44 up 12 days,  load average: ${s.leak ? "3.92" : "0.41"}\nMiB Mem :   7951.0 total, ${s.leak ? "  61.0 free" : "5940.0 free"}\n\n` : "") + ps();
       if (cmd === "dmesg") return "[1043022.118] Out of memory: Killed process 4410 (server) total-vm:1102340kB, anon-rss:498120kB, oom_score_adj:0\n[1043022.121] oom_reaper: reaped process 4410 (server)";
       if (cmd === "systemctl") {
         const sub = a[0], svc = (a[1] || "").replace(".service", "");
+        if (!sub) return units([["reports", s.reports ? "on" : "failed"], ["worker", "on"]]);
+        if (sub === "cat" && svc === "reports") return unitFile("reports", "Nightly reports", "reports", "/opt/reports/server --port 80");
+        if (sub === "cat" && svc === "worker") return unitFile("worker", "Queue worker", "worker", "python3 /opt/worker/worker.py") + "\n(Restart=always: when it stops, systemd starts it again)";
         if (svc === "reports") {
           if (sub === "status") return s.reports ? "● reports.service - Nightly reports\n     Active: active (running)" : "● reports.service - Nightly reports\n     Active: failed (Result: oom-kill) since Sat 2026-12-05 02:00:31\n   Main PID: 4410 (code=killed, signal=KILL)";
           if (sub === "start" || sub === "restart") { if (s.leak) return "Job for reports.service failed because the control process exited with error code.\n(the new process was killed by the OOM killer again within seconds)"; s.reports = true; return ""; }
         }
         if (svc === "worker") {
           if (sub === "status") return s.leak ? "● worker.service - Queue worker\n     Active: active (running) since Fri 2026-11-20 08:12:03; 2 weeks 1 day ago\n     Memory: 6.8G" : "● worker.service - Queue worker\n     Active: active (running)\n     Memory: 240.2M";
-          if (sub === "restart" || sub === "stop") { s.leak = false; if (sub === "stop") { c.pen += 10; c.notes.push("You stopped the worker: the queue now piles up. A restart frees the memory and keeps it running."); } return ""; }
+          if (sub === "restart" || sub === "stop") { s.leak = false; s.pid = (s.pid || 3120) + 37; if (sub === "stop") { c.pen += 10; c.notes.push("You stopped the worker: the queue now piles up. A restart frees the memory and keeps it running."); } return ""; }
           if (sub === "start") return "";
         }
-        return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|start|restart <service>";
+        if (svc === "reports" || svc === "worker") return "";
+        return svc ? `Unit ${svc.includes(".") ? svc : svc + ".service"} could not be found.` : "Usage: systemctl status|start|restart <service>";
       }
-      if (cmd === "journalctl") { const svc = (a[a.indexOf("-u") + 1] || "").replace(".service", ""); if (svc === "reports") return "Dec 05 02:00:31 app02 systemd[1]: reports.service: A process of this unit has been killed by the OOM killer.\nDec 05 02:00:31 app02 systemd[1]: reports.service: Failed with result 'oom-kill'."; if (svc === "worker") return "Dec 05 01:58:02 app02 worker[3120]: memory in use 6.7 GB, queue length 0\nDec 05 02:10:02 app02 worker[3120]: memory in use 6.9 GB, queue length 0"; return "-- No entries --"; }
+      if (cmd === "journalctl") { const svc = (a[a.indexOf("-u") + 1] || "").replace(".service", ""); if (svc === "reports") return "Dec 05 02:00:31 app02 systemd[1]: reports.service: A process of this unit has been killed by the OOM killer.\nDec 05 02:00:31 app02 systemd[1]: reports.service: Failed with result 'oom-kill'."; if (svc === "worker") return "Dec 05 01:58:02 app02 worker[3120]: memory in use 6.7 GB, queue length 0\nDec 05 02:10:02 app02 worker[3120]: memory in use 6.9 GB, queue length 0"; return SRVBASE.journalctl(c, a); }
       if (cmd === "kill" || cmd === "pkill" || cmd === "killall") {
         const t = a.filter(x => !x.startsWith("-"))[0] || "";
-        if (t === "3120" || /worker|python/.test(t)) { s.leak = false; c.pen += 5; c.notes.push("kill freed the memory and systemd restarted the worker. systemctl restart worker does the same, cleanly."); return ""; }
+        if (t === String(s.pid || 3120) || /worker|python/.test(t)) { s.leak = false; s.pid = (s.pid || 3120) + 37; c.pen += 5; c.notes.push("kill freed the memory and systemd restarted the worker. systemctl restart worker does the same, cleanly."); return ""; }
         if (t === "1" || t === "640" || /sshd|init/.test(t)) { c.pen += 15; c.notes.push("Killed a system process (" + t + "). Read ps output before killing."); return "Operation not permitted (and a very bad idea)"; }
         return `kill: (${t}) - No such process`;
       }
@@ -1414,10 +1455,11 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "web03 serves shop.contoso.com over HTTPS with nginx.\nCertificates come from Let's Encrypt via certbot and are valid for 90 days.\n", "/etc/nginx/sites-enabled/shop": "server {\n  listen 443 ssl;\n  server_name shop.contoso.com;\n  ssl_certificate /etc/letsencrypt/live/shop.contoso.com/fullchain.pem;\n  ssl_certificate_key /etc/letsencrypt/live/shop.contoso.com/privkey.pem;\n}\n", "/etc/letsencrypt/live/shop.contoso.com/fullchain.pem": "-----BEGIN CERTIFICATE-----\n(certificate data)\n-----END CERTIFICATE-----\n", "/etc/letsencrypt/live/shop.contoso.com/privkey.pem": "(private key: never paste this anywhere)\n" },
     dirs: ["/tmp"], meta: { "/etc/letsencrypt/live/shop.contoso.com/privkey.pem": { perm: "rw-------", owner: "root", group: "root" } }, state: { renewed: false, loaded: false, timer: false },
     hints: ["Check the certificate's dates: openssl x509 -enddate -noout -in /etc/letsencrypt/live/shop.contoso.com/fullchain.pem", "Expired yesterday, and certbot.timer is off, so nothing renewed it. certbot renew gets a new one; nginx only uses it after a reload.", "certbot renew, systemctl reload nginx, systemctl enable --now certbot.timer"],
-    help: "Commands: ls, cd, cat, date, openssl x509 -enddate -noout -in <file>, certbot certificates|renew, systemctl status|reload|restart|enable <unit>, curl https://shop.contoso.com, hint, check\nExamples: date shows the time of the server. certbot certificates shows until when each certificate is valid. openssl x509 -enddate -noout -in /etc/app/cert.pem shows the last day of one file. systemctl reload nginx lets it read its settings again. systemctl enable app.timer starts something by itself from now on.",
+    web: true, unit: "nginx", cmds: [["curl https://shop.contoso.com", "look at the shop the way a customer does"], ["date", "the date and time of the server"], ["certbot certificates", "until when each certificate is valid"], ["openssl x509 -enddate -noout -in /etc/letsencrypt/live/shop.contoso.com/fullchain.pem", "the last day of one certificate file"], ["certbot renew", "get new certificates"], ["systemctl reload nginx", "nginx reads its files again, without stopping"], ["systemctl status certbot.timer", "does the renewal run by itself?"], ["systemctl enable --now certbot.timer", "start it now and after every restart"], ["ss -tlnp", "which program holds which port"]],
     run(c, cmd, a, raw) {
       const s = c.st, exp = s.renewed ? "Mar  5 08:41:10 2027 GMT" : "Dec  4 03:12:40 2026 GMT";
-      if (cmd === "date") return "Sat Dec  5 09:20:11 UTC 2026";
+      if (cmd === "ss" || cmd === "netstat") return SRVBASE.ss() + "\nLISTEN  0      511           0.0.0.0:80     users:((\"nginx\",pid=1201,fd=6))\nLISTEN  0      511           0.0.0.0:443    users:((\"nginx\",pid=1201,fd=7))";
+      if (cmd === "ps" || cmd === "top") return SRVBASE.ps(c).replace("\nadmin", "\nroot      1201  0.0  0.2 nginx: master process /usr/sbin/nginx\nadmin");
       if (cmd === "openssl") { if (!/x509/.test(raw)) return "openssl: try openssl x509 -enddate -noout -in <file>"; return /enddate|dates/.test(raw) ? "notAfter=" + exp : "Certificate:\n    Subject: CN = shop.contoso.com\n    Validity\n        Not After : " + exp; }
       if (cmd === "certbot") {
         if (a[0] === "certificates") return `Found the following certs:\n  Certificate Name: shop.contoso.com\n    Domains: shop.contoso.com\n    Expiry Date: ${s.renewed ? "2027-03-05 08:41:10+00:00 (VALID: 89 days)" : "2026-12-04 03:12:40+00:00 (INVALID: EXPIRED)"}\n    Certificate Path: /etc/letsencrypt/live/shop.contoso.com/fullchain.pem`;
@@ -1426,19 +1468,24 @@ const SRV = {
       }
       if (cmd === "systemctl") {
         const sub = a[0], unit = a.filter(x => !x.startsWith("-")).slice(1)[0] || "";
+        if (!sub) return units([["nginx", "on"]]) + "\n\nUNIT           ACTIVE\ncertbot.timer  " + (s.timer ? "active" : "inactive");
         if (/^certbot(\.timer)?$/.test(unit)) {
-          if (sub === "status") return s.timer ? "● certbot.timer - Run certbot twice daily\n     Active: active (waiting)" : "● certbot.timer - Run certbot twice daily\n     Loaded: loaded (/lib/systemd/system/certbot.timer; disabled)\n     Active: inactive (dead) since Mon 2026-08-31 14:03:55";
-          if (sub === "enable" || sub === "start") { if (sub === "start" || /--now/.test(raw)) s.timer = true; else { s.timerEnabled = true; } return sub === "enable" ? "Created symlink /etc/systemd/system/timers.target.wants/certbot.timer → /lib/systemd/system/certbot.timer." : ""; }
+          if (sub === "status") return `● certbot.timer - Run certbot twice daily\n     Loaded: loaded (/lib/systemd/system/certbot.timer; ${s.timerEnabled ? "enabled" : "disabled"})\n     Active: ${s.timer ? "active (waiting)" : "inactive (dead) since Mon 2026-08-31 14:03:55"}` + (s.timerEnabled && !s.timer ? "\n(enabled: it starts at the next restart. systemctl start certbot.timer starts it now)" : "");
+          if (sub === "enable" || sub === "start") { if (sub === "start" || /--now/.test(raw)) s.timer = true; if (sub === "enable") s.timerEnabled = true; return sub === "enable" ? "Created symlink /etc/systemd/system/timers.target.wants/certbot.timer → /lib/systemd/system/certbot.timer." : ""; }
+          if (sub === "stop" || sub === "disable") { if (sub === "stop" || /--now/.test(raw)) s.timer = false; if (sub === "disable") s.timerEnabled = false; return ""; }
+          return "";
         }
         if (/^nginx(\.service)?$/.test(unit)) {
+          if (sub === "cat") return unitFile("nginx", "A high performance web server", "", "/usr/sbin/nginx");
           if (sub === "status") return "● nginx.service - A high performance web server\n     Active: active (running) since Thu 2026-11-12 10:01:44";
-          if (sub === "reload" || sub === "restart") { if (s.renewed) s.loaded = true; return ""; }
+          if (sub === "reload" || sub === "restart") { if (s.renewed) s.loaded = true; return ""; } return "";
         }
         return unit ? `Unit ${unit} could not be found.` : "Usage: systemctl status|reload|restart|enable <unit>";
       }
       if (cmd === "curl") return s.loaded ? "HTTP/2 200\nserver: nginx\n\n<title>Contoso Shop</title>" : "curl: (60) SSL certificate problem: certificate has expired\nMore details here: https://curl.se/docs/sslcerts.html";
       if (cmd === "check") {
-        if (s.loaded) { if (s.timerEnabled && !s.timer) s.timer = true; c.solved = true; if (!s.timer) { c.pen += 10; c.notes.push("The renewal timer is still off, so the certificate expires again in 90 days. systemctl enable --now certbot.timer."); } return "shop.contoso.com serves a certificate valid until 5 March 2027." + (s.timer ? " certbot.timer will renew it in time." : ""); }
+        if (s.loaded && !s.timerEnabled) return s.timer ? "Not yet: the timer that renews the certificate runs now, but it's disabled, so after a restart it's off again. Look: systemctl status certbot.timer" : "Not yet: the certificate is new, but the timer that renews it is off. Look: systemctl status certbot.timer"; // no points off: nothing said the timer before
+        if (s.loaded) { c.solved = true; return "shop.contoso.com serves a certificate valid until 5 March 2027. certbot.timer will renew it in time."; }
         c.fails++; return "Not yet: " + (s.renewed ? "the new certificate is on disk, but nginx still serves the old one." : "the certificate is still expired.");
       }
     }
@@ -1449,25 +1496,17 @@ const SRV = {
     files: { "/home/admin/NOTES.txt": "Change log 08:55 (Kim): added the new hostname to the intranet site config, then restarted nginx.\n", "/etc/nginx/sites-enabled/intranet": "server {\n  listen 80;\n  sever_name intranet.contoso.local intra.contoso.local;\n  root /srv/intranet;\n}\n", "/etc/nginx/nginx.conf": "user www-data;\nworker_processes auto;\ninclude /etc/nginx/sites-enabled/*;\n" },
     dirs: ["/srv/intranet", "/tmp"], meta: {}, state: { running: false, tested: false },
     hints: ["systemctl status nginx, then nginx -t to test the configuration", "unknown directive \"sever_name\": a typo on line 3. No editor here, but sed -i 's/old/new/' <file> replaces text in a file.", "sed -i 's/sever_name/server_name/' /etc/nginx/sites-enabled/intranet, then nginx -t and systemctl restart nginx"],
-    help: "Commands: ls, cd, cat, grep, nginx -t, sed -i 's/old/new/' <file>, systemctl status|restart <svc>, journalctl -u <svc>, curl localhost, hint, check\nExamples: nginx -t checks the settings and names the wrong line. cat /etc/hosts shows a file. grep -n word file shows the lines with that word. sed -i 's/wrng/wrong/' file changes a word in a file.",
+    web: true, unit: "nginx", cmds: [["systemctl status nginx", "is nginx running? Its last message"], ["journalctl -u nginx", "the log of one service"], ["nginx -t", "test the settings: it names the file and the line"], ["cat /etc/nginx/sites-enabled/intranet", "show a file"], ["grep -n name /etc/nginx/sites-enabled/intranet", "the lines with name, with their number"], ["sed -i 's/wrng/wrong/' file", "replace wrng by wrong in a file (no editor here)"], ["systemctl restart nginx", "start it again"], ["curl localhost", "ask the site for its page"]],
     run(c, cmd, a, raw) {
       const s = c.st, F = "/etc/nginx/sites-enabled/intranet";
       const bad = () => /\bsever_name\b/.test(c.fs.get(F) || "") ? 'unknown directive "sever_name" in /etc/nginx/sites-enabled/intranet:3' : !/server_name/.test(c.fs.get(F) || "") ? 'no "server_name" in /etc/nginx/sites-enabled/intranet: did the edit go wrong? cat the file' : "";
       if (cmd === "nano" || cmd === "vi" || cmd === "vim") return `${cmd}: command not found (no editor on this box: use sed -i 's/old/new/' <file>)`;
       if (cmd === "nginx") { if (!a.includes("-t")) return "Use nginx -t to test, and systemctl to start or restart."; s.tested = true; const b = bad(); return b ? `nginx: [emerg] ${b}\nnginx: configuration file /etc/nginx/nginx.conf test failed` : "nginx: the configuration file /etc/nginx/nginx.conf syntax is ok\nnginx: configuration file /etc/nginx/nginx.conf test is successful"; }
-      if (cmd === "sed") {
-        const ex = a.find(x => /^s(.).*\1.*\1g?$/.test(x)), file = a.filter(x => !x.startsWith("-") && x !== ex).pop();
-        if (!a.includes("-i")) return "sed without -i only prints the result. Add -i to change the file.";
-        if (!ex || !file) return "usage: sed -i 's/old/new/' <file>";
-        const p = resolve(c, file); if (!c.fs.has(p)) return `sed: can't read ${file}: No such file or directory`;
-        const d = ex[1], parts = ex.slice(2).split(d); if (parts.length < 2) return `sed: -e expression #1: unterminated \`s' command`;
-        const [from, to, fl = ""] = parts; if (!from) return "sed: -e expression #1: no previous regular expression";
-        let re; try { re = new RegExp(from, fl.includes("g") ? "g" : ""); } catch (e) { return "sed: -e expression #1: invalid pattern"; }
-        c.fs.set(p, c.fs.get(p).split("\n").map(l => l.replace(re, to)).join("\n")); return "";
-      }
       if (cmd === "systemctl") {
         const sub = a[0], svc = (a[1] || "").replace(".service", "");
-        if (svc !== "nginx") return svc ? `Unit ${svc}.service could not be found.` : "Usage: systemctl status|restart <service>";
+        if (!sub) return units([["nginx", s.running ? "on" : "failed"]]);
+        if (svc !== "nginx") return svc ? `Unit ${svc.includes(".") ? svc : svc + ".service"} could not be found.` : "Usage: systemctl status|restart <service>";
+        if (sub === "cat") return unitFile("nginx", "A high performance web server", "", "/usr/sbin/nginx");
         if (sub === "status") return s.running ? "● nginx.service - A high performance web server\n     Active: active (running)" : `● nginx.service - A high performance web server\n     Active: failed (Result: exit-code) since Sat 2026-12-05 08:55:40\n\nDec 05 08:55:40 web04 nginx[1201]: nginx: [emerg] ${bad() || 'unknown directive "sever_name" in /etc/nginx/sites-enabled/intranet:3'}`;
         if (sub === "start" || sub === "restart" || sub === "reload") { if (bad()) return "Job for nginx.service failed because the control process exited with error code.\nSee \"systemctl status nginx.service\" and \"journalctl -xeu nginx.service\" for details."; if (!s.tested && !s.warned) { s.warned = true; c.pen += 5; c.notes.push("Next time run nginx -t before a restart: a bad config would have kept the site down."); } s.running = true; return ""; }
         return "";
@@ -1487,6 +1526,7 @@ People: whoami, id, sudo, adduser, usermod, groupadd, ssh
 System: systemctl, journalctl, ps, kill, ss, curl, ping, df, du, lsblk, mount, apt, ufw, crontab, env, reboot
 man <command> explains one of them.
 `;
+const WAR_HELP = [["ls", "show the files in this folder"], ["ls -a", "show all files, hidden ones too"], ["cd docs", "go into the folder docs"], ["cd ..", "go one folder up"], ["cat readme", "show what's in the file readme"], ["cat \"my file\"", "a name with spaces needs quotes"], ["cat ./-", "a file called -: ./ says it's in this folder"], ["find . -name \"*.key\"", "search below this folder for names that end in .key"], ["grep word file", "show the lines of a file with that word"], ["grep -r word docs", "search every file in the folder docs"], ["tail -n 1 file", "show the last line. -n says how many lines"]];
 const PC_HELP = `Files: cd, dir, type, copy, move, ren, del, md, rd, attrib, fc, tree, robocopy, find, findstr, notepad
 PC: hostname, whoami, systeminfo, set, tasklist, taskkill, net use, net user, net localgroup, sfc, dism, chkdsk, gpupdate, shutdown
 Network: ipconfig, ping, nslookup, tracert, netstat
@@ -1502,20 +1542,23 @@ function shell(el, job, done) {
     : job.mode !== "linux" ? set().map(x => typeof x === "function" ? x() : x)
     : set().map(t => { const pw = word(); return { ...t, pw, files: t.files(pw), hints: t.hints(pw) }; });
   let i = 0; const scores = [], skip = job.from || 0; // parts of a warm-up done before
-  const run = () => {
+  const run = keep => { // keep: when the player starts this task over, what stays (clock, hints, mistakes)
     const sc = list[i], win = job.mode === "win", ps = job.mode === "ps";
     const lab = job.mode === "lab", srv = job.mode === "srv" || (lab && !!sc.check), steps = sc.steps, cost = steps ? 2 : srv ? 12 : 15;
     const pc = lab && !!sc.pc, c = lab ? Object.assign((pc ? CMD : LX).open(sc), { hints: 0, fails: 0 }) : { sc, fs: new Map(Object.entries(sc.files || {})), dirs: sc.dirs || [], meta: { ...(sc.meta || {}) }, home: sc.home || "/", cwd: sc.home || "/", user: sc.user || "admin", host: sc.host || "wargame", st: ps ? sc.state() : JSON.parse(JSON.stringify(sc.state || {})), pen: 0, notes: [], solved: false, hints: 0, fails: 0, at: 0 };
-    const runner = ps ? runPS : win ? WIN[sc.id] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { if (a[0] === sc.pw) { cx.solved = true; return "Correct. Level complete."; } cx.fails++; return "Wrong password."; } };
-    const help = ps ? PS_LAB_HELP : win ? WIN_HELP : pc ? PC_HELP : lab ? LAB_HELP + (sc.check ? "Is it done? Type check, or tap Check my work." : "Found it? submit <password>") : sc.help || "Commands: ls [-a] [-l], cd, pwd, cat, grep [-r] [-i], find -name, head, tail, wc -l, clear, hint, submit <password>";
+    const nix = !win && !ps && !pc; // a Linux machine
+    if (keep && nix) Object.assign(c, keep.c);
+    const runner = ps ? runPS : win ? WIN[sc.id] : sc.run ? sc.run.bind(sc) : (cx, cmd, a) => { if (cmd === "submit") { submit(a[0]); return null; } };
+    const fin = [["hint", steps ? "the command for this step, again" : "a tip for the next step. It costs points"], ...steps ? [] : [srv ? ["check", lab ? "is it done? Or tap Check my work" : "is it fixed?"] : ["submit abc12", "give the password you found, here abc12"]], ["startover", "put this task back as it was. It costs nothing"]];
+    const help = ps ? PS_LAB_HELP : win ? WIN_HELP : pc ? PC_HELP : steps ? "Each step shows the command to type, and what it does.\n" + LX.help(fin) : sc.cmds || !lab ? LX.help([...sc.cmds || WAR_HELP, ...fin]) : LAB_HELP + (sc.check ? "Is it done? Type check, or tap Check my work." : "Found it? submit <password>");
     const prompt = () => lab ? c.prompt() : ps ? "PS C:\\>" : win ? sc.prompt : `${c.user}@${c.host}:${c.cwd === c.home ? "~" : c.cwd.startsWith(c.home + "/") ? "~" + c.cwd.slice(c.home.length) : c.cwd}$`;
-    const t0 = clock(), hist = []; let hp = 0;
+    const t0 = keep ? keep.t0 : clock(), hist = []; let hp = 0;
     el.innerHTML = `${list.length + skip > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1 + skip} of ${list.length + skip}</span></div><div class="meter"><i style="width:${(i + skip) / (list.length + skip) * 100}%"></i></div>` : ""}
       <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p>${steps ? '<p id="tStep" class="tstep"></p>' : ""}</div>${sc.use ? `<details class="lesson"><summary>Commands for this task</summary><ul class="uses">${sc.use.map(u => { const k = u.search(/: (?=[a-z])/); return `<li><code>${esc(u.slice(0, k))}</code> ${esc(u.slice(k + 2))}</li>`; }).join("")}</ul></details>` : ""}
       <div class="term"><div class="tb"><span id="tTi">${esc(ps ? "Windows PowerShell" : win || pc ? "Command Prompt" : c.user + "@" + c.host)}</span>${pc ? '<button class="tbx" id="tAdm">Run as administrator</button>' : sc.par ? `<b id="tTime">0:00 of ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
       <div class="out" id="tOut"></div><form class="inrow" id="tForm" autocomplete="off"><span class="pr" id="tPr"></span><input id="tIn" aria-label="Command"${steps ? ' placeholder="Type here"' : ""} spellcheck="false" autocapitalize="off" autocorrect="off"></form></div>
       ${`<div class="ted" hidden></div><div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${pc ? '<button class="sw" data-k="tab" aria-label="Finish the name">Tab</button>' : ""}${(pc || win ? ["\\", '"', "*", "/", ">", "|", "%", ":", "."] : ps ? ["|", "-", "$", "{", "}", "(", ")", '"', "*", ".", "_", "="] : job.id === "bashscript" ? ["$", '"', "[", "]", ";", "(", ")", "=", "|", ">"] : ["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"]).map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>`}
-      <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button></div><div class="nx"></div>`;
+      <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button>${nix ? '<button class="btn ghost" id="tAgain">Start over</button>' : ""}</div><div class="nx"></div>`;
     const out = $("#tOut", el), inp = $("#tIn", el);
     const whole = x => esc(x).replace(/\S*-\w\S*/g, m => `<span>${m.replace(/\w?-\w/g, "<i>$&</i>")}</span>`); // -Descending and Sort-Object stay in one piece
     const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (steps && /^(sys|okl)$/.test(cls)) d.innerHTML = whole(t); else d.textContent = t; out.appendChild(d); if (steps) showStep(out); else out.scrollTop = out.scrollHeight; };
@@ -1524,9 +1567,12 @@ function shell(el, job, done) {
     let tm = null;
     if (sc.par) { tm = setInterval(() => { const s = Math.floor((clock() - t0) / 1000); const n = $("#tTime", el); if (n) n.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} of ${Math.floor(sc.par / 60)}:00`; }, 1000); cleanup = () => clearInterval(tm); }
     print(ps ? "Windows PowerShell\nPractice lab. Get-Command lists what works here." : win || pc ? "Microsoft Windows [Version 10.0.26100]\n(c) Microsoft Corporation. All rights reserved." : `Welcome to ${c.host}. Type help for commands.`, "sys");
+    if (keep) print("You started over. Everything is back as it was at the start. Your hints and mistakes still count.", "sys");
     if (steps) print(GUIDE.line(steps, 0), "sys");
     setPr();
     const seen = new Set(), hint = () => { if (steps) { if (c.at < steps.length) print("Hint: " + steps[c.at][2], "sys"); if (!seen.has(c.at)) c.hints++; seen.add(c.at); return; } if (c.hints < sc.hints.length) { print("Hint: " + sc.hints[c.hints], "sys"); c.hints++; } else print("No more hints. You've got this.", "sys"); };
+    const submit = w => { const p = (w || "").replace(/^<(.*)>$/, "$1"); if (p === sc.pw) { c.solved = true; return print("Correct. Level complete.", "okl"); } if (!p || p !== w) return print("Type submit, a space, and then the password itself. Without the < >.", "sys"); c.fails++; print("Wrong password.", "err"); };
+    const over = () => { if (tm) clearInterval(tm); cleanup = null; run({ t0, c: { hints: c.hints, fails: c.fails, pen: c.pen, notes: c.notes } }); atTop(el); };
     const finish = () => {
       if (tm) clearInterval(tm); cleanup = null;
       inp.disabled = true;
@@ -1547,15 +1593,18 @@ function shell(el, job, done) {
       if (cmd === "clear" || (cmd === "cls" && !lab)) { out.innerHTML = ""; return; }
       if (cmd === "hint") return hint();
       if (cmd === "help" && !pc) return print(help);
+      if (nix && (cmd === "startover" || /^start\s*over$/i.test(raw))) return over();
+      if (nix && !lab && (cmd === "man" || a.includes("--help"))) { const n = cmd === "man" ? a[0] : cmd; return print(!n ? "man <command> explains a command. For example: man ls" : LX.MAN[n] || `No manual entry for ${n}`, n && !LX.MAN[n] ? "err" : ""); }
       if (lab) try {
         if (cmd === "check" && sc.check) { const m = sc.check(c); if (m) { if (!steps) c.fails++; print("Not yet: " + m, "err"); } else { c.solved = true; print("Everything works.", "okl"); } }
-        else if (cmd === "submit" && !sc.check) { if (a[0] === sc.pw) { c.solved = true; print("Correct. Level complete.", "okl"); } else { c.fails++; print("Wrong password.", "err"); } }
+        else if (cmd === "submit" && !sc.check) submit(a[0]);
         else { const l = c.run(raw); if (c.clear) out.innerHTML = ""; l.forEach(x => print(pc && out.clientWidth < 520 ? x.t.replace(/^(\d\d\/\d\d\/\d{4}  \d\d:\d\d [AP]M) +(\S+) +/gm, "$1 $2 ") : x.t, x.c)); /* on a phone a line of dir fits then */ if (c.edit) edit(c.edit); if (steps && c.at >= steps.length) c.solved = true; }
         setPr(); if (c.solved) finish(); return;
       } catch (x) { console.error(x); print("Something in this lab went wrong with that command. Your work is still here. Try it another way.", "err"); setPr(); return; }
       let r = runner(c, cmd, a, rawNoSudo);
       if (r === undefined && win && cmd === "hostname") r = "PC-" + sc.prompt.split("\\")[2].replace(">", "").toUpperCase();
       if (r === undefined && win && cmd === "whoami") r = "contoso\\" + sc.prompt.split("\\")[2].replace(">", "");
+      if (r === undefined && job.mode === "srv" && SRVBASE[cmd]) r = SRVBASE[cmd](c, a, rawNoSudo);
       if (r === undefined && !win && !ps && LINUX[cmd]) r = LINUX[cmd](c, a);
       if (r === undefined && /^:?\s*>/.test(rawNoSudo) && !win) r = "";
       if (r === undefined) r = win ? `'${argv[0]}' is not recognized as an internal or external command,\noperable program or batch file.` : `${argv[0]}: command not found`;
@@ -1588,6 +1637,7 @@ function shell(el, job, done) {
     out.onclick = () => inp.focus();
     $("#tHint", el).onclick = () => { if (c.solved) return; hint(); inp.focus(); };
     $("#tHelp", el).onclick = () => { print(help); inp.focus(); };
+    if (nix) $("#tAgain", el).onclick = () => { if (!c.solved && !inp.disabled) over(); };
     inp.focus({ preventScroll: true });
   };
   run();
