@@ -116,8 +116,7 @@ class Pc {
     n = low(n).replace(/^c:\\windows\\(system32\\)?/, ""); const k = n.replace(/\.(exe|com)$/, ""), c = ALIAS[k] || k, a = words(/^(copy|type|del|move|ren|md|rd|dir)$/.test(c) ? rest.replace(/"[^"]*"|\s*\+\s*|,/g, m => m === "," ? " " : m[0] === '"' || c !== "copy" ? m : "+") : rest); // for these a comma is a space, and copy joins with +
     if (this.sc.cmd) { const x = this.sc.cmd(this, c, a, stdin); if (x !== undefined) return x; }
     if (Object.hasOwn(C, c)) { if (a[0] === "/?" || a[1] === "/?") return (HELP[c + " " + low(a[0])] || HELP[c] || "No help for this one.") + "\n"; return C[c](this, a, stdin, rest); }
-    for (const x of ["", ".bat", ".cmd"]) { let f; try { f = this.file(m[1] + x) || (!/[\\:]/.test(n) && this.f.get("c:\\windows\\" + n + x)); } catch (e) { f = null; } if (f && /\.(bat|cmd)$/i.test(f.p)) return this.batch(f, rest); if (f && x === "") return ""; }
-    { const f = m[1].replace(/"/g, ""); if (/\.(txt|log|csv|ini|md)$/i.test(f) && b.file(f)) return `(Windows opens ${f} in Notepad. To read it here, put type in front: type ${f})\n`; }
+    for (const x of ["", ".bat", ".cmd"]) { let f; try { f = this.file(m[1] + x) || (!/[\\:]/.test(n) && this.f.get("c:\\windows\\" + n + x)); } catch (e) { f = null; } if (f && /\.(bat|cmd)$/i.test(f.p)) return this.batch(f, rest); if (f && x === "") return /\.(txt|log|csv|ini|md)$/i.test(f.p) ? `(Windows opens ${leaf(f.p)} in Notepad. To read it here, put type in front: type ${n})\n` : ""; }
     throw new Er(`'${m[1].replace(/"/g, "")}' is not recognized as an internal or external command,\noperable program or batch file.`, 9009);
   }
   batch(f, rest) {

@@ -431,7 +431,7 @@ const PAGES = {
     const inStage = s.jobs.filter(j => passed(j.id)).length, todo = s.jobs.length - inStage, late = lateJobs().length, wrong = redoList(), after = live && nextTarget();
     const best = c.t === "job" ? S.done[c.id] : c.t === "exam" ? S.exams[c.st] : null;
     const label = live ? "Paused" : c.t === "end" ? "You passed every exam" : best != null ? "Not passed yet" : first ? "Your first job" : c.t === "exam" ? "Next: the exam" : "Next job";
-    const text = live ? "You left this halfway, and its clock stands still. It's gone when you start something else or close the game."
+    const text = live ? "You left this halfway. Nothing goes on while you're away. It's gone when you start something else or close the game."
       : best != null && j ? `Your best is ${best}, you need ${PASS}. Read the lesson first, then try once more.`
       : best != null ? `Your best is ${best}, you need ${EXAM_PASS}. Read the lessons below again first: your mistakes came from there.`
       : j ? j.intro : c.t === "exam" ? `Pass it with ${EXAM_PASS} or more to finish stage ${c.st + 1}.` : "Look back at your scores, and see where to go from here.";
@@ -511,7 +511,10 @@ let maxH = innerHeight, lastW = innerWidth;
 const showStep = o => { // what you just typed, its answer and the explanation in view; too long? Then the explanation, else the end
   const kids = [...o.children], last = kids[kids.length - 1], from = [...kids].reverse().find(d => d.className === "cmd") || [...kids].reverse().find(d => d.className === "sys"), tip = [...kids].reverse().find(d => d.className === "okl" && kids.indexOf(d) > kids.indexOf(from)), top = d => d.getBoundingClientRect().top - o.getBoundingClientRect().top + o.scrollTop - 4, fits = d => d && last.getBoundingClientRect().bottom - d.getBoundingClientRect().top + 12 < o.clientHeight;
   o.scrollTop = !last ? 0 : fits(from) ? top(from) : fits(tip) ? top(tip) : o.scrollHeight; };
-const kbTerm = a => { const t = a.closest(".term"); showStep(t.querySelector(".out")); (t.parentNode.querySelector(".tkeys") || t).scrollIntoView({ block: "end" }); };
+const newest = o => { // own work: the newest answer in view; longer than the window? Then from the command you typed
+  const c = [...o.children].reverse().find(d => d.className === "cmd"), y = c ? c.getBoundingClientRect().top - o.getBoundingClientRect().top + o.scrollTop - 4 : 0;
+  o.scrollTop = c && o.scrollHeight - y > o.clientHeight ? y : o.scrollHeight; };
+const kbTerm = a => { const t = a.closest(".term"), o = t.querySelector(".out"); if (o.dataset.steps) showStep(o); else newest(o); (t.parentNode.querySelector(".tkeys") || t).scrollIntoView({ block: "end" }); };
 function kbCheck() {
   if (innerWidth !== lastW) { lastW = innerWidth; maxH = innerHeight; }
   maxH = Math.max(maxH, innerHeight);
@@ -921,7 +924,7 @@ function runCase(el, c, onEnd, o = {}) {
     $$(".act[data-f]", el).forEach(b => b.onclick = () => {
       const i = +b.dataset.f, f = c.fixes[i];
       s.time += f.cost; o.onCost && o.onCost(f.cost);
-      if (!f.ok) { s.wrong++; s.bad.push(i); say("f" + i, f.r, "bad"); return show("f" + i); }
+      if (!f.ok) { s.wrong++; s.waste = (s.waste || 0) + (f.cost || 0); s.bad.push(i); say("f" + i, f.r, "bad"); return show("f" + i); }
       if (f.needs && f.needs.some(n => !s.used.includes(n))) { s.viol = true; say("f" + i, f.needMsg, "bad"); }
       say("f" + i, f.r, "good"); s.over = true; show("f" + i);
       onEnd(s);
@@ -934,13 +937,13 @@ function trouble(el, cases, done) {
   let i = 0; const scores = [];
   const next = () => {
     const c = cases[i];
-    el.innerHTML = `<div class="qhead"><span>Machine ${i + 1} of ${cases.length}</span><span>Target: ${c.par} min</span></div><div class="meter"><i style="width:${i / cases.length * 100}%"></i></div><div class="cs"></div><div class="nx"></div>`;
+    el.innerHTML = `<div class="qhead"><span>Problem ${i + 1} of ${cases.length}</span><span>Target: ${c.par} min</span></div><div class="meter"><i style="width:${i / cases.length * 100}%"></i></div><div class="cs"></div><div class="nx"></div>`;
     runCase($(".cs", el), { ...c, fixesOrder: null }, s => {
-      const sc = clamp(100 - 25 * s.wrong - (s.viol ? 30 : 0) - 4 * Math.max(0, s.time - c.par));
+      const over = Math.max(0, s.time - (s.waste || 0) - c.par), sc = clamp(100 - 25 * s.wrong - (s.viol ? 30 : 0) - 4 * over); // a wrong fix costs 25 once, its minutes not again
       scores.push(sc); mark(i, sc >= PASS && !s.wrong && !s.viol);
-      $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? `${s.wrong} wrong fix${s.wrong > 1 ? "es" : ""}: −25 each.` : "No wrong fixes."}${s.viol ? " Fixed before the check that proves the cause: −30." : ""}${s.time > c.par ? ` ${s.time - c.par} min over the target: −${4 * (s.time - c.par)}.` : ""}${sc < 100 ? ` The right fix: ${c.fixes.find(f => f.ok).t}.` : ""}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next machine" : "Finish"}</button></div></div>`;
+      $(".nx", el).innerHTML = `<div class="fb good"><strong>Fixed in ${s.time} min. Score ${sc}.</strong> ${s.wrong ? `${s.wrong} wrong fix${s.wrong > 1 ? "es" : ""}: −25 each.` : "No wrong fixes."}${s.viol ? " Fixed before the check that proves the cause: −30." : ""}${over ? ` ${over} min over the target (not counting wrong fixes): −${4 * over}.` : ""}${sc < 100 ? ` The right fix: ${c.fixes.find(f => f.ok).t}.` : ""}<div class="row"><button class="btn" id="cn">${i + 1 < cases.length ? "Next problem" : "Finish"}</button></div></div>`;
       $("#cn", el).focus();
-      $("#cn", el).onclick = () => { i++; if (i < cases.length) { next(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(cases, scores)}. Investigate first: checks are cheap, wrong parts are not.`); };
+      $("#cn", el).onclick = () => { i++; if (i < cases.length) { next(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(cases, scores)}. Investigate first: checks are cheap, wrong fixes are not.`); };
     });
   };
   next();
@@ -1520,12 +1523,13 @@ function shell(el, job, done) {
     el.innerHTML = `${list.length + skip > 1 ? `<div class="qhead"><span>${esc(sc.title)}</span><span>${i + 1 + skip} of ${list.length + skip}</span></div><div class="meter"><i style="width:${(i + skip) / (list.length + skip) * 100}%"></i></div>` : ""}
       <div class="card brief"><p style="margin:0">${esc(sc.brief)}</p>${steps ? '<p id="tStep" class="tstep"></p>' : ""}</div>${sc.use ? `<details class="lesson"><summary>Commands for this task</summary><ul class="uses">${sc.use.map(u => { const k = u.search(/: (?=[a-z])/); return `<li><code>${esc(u.slice(0, k))}</code> ${esc(u.slice(k + 2))}</li>`; }).join("")}</ul></details>` : ""}
       <div class="term"><div class="tb"><span id="tTi">${esc(ps ? "Windows PowerShell" : win || pc ? "Command Prompt" : c.user + "@" + c.host)}</span>${pc ? '<button class="tbx" id="tAdm">Run as administrator</button>' : sc.par ? `<b id="tTime">0:00 of ${Math.floor(sc.par / 60)}:00</b>` : "<span>type help</span>"}</div>
-      <div class="out" id="tOut"></div><form class="inrow" id="tForm" autocomplete="off"><span class="pr" id="tPr"></span><input id="tIn" aria-label="Command"${steps ? ' placeholder="Type here"' : ""} spellcheck="false" autocapitalize="off" autocorrect="off"></form></div>
+      <div class="out" id="tOut"${steps ? ' data-steps="1"' : ""}></div><form class="inrow" id="tForm" autocomplete="off"><span class="pr" id="tPr"></span><input id="tIn" aria-label="Command"${steps ? ' placeholder="Type here"' : ""} spellcheck="false" autocapitalize="off" autocorrect="off"></form></div>
       ${`<div class="ted" hidden></div><div class="ctl keys tkeys" role="group" aria-label="Keys for the terminal"><button class="sw" data-k="up" aria-label="Previous command">↑</button>${pc ? '<button class="sw" data-k="tab" aria-label="Finish the name">Tab</button>' : ""}${(pc || win ? ["\\", '"', "*", "/", ">", "|", "%", ":", "."] : ps ? ["|", "-", "$", "{", "}", "(", ")", '"', "*", ".", "_", "="] : job.id === "bashscript" ? ["$", '"', "[", "]", ";", "(", ")", "=", "|", ">"] : ["|", ">", "-", "/", "~", "*", "'", '"', "$", "&"]).map(k => `<button class="sw" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>`}
       <div class="row">${lab && sc.check && !steps ? '<button class="btn" id="tCheck">Check my work</button>' : ""}<button class="btn ghost" id="tHint">Hint${job.warm ? "" : ` (−${cost})`}</button><button class="btn ghost" id="tHelp">Commands</button></div><div class="nx"></div>`;
     const out = $("#tOut", el), inp = $("#tIn", el);
+    new ResizeObserver(() => steps ? showStep(out) : newest(out)).observe(out); // the keyboard makes the window smaller: keep the newest answer in view
     const whole = x => esc(x).replace(/\S*-\w\S*/g, m => `<span>${m.replace(/\w?-\w/g, "<i>$&</i>")}</span>`); // -Descending and Sort-Object stay in one piece
-    const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (steps && /^(sys|okl)$/.test(cls)) d.innerHTML = whole(t); else d.textContent = t; out.appendChild(d); if (steps) showStep(out); else out.scrollTop = out.scrollHeight; };
+    const print = (t, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (steps && /^(sys|okl)$/.test(cls)) d.innerHTML = whole(t); else d.textContent = t; out.appendChild(d); if (steps) showStep(out); else newest(out); };
     const stepHtml = () => { const [t, k, x0, x1] = GUIDE.cut(steps, c.at), code = (x, on) => `<code${on}>${esc(x)}</code>`; return `<strong>Step ${c.at + 1} of ${steps.length}.</strong> ${t.split("`").map((x, n) => n % 2 ? code(x, "") : whole(x)).join("")}${k ? `<code class="big">${x1 > x0 ? whole(k.slice(0, x0)) + "<mark>" + whole(k.slice(x0, x1)) + "</mark>" + whole(k.slice(x1)) : whole(k)}</code>` : ""}`; }; // what you type looks different from the sentence
     const setPr = () => { const p = prompt(); $("#tPr", el).textContent = p; if (pc) { $("#tTi", el).textContent = (c.admin ? "Administrator: " : "") + "Command Prompt"; $("#tAdm", el).textContent = c.admin ? "Normal window" : "Run as administrator"; } if (steps && c.at < steps.length) $("#tStep", el).innerHTML = stepHtml(); };
     let tm = null;
@@ -1594,7 +1598,7 @@ function shell(el, job, done) {
     };
     out.onclick = () => inp.focus();
     $("#tHint", el).onclick = () => { if (c.solved) return; hint(); inp.focus(); };
-    $("#tHelp", el).onclick = () => { print(help); inp.focus(); };
+    $("#tHelp", el).onclick = () => { print("Commands", "cmd"); print(help); inp.focus(); }; // a "cmd" line, so the list shows from its start
     inp.focus({ preventScroll: true });
   };
   run();
@@ -1613,7 +1617,7 @@ function requests(el, word, tasks, declined, handIn) {
   const mark = set => {
     if (twice()) return;
     const t = tasks[i], good = !!t.ok() && (set === declined) === !!t.decline;
-    if (!good && !slip.has(i)) { slip.add(i); return say(set === declined ? (t.decline ? "Declining is right, but you already changed something for this request. Undo that first, then decline." : "Not right: this one can be done. Read it again.") : t.decline ? "Not right yet. Is this something you should do at all?" : (t.left && t.left()) || "Not right yet. Read the request again: is every part done?"); }
+    if (!good && !slip.has(i)) { slip.add(i); return say(set === declined ? (t.decline ? "Declining is right, but you already changed something for this request. Undo that first, then decline." : "Not right: this one can be done. Read it again.") : t.decline ? (t.left && t.left()) || "Not right yet. Is this something you should do at all?" : (t.left && t.left()) || "Not right yet. Read the request again: is every part done?"); }
     set.add(i); say(!good ? `${word} ${i + 1} isn't right. ${t.why}` : `${word} ${i + 1} ${set === done ? "marked as done" : "declined"}.` + (left() ? "" : " That was the last one. Now submit your work."));
     const n = tasks.map((t, k) => (i + 1 + k) % tasks.length).find(k => state(k) === "open"); show(n == null ? i : n);
   };
@@ -1652,7 +1656,7 @@ function adGame(el, done) {
     share: () => { const p = nextP(); mk(p, "Finance");
       return { text: `${p.name} in Finance needs write access to the Finance share (group FIN-Share-RW).`, ok: () => find(p.id) && find(p.id).groups.includes("FIN-Share-RW"), why: "Access through the group, never rights on the individual account." }; },
     admin: () => { const p = nextP(); mk(p, pick(["Sales", "Finance", "HR"], 1)[0]);
-      return { decline: true, text: `${p.name} asks for Domain Admins rights "just for one day" to install a tool.`, ok: () => !(find(p.id) && find(p.id).groups.includes("Domain Admins")), why: "Declined. Admin rights for convenience break least privilege: install the tool for them or deploy it." }; },
+      return { decline: true, text: `${p.name} asks for Domain Admins rights "just for one day" to install a tool.`, left: () => "Not right yet: Domain Admins may change every account and every computer. Should one person get that, even for a day?", ok: () => !(find(p.id) && find(p.id).groups.includes("Domain Admins")), why: "Declined. Admin rights for convenience break least privilege: install the tool for them or deploy it." }; },
     unverified: () => { const p = nextP(); mk(p, dept());
       return { decline: true, text: `A caller says they are ${p.name} and wants a new password right now. The callback to the number in the directory went to ${p.f}'s voicemail.`, ok: () => !(find(p.id) && find(p.id).pwReset), why: "Declined until the identity is verified. Pressure plus a failed callback is how account takeovers start." }; },
     newhire: () => { const p = nextP(), d = dept();
@@ -2113,7 +2117,8 @@ const COST = {
 /* ---------- the words on this screen ---------- */
 let wordList = null;
 const wordsIn = text => {
-  wordList = wordList || Object.entries(G.words || {}).map(([k, v]) => [k.split("|")[0], v, new RegExp(`(?<![\\w-])(?:${k.split("|").map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})s?(?![\\w-])`)]);
+  const VERB = /^(switch|file share)\b/; // also a verb: "switch to the old server", "they share one switch"
+  wordList = wordList || Object.entries(G.words || {}).map(([k, v]) => [k.split("|")[0], v, new RegExp(`${VERB.test(k) ? "(?<!\\b(?:to|will|can|could|please|and|n't|'ll|then|they|we|you|I|both) )" : ""}(?<![\\w-])(?:${k.split("|").map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})${VERB.test(k) ? "(?:es|ed|s)?(?![\\w-])(?!\\s+(?:\\w+\\s+)?(?:off|on|over|back)\\b)(?!\\s+(?:to|one|a|an|the|this|that|it|them|their|its|files|folders)\\b)" : "s?(?![\\w-])"}`)]);
   return wordList.filter(w => w[2].test(text));
 };
 const textOf = r => { let t = ""; const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".term, code, pre, textarea, .opts, .trow") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }); while (w.nextNode()) t += w.currentNode.textContent + " "; return t; }; // not inside commands, logs or answers
