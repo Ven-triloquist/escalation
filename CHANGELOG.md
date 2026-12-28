@@ -18,6 +18,13 @@
 - **Lessons in small parts.** Long lessons come in parts of about six facts. Words are explained where they first appear, and the lessons no longer point to a wrong answer.
 - **Command windows.** The newest answer stays in view, also when the keyboard opens.
 - **Play again.** A new round starts with your mistakes, then tasks you didn't just play.
+- **Notes that say what really happened.** Write it down checks that your note is in whole sentences, and a note that says you did *not* do the fix doesn't pass. A heap of key words doesn't count either.
+- **No guessing.** A right fix without the check that proves the cause costs points, and the note then doesn't count.
+- **Live shift on a phone.** Open tickets come first, the clock stays inside each ticket, and a line tells you how many open tickets are out of view.
+- **Directory and Cloud admin on a phone.** A new request always opens in full. Once you scroll down to work, a long request folds to two lines; tap it to read it all.
+- **Skip the example.** Every example has a button to go straight to the job.
+- **Commands in code letters.** Every command, option and path in the lessons stands out, and options such as `-First` no longer break after the dash.
+- **PowerShell errors like the real one.** Typing `==` gives the error real PowerShell gives, and a job without a Commands list points you to the lesson.
 
 ## 0.16.0
 
