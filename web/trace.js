@@ -119,7 +119,7 @@ window.traceGame = (el, items, done, { $, $$, esc, clamp, see, atTop, each, shuf
         $("#trNx", el).onclick = () => { i++; if (i < items.length) { show(); atTop(el); $(".trq", el).focus({ preventScroll: true }); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(names.map(t => ({ title: t })), scores)}. Wrong lines, hints and wrong decisions cost points.`); };
       };
     };
-    $$("[data-s]", el).forEach(b => b.onclick = () => { tab = +b.dataset.s; draw(); });
+    $$("[data-s]", el).forEach(b => b.onclick = () => { const again = tab === +b.dataset.s; tab = +b.dataset.s; draw(); if (!again) list.scrollTop = 0; }); /* another log starts at its oldest line */
     $("#trF", el).oninput = e => { flt = e.target.value.trim(); draw(); };
     $("#trAll", el).onclick = () => { filter(""); $("#trF", el).focus({ preventScroll: true }); };
     draw(); ask1();
