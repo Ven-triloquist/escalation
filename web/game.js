@@ -507,7 +507,9 @@ const lockText = v => `Locked. Pass the ${G.stages[v - 1].cert} exam first.`;
 const viewH = () => window.visualViewport ? visualViewport.height : innerHeight;
 const kbEd = a => { const t = a.closest(".ted"), k = t.parentNode.querySelector(".tkeys"), low = viewH() - (k ? k.offsetHeight : 0) - 4; scrollBy(0, Math.min(t.querySelector("#tSave").getBoundingClientRect().bottom - low, a.getBoundingClientRect().top - 4)); }; // Save just above the keys, so as much of the step as fits is above the field
 let maxH = innerHeight, lastW = innerWidth;
-const showStep = o => { const d = o.lastElementChild; o.scrollTop = d && d.className === "sys" && d.offsetHeight + 16 < o.clientHeight ? Math.min(o.scrollHeight, d.offsetTop - o.offsetTop - 4) : o.scrollHeight; }; // a step starts at the top. Too long for that? Then its end, where the command is
+const showStep = o => { // what you just typed, its answer and the explanation in view; too long? Then the explanation, else the end
+  const kids = [...o.children], last = kids[kids.length - 1], from = [...kids].reverse().find(d => d.className === "cmd") || [...kids].reverse().find(d => d.className === "sys"), tip = [...kids].reverse().find(d => d.className === "okl" && kids.indexOf(d) > kids.indexOf(from)), top = d => d.getBoundingClientRect().top - o.getBoundingClientRect().top + o.scrollTop - 4, fits = d => d && last.getBoundingClientRect().bottom - d.getBoundingClientRect().top + 12 < o.clientHeight;
+  o.scrollTop = !last ? 0 : fits(from) ? top(from) : fits(tip) ? top(tip) : o.scrollHeight; };
 const kbTerm = a => { const t = a.closest(".term"); showStep(t.querySelector(".out")); (t.parentNode.querySelector(".tkeys") || t).scrollIntoView({ block: "end" }); };
 function kbCheck() {
   if (innerWidth !== lastW) { lastW = innerWidth; maxH = innerHeight; }
