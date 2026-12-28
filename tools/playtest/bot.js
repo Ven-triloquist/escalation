@@ -35,7 +35,7 @@ addEventListener("load", async () => {
   for (const list of [NB.basic, NB.adv, TRACE.cases]) list.forEach((f, k) => { list[k] = () => window.ITEM = f(); }); // what's on screen right now
   const QS = [...G.stages.flatMap(s => [...s.exam, ...s.jobs.filter(j => j.kind === "quiz").flatMap(j => j.items)]), ...G.buildAfter.flatMap(s => s.qs)];
   const quiz = async () => { if (q("#exGo")) { await w(750); q("#exGo").click(); await w(20); } while (!over()) { const t = must(q("h3.q"), "question").textContent, o = qa(".opt").map(b => b.textContent); btn(".opt", must(QS.find(x => x.q === t && x.a.every(a => o.includes(a))), "answer to " + t).a[0]).click(); q("#qn").click(); await w(5); } };
-  const fix = (root, c) => { const f = c.fixes.find(f => f.ok); (f.needs || []).forEach(n => root.querySelector(`.act[data-c="${[].concat(n)[0]}"]`).click()); root.querySelector(`.act[data-f="${c.fixes.indexOf(f)}"]`).click(); };
+  const fix = (root, c) => { const f = c.fixes.find(f => f.ok), cheap = c.checks.reduce((b, k, i) => k.cost < c.checks[b].cost ? i : b, 0); (f.needs || [cheap]).forEach( /* a good player always looks first */n => root.querySelector(`.act[data-c="${[].concat(n)[0]}"]`).click()); root.querySelector(`.act[data-f="${c.fixes.indexOf(f)}"]`).click(); };
   const send = c => { must(q("#tIn"), "prompt").value = c; q("#tForm").requestSubmit(); return q("#tOut").lastChild.textContent; };
   const NET = { dhcp: "ipconfig /renew", dns: 'netsh interface ip set dns "Ethernet" static 10.0.0.53', mask: 'netsh interface ip set address "Ethernet" static 192.168.10.130 255.255.255.0 192.168.10.1', gw: 'netsh interface ip set address "Ethernet" static 192.168.20.45 255.255.255.0 192.168.20.1', proxy: "netsh winhttp reset proxy", dup: 'netsh interface ip set address "Ethernet" dhcp' };
   const SRV = {
@@ -163,7 +163,7 @@ addEventListener("load", async () => {
     dispatch: async () => {
       while (!over()) {
         const p = q(".note .tag").textContent.slice(0, 2), train = /good for training/.test(q(".note").textContent), hi = p === "P1" || p === "P2";
-        const v = b => { const s = b.querySelectorAll(".pips.need i.f").length; return (hi ? (s === 3 ? 60 : s === 2 ? 30 : 0) : train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40)) + Math.max(0, 40 - 15 * b.querySelectorAll(".load i").length); };
+        const v = b => { const s = b.querySelectorAll(".pips.need i.f").length, l = b.querySelectorAll(".load i").length; return (hi ? (s === 3 && l <= 1 ? 60 : s >= 2 ? 30 : 0) : train ? (s <= 2 ? 70 : 45) : (s >= 2 ? 60 : 40)) + Math.max(0, 40 - 15 * b.querySelectorAll(".load i").length); };
         qa(".tech").sort((a, b) => v(b) - v(a))[0].click(); await w(5);
       }
     },
@@ -434,7 +434,7 @@ addEventListener("load", async () => {
       for (const v of ["3d", "2d"]) {
         await pickJob(0, '[data-job="build"]'); await w(50); begin(); if (v === "3d") { q('[data-view="2d"]').click(); await w(5000); is(now() === "2d", "choosing the drawing while 3D loads is respected"); } await w(50); await to(v); is(!!q(".benchfig canvas") === (v === "3d") && !!q(".benchfig svg") === (v === "2d"), v + " is on screen, and only that");
         q('.part[data-id="gpu"]').click(); is(qa(".blog .bad").length === 1, "a part that can't go in yet says why");
-        for (const p of ["cpu", "ram"]) q(`.part[data-id="${p}"]`).disabled || (q(`.part[data-id="${p}"]`).click(), q("#bdPut") && q("#bdPut").click(), is(p === "ram" || /doesn't drop in/.test(q(".blog .bad").textContent), "the CPU doesn't go in the wrong way"), p === "cpu" && (is(/Gold corner of the CPU/.test(q(".choice .sr").textContent), "the position is there in words"), await hands(), is(document.activeElement.matches(".tray"), "the keyboard is back at the tray")));
+        for (const p of ["cpu", "ram"]) q(`.part[data-id="${p}"]`).disabled || (q(`.part[data-id="${p}"]`).click(), q("#bdPut") && q("#bdPut").click(), is(p === "ram" || /doesn't drop in/.test(q(".blog .bad").textContent), "the CPU doesn't go in the wrong way"), p === "cpu" && (is(/Gold corner of the CPU/.test(q(".choice .turnnow").textContent), "the position is there in words"), await hands(), is(document.activeElement.matches(".tray"), "the keyboard is back at the tray")));
         // the memory is in your hand: one slot chosen, then the other view
         qa(".pin").find(p => /^Slot 2/.test(p.getAttribute("aria-label"))).click(); await to(v === "3d" ? "2d" : "3d");
         is(qa(".pin").length === 4 && qa(".pin[disabled]").length === 1 && qa(".part.in").length === 1, "switching keeps the slot and the parts"); await to(v); await hands();
