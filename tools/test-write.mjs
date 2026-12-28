@@ -24,6 +24,8 @@ for (const it of items) {
 }
 const tom = items.find(it => /^Hi Tom, websites/.test(it.model)), did = tom.need.find(n => /what you did/i.test(n[0]));
 if (saysIt("Hi Tom, your websites were never broken. I did not remove it. I changed no setting. If it happens again, please do not call me.", did[1], did[0])) no('"I did not remove it" counts as what you did');
+const ret = tom.need.find(n => /if it returns/i.test(n[0])); if (saysIt("If it happens again, please do not call me.", ret[1], ret[0])) no('"do not call me" counts as what to do if it returns');
+if (!saysIt("If it happens again, don't hesitate to call me.", ret[1], ret[0])) no('"don\'t hesitate to call me" is missed');
 if (sentences("sound speaker screen chose test heard headset Tom windows sales fixed done")) no("a heap of key words counts as sentences");
 console.log(bad ? `${bad} wrong` : `Write it down: ${items.length} model notes and ${Object.values(HONEST).flat().length} honest notes pass, a word heap and "I did not do it" don't.`);
 process.exit(bad ? 1 : 0);

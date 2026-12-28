@@ -13,7 +13,7 @@ const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from 
 // What went wrong comes back first. S.miss keeps, per job or exam, the places of those tasks in their list. shortcut: new tasks go at the end of a list, else an old mistake points at another task
 let deck = null, prev = null, redo = false;
 // deck: the round on screen. redo: a practice round with only what went wrong
-const exSeen = new Set(); // examples done in this visit, so the lesson stops saying "do the example first"
+const exSeen = new Set(), exSkip = new Set(); // examples done in this visit, so the lesson stops saying "do the example first"
 const missOf = id => { const k = (S.miss && S.miss[id] || {}).k; return Array.isArray(k) ? k : []; };
 const dropGone = (id, len) => { const k = missOf(id); if (k.some(x => !(x >= 0 && x < len))) S.miss = { ...S.miss, [id]: { ...S.miss[id], k: k.filter(x => x >= 0 && x < len) } }; }; // a list got shorter: those mistakes are gone
 function wrongFirst(id, keys, n) { const m = missOf(id), last = prev && prev.id === id ? prev.k : [], k = shuffle(keys).sort((x, y) => m.includes(y) - m.includes(x) || last.includes(x) - last.includes(y)); /* mistakes first, then what you didn't just play */ return redo ? k.filter(x => m.includes(x)) : k.slice(0, n); }
@@ -599,10 +599,10 @@ function lostText(l) { l = l.filter(x => x[0] > 0 && x[2] > 0); const pl = (n, w
 const UI = { lostText, $, $$, esc, clamp, see, atTop, each, shuffle, PASS, drafts, mark }; // for the screens in netbuild.js, trace.js and code.js
 function openJob(id, now) { // the lesson comes first, so no clock runs while you read. now: start right away
   page({ t: "job", id }, !!now);
-  const j = jobById(id), L = G.lessons[id], el = frame(j.intro), warm = G.warm[id], ex = COACH.jobs[id], fresh = S.done[id] == null && !exSeen.has(id);
+  const j = jobById(id), L = G.lessons[id], el = frame(j.intro), warm = G.warm[id], ex = COACH.jobs[id], fresh = S.done[id] == null && !exSeen.has(id) && !exSkip.has(id);
   if (!now) {
     const first = warm || ex || (j.scen || []).flat().some(f => typeof f === "function" && f("").steps), at = warmAt(id), go = fresh && (warm || ex) ? "Skip it, start the job" : "Start the job";
-    const row = k => `<div class="row">${ex ? `<button class="btn${fresh ? "" : " ghost"}" ${k}="brEx">${fresh ? "Start with an example" : "See the example again"}</button>` : ""}${warm ? `<button class="btn${fresh ? "" : " ghost"}" ${k}="brWarm">${at ? `Go on with the warm-up: part ${at + 1} of ${warm.length}` : fresh ? "Start with the warm-up" : "Warm-up again"}</button>` : ""}<button class="btn${fresh && (warm || ex) ? " ghost" : ""}" ${k}="brGo">${go}</button></div>`;
+    const row = k => `<div class="row">${ex ? `<button class="btn${fresh ? "" : " ghost"}" ${k}="brEx">${fresh ? "Start with an example" : exSeen.has(id) ? "See the example again" : "See the example"}</button>` : ""}${warm ? `<button class="btn${fresh ? "" : " ghost"}" ${k}="brWarm">${at ? `Go on with the warm-up: part ${at + 1} of ${warm.length}` : fresh ? "Start with the warm-up" : "Warm-up again"}</button>` : ""}<button class="btn${fresh && (warm || ex) ? " ghost" : ""}" ${k}="brGo">${go}</button></div>`;
     el.innerHTML = `<div class="card lesson">${first ? `<div class="brtop"><p>${exSeen.has(id) ? "<strong>You did the example.</strong> The job works the same, but now you choose yourself. Below is the lesson, to look something up." : ex ? "<strong>New to this? Do the example first.</strong> It shows you where to tap, one step at a time. No clock and no score." : warm ? `<strong>New to this? Do the warm-up first.</strong> Small steps, no clock and no score.${warm.length > 1 ? ` It has ${warm.length} parts, and you can stop after each one.` : ""}` : "<strong>You don't have to learn this list first.</strong> The game tells you what to type, one small step at a time. Come back here to look something up."}</p>${row("id")}</div>` : ""}${briefing(L)}${first ? row("data-as") : '<button class="btn" id="brGo">Start the job</button>'}</div>`;
     $("#brGo", el).onclick = () => openJob(id, true);
     if (warm) $("#brWarm", el).onclick = () => openWarm(j, warm);
@@ -749,12 +749,12 @@ function openEnd() {
 
 /* ---------- engine: quiz ---------- */
 function quiz(el, items, done, keepOrder) {
-  const miss = [];
-  const qs = (keepOrder ? items : shuffle(items)).map(it => ({ ...it, opts: shuffle(it.a.map((t, i) => ({ t, ok: i === 0 }))) }));
+  const miss = [], mm = keepOrder && deck && deck.k.length === items.length ? missOf(deck.id) : [];
+  const qs = (keepOrder ? items : shuffle(items)).map((it, n) => ({ ...it, back: mm.includes(deck && deck.k[n]), opts: shuffle(it.a.map((t, i) => ({ t, ok: i === 0 }))) }));
   let i = 0, right = 0;
   const show = () => {
     const it = qs[i];
-    el.innerHTML = `<div class="qhead"><span>Question ${i + 1} of ${qs.length}</span><span>${right} correct</span></div><div class="meter"><i style="width:${i / qs.length * 100}%"></i></div>
+    el.innerHTML = `<div class="qhead"><span>Question ${i + 1} of ${qs.length}${it.back ? " · went wrong last time" : ""}</span><span>${right} correct</span></div><div class="meter"><i style="width:${i / qs.length * 100}%"></i></div>
       <h3 class="q" tabindex="-1">${esc(it.q)}</h3><div class="opts">${it.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join("")}</div><div class="fbx" role="status"><div class="fb" hidden></div></div>`;
     $$(".opt", el).forEach(b => b.onclick = () => {
       const o = it.opts[+b.dataset.k];
@@ -946,7 +946,7 @@ function runCase(el, c, onEnd, o = {}) {
       s.time += f.cost; o.onCost && o.onCost(f.cost);
       if (!f.ok) { s.wrong++; s.waste = (s.waste || 0) + (f.cost || 0); s.bad.push(i); say("f" + i, f.r, "bad"); return show("f" + i); }
       if (f.needs && f.needs.some(n => ![].concat(n).some(m => s.used.includes(m)))) { // [[0, 2]]: either check shows it
-      s.viol = true; s.guess = !s.used.length && f.needMsg !== ""; if (f.needMsg !== "") say("f" + i, f.needMsg || "Right fix, but nothing you checked showed the cause: that was a guess. Next time look for what proves it first.", "bad"); } // empty needMsg: the examples, where the bar explains
+      s.viol = true; s.guess = !s.used.length && f.needMsg !== ""; if (f.needMsg !== "") say("f" + i, (!s.used.length ? "Right fix, but you checked nothing first: that was a guess. Next time look for what proves it first." : f.needMsg || "Right fix, but nothing you checked showed the cause: that was a guess. Next time look for what proves it first."), "bad"); } // empty needMsg: the examples, where the bar explains
       else if (!f.needs && !s.used.length) { s.viol = true; s.guess = true; say("f" + i, "Right fix, but you checked nothing first: that was a guess. Next time look before you fix.", "bad"); } // the rule: a fix without knowing the cause costs
       say("f" + i, f.r, "good"); s.over = true; show("f" + i);
       onEnd(s);
@@ -995,7 +995,7 @@ function shift(el, done, rnd) {
     more();
   };
   // On a phone the queue is one row that scrolls sideways: say when open tickets are out of view, so none waits unseen.
-  const more = () => { const Q = $(".queue", el); if (!Q || !Q.isConnected) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); const r = () => Q.isConnected ? more() : removeEventListener("resize", r); addEventListener("resize", r); } const r = Q.getBoundingClientRect(), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return x.left >= r.right - 8 || x.right <= r.left + 8; }).length; m.textContent = n ? `${n} open ticket${n > 1 ? "s" : ""} out of view in this row: swipe it sideways.` : ""; };
+  const more = () => { const Q = $(".queue", el); if (!Q || !Q.isConnected) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); const r = () => Q.isConnected ? more() : removeEventListener("resize", r); addEventListener("resize", r); } const r = Q.getBoundingClientRect(), L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return Math.min(x.right, R) - Math.max(x.left, L) < x.width * 0.6; }).length; /* less than 60% in sight counts as out of view */ m.textContent = n ? `${n} open ticket${n > 1 ? "s" : ""} out of view in this row: swipe it sideways.` : ""; };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
     $$(".qt", el).forEach(b => {
@@ -1664,7 +1664,7 @@ function shell(el, job, done) {
       if (lab) try {
         if (cmd === "check" && sc.check) { const m = sc.check(c); if (m) { if (!steps) c.fails++; print("Not yet: " + m, "err"); } else { c.solved = true; print("Everything works.", "okl"); } }
         else if (cmd === "submit" && !sc.check) submit(a[0]);
-        else { const l = c.run(raw); if (c.clear) out.innerHTML = ""; l.forEach(x => print(pc && out.clientWidth < 520 ? x.t.replace(/^(\d\d\/\d\d\/\d{4}  \d\d:\d\d [AP]M) +(\S+) +/gm, "$1 $2 ") : x.t, x.c)); /* on a phone a line of dir fits then */ if (c.edit) edit(c.edit); if (steps && c.at >= steps.length) c.solved = true; }
+        else { const l = c.run(raw); if (c.clear) out.innerHTML = ""; l.forEach(x => print(pc && out.clientWidth < 520 ? x.t.replace(/^(\d\d\/\d\d\/\d{4}  \d\d:\d\d [AP]M) +(\S+) +/gm, "$1 $2 ") : x.t, x.c)); /* on a phone a line of dir fits then */ if (pc && !c.admin && l.some(x => /requires elevation|elevated mode|System error 5|Reason: Access is denied/.test(x.t))) print("This needs an administrator. Tap Run as administrator at the top of the window, then type it again.", "sys"); if (c.edit) edit(c.edit); if (steps && c.at >= steps.length) c.solved = true; }
         price(); setPr(); if (c.solved) finish(); return;
       } catch (x) { console.error(x); print("Something in this lab went wrong with that command. Your work is still here. Try it another way.", "err"); setPr(); return; }
       let r = runner(c, cmd, a, rawNoSudo);
@@ -2017,7 +2017,7 @@ function m365(el, done) {
 const LINK = new Set("a an the is was were are be been has had have he she it they his her their him them i we you my our to of in on at for from with by and but so then after because that this which who did not no".split(" "));
 // A point counts when its key words are there. For what you did, "I did not remove it" doesn't count for "removed it".
 const NEG = /(\bnot|\bnever|n't)\s+(\w+\s+)?$/i;
-const saysIt = (t, re, what = "") => { const r = new RegExp(re, "gi"); if (!/what you did/i.test(what)) return r.test(t); for (const m of t.matchAll(r)) if (!NEG.test(t.slice(Math.max(0, m.index - 30), m.index)) && !/^\w*\s+(no|nothing)\b/i.test(t.slice(m.index))) return true; return false; }; // "changed no setting" neither
+const saysIt = (t, re, what = "") => { const r = new RegExp(re, "gi"); if (!/what you did|if it returns|hears from you|offer instead|can do now/i.test(what)) return r.test(t); /* actions and promises: "I did not remove it" or "do not call me" don't count */ for (const m of t.matchAll(r)) if (!NEG.test(t.slice(Math.max(0, m.index - 30), m.index)) && !/^\w*\s+(no|nothing)\b/i.test(t.slice(m.index))) return true; return false; }; // "changed no setting" neither
 const sentences = t => { const w = t.toLowerCase().match(/[a-z']+/g) || []; return w.filter(x => LINK.has(x)).length >= w.length * .1 && (t.match(/[.!?](\s|$)/g) || []).length >= 2; };
 function writeJob(el, items, done) {
   let i = 0; const scores = [];
@@ -2030,10 +2030,10 @@ function writeJob(el, items, done) {
       const t = $("#wrT", el).value.trim();
       if (t.split(/\s+/).filter(Boolean).length < 10) { $("#wrMsg", el).textContent = "Write at least ten words."; return; }
       if (!sentences(t)) { $("#wrMsg", el).textContent = "Write whole sentences, as you would to a colleague: who had what, what caused it, what you did, how you know it works. A list of words isn't a note."; return; }
-      const hit = it.need.map(n => saysIt(t, n[1], n[0])), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)); // shortcut: looks for key words only, a language model is needed to judge style
-      const s = clamp(hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length); scores.push(s); mark(i, s >= PASS);
+      const hit = it.need.map(n => saysIt(t, n[1], n[0])), bad = (it.avoid || []).filter(w => t.toLowerCase().includes(w)), denied = it.need.some((n, k) => /what you did/i.test(n[0]) && !hit[k] && new RegExp(n[1], "i").test(t)); /* the note only says what you did NOT do */ // shortcut: looks for key words only, a language model is needed to judge style
+      const s = clamp(Math.min(denied ? PASS - 20 : 100, hit.filter(Boolean).length / hit.length * 100 - 15 * bad.length)); scores.push(s); mark(i, s >= PASS);
       $("#wrT", el).disabled = true; $("#wrGo", el).hidden = true; $("#wrMsg", el).textContent = "";
-      $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
+      $(".fbx", el).innerHTML = `<div class="fb ${s >= PASS ? "good" : "bad"}"><strong>Score ${s}.</strong><ul class="chk">${it.need.map((n, k) => `<li class="${hit[k] ? "y" : "n"}">${hit[k] ? "Found" : "Missing"}: ${esc(n[0])}</li>`).join("")}${bad.map(w => `<li class="n">Better without: "${esc(w)}"</li>`).join("")}${denied ? '<li class="n">Your note says you did not do the fix. A note tells what really happened.</li>' : ""}</ul><p><strong>One good version:</strong> ${esc(it.model)}</p><p class="muted">The check looks for the facts, not for style. Compare your text with this version: is yours as short and clear?</p><button class="btn" id="wrN">${i + 1 < items.length ? "Next" : "Finish"}</button></div>`;
       $("#wrN", el).focus();
       $("#wrN", el).onclick = () => { i++; if (i < items.length) { show(); atTop(el); } else done(scores.reduce((a, b) => a + b, 0) / scores.length, `${each(items, scores)}. Facts first, short sentences, and always say what happens next.`); };
     };
@@ -2243,7 +2243,7 @@ function openExample(j) {
   const el = frame("An example. Do what the bar below says. No clock, and nothing counts."), ex = COACH.jobs[j.id](j); demo = ex.kinds || true;
   new MutationObserver(() => noPoints(el)).observe(el, { childList: true, subtree: true, characterData: true }); // nothing counts: no prices, no score
   ex.play(el);
-  COACH.run(el, ex.steps, () => { stop(); touched = false; demo = false; exSeen.add(j.id); ready(el, j, "Now you know how this screen works", "The job works the same, but you choose yourself."); }, () => { stop(); touched = false; demo = false; exSeen.add(j.id); openJob(j.id); });
+  COACH.run(el, ex.steps, () => { stop(); touched = false; demo = false; exSeen.add(j.id); ready(el, j, "Now you know how this screen works", "The job works the same, but you choose yourself."); }, () => { stop(); touched = false; demo = false; exSkip.add(j.id); openJob(j.id); });
 }
 
 /* ---------- what costs points, said before you start ---------- */
