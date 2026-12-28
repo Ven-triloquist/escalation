@@ -12,6 +12,10 @@ const files = { "list.txt": "ada sales 41\nben support 29\n\ncas  sales   35\n",
 // Each script runs with the arguments "one" "two words". @{ stands for a dollar sign and {. A line of === stands between two scripts.
 const SCRIPTS = String.raw`for i in 1 2 3; do echo "n $i"; done
 ===
+ls missing.txt 2>&1 > out1; echo "file: $(cat out1)"; rm out1
+===
+ls missing.txt > out2 2>&1; echo "file: $(cat out2)"; rm out2
+===
 for f in *.log; do
   echo "$f"
 done

@@ -269,8 +269,9 @@ class Box {
   pipe(cmds) {
     let stdin = ""; const errs = [], old = this.io;
     for (let n = 0; n < cmds.length; n++) {
-      const toks = cmds[n], a = [], red = []; let merge = false, loud = false, grp;
-      for (let i = 0; i < toks.length; i++) { const t = toks[i]; if (t.w !== undefined) { a.push(t.w); continue; } if (t.grp !== undefined) { grp = t.grp; continue; } if (t.op === "2>&1") { merge = true; continue; } if (/>&2$/.test(t.op)) { loud = true; continue; } const f = toks[++i]; if (!f || f.w === undefined) throw new Sh("syntax error near unexpected token `newline'", 2); red.push([t.op, f.w]); }
+      const toks = cmds[n], a = [], red = []; let merge = false, early = false, loud = false, grp;
+      for (let i = 0; i < toks.length; i++) { const t = toks[i]; if (t.w !== undefined) { a.push(t.w); continue; } if (t.grp !== undefined) { grp = t.grp; continue; } if (t.op === "2>&1") { merge = true; early = !red.some(r => r[0] === ">" || r[0] === ">>"); continue; } if (/>&2$/.test(t.op)) { loud = true; continue; } const f = toks[++i]; if (!f || f.w === undefined) throw new Sh("syntax error near unexpected token `newline'", 2); red.push([t.op, f.w]); }
+      const toOut = merge && early && red.some(r => r[0] === ">" || r[0] === ">>"); if (toOut) merge = false; // 2>&1 > f: errors go where the output went before, the screen, like in bash
       const node = a.length && /^\u0006\d+\u0006$/.test(a[0]) ? this.ast[a[0].slice(1, -1)] : null, alone = cmds.length === 1 && !red.length && !merge && !loud; let o = "", e = "", code = 0; this.step(stdin.length); this.tty = alone && !this.inSub;
       if (node && a.length > 1) throw new Sh(`syntax error near unexpected token \`${a[1]}'`, 2);
       try {
@@ -282,7 +283,8 @@ class Box {
         const r = g ? { o: g.map(x => x.o || "").join(""), e: g.map(x => x.e || "").join(""), code: this.last } : a.length ? this.cmd(a, stdin) : ""; if (typeof r === "string") o = r; else { o = r.o || ""; e = r.e || ""; code = r.code ?? (e ? 1 : 0); if (r.l && alone) { this.last = code; return r.l; } }
         if (merge) { o += e; e = ""; } else if (loud) { e = o + e; o = ""; } // >&2: what it says goes where the errors go
         for (const [op, f] of red) { if (op === ">" || op === ">>" || op === "&>") { this.write(f, op === "&>" ? o + e : o, true, "bash"); o = ""; if (op === "&>") e = ""; } if (op === "2>" || op === "2>>") { if (f !== "/dev/null") this.write(f, e, op === "2>>", "bash"); e = ""; } }
-      } catch (x) { if (!(x instanceof Sh)) { if (x && x.kind) x = new Sh("that search pattern has too many ways to match. Make it simpler."); else throw x; } e = x.message.replace(/\n?$/, "\n"); code = x.code; o = ""; if (this.sf && (code === 127 || /^\[: /.test(e))) e = `${this.sf}: line ${this.ln}: ${e}`; if (merge) { o = e; e = ""; } if (red.some(r => r[0].startsWith("2>") || r[0] === "&>")) e = ""; const msg = x.message.replace(/\n?$/, "\n"); for (const [op, f] of red) if (/^(>>?|&>)$/.test(op) && (o || op === "&>")) { try { this.write(f, op === "&>" ? msg : o, true, "bash"); } catch (y) { /* the error is already there */ } o = ""; } } finally { this.io = old; }
+        if (toOut) { o += e; e = ""; }
+      } catch (x) { if (!(x instanceof Sh)) { if (x && x.kind) x = new Sh("that search pattern has too many ways to match. Make it simpler."); else throw x; } e = x.message.replace(/\n?$/, "\n"); code = x.code; o = ""; if (this.sf && (code === 127 || /^\[: /.test(e))) e = `${this.sf}: line ${this.ln}: ${e}`; if (merge) { o = e; e = ""; } if (red.some(r => r[0].startsWith("2>") || r[0] === "&>")) e = ""; const msg = x.message.replace(/\n?$/, "\n"); for (const [op, f] of red) if (/^(>>?|&>)$/.test(op) && (o || op === "&>")) { try { this.write(f, op === "&>" ? msg : o, true, "bash"); } catch (y) { /* the error is already there */ } o = ""; } if (toOut) { o += e; e = ""; } } finally { this.io = old; }
       if (o.length > 2e6) o = o.slice(0, 2e6); this.made += o.length;
       if (e) errs.push({ e }); stdin = o; this.last = code;
     }

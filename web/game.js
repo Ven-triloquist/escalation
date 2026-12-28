@@ -11,18 +11,19 @@ const choice = (attr, name, say) => `<button class="pill${say ? " say" : ""}" ${
 const prioTag = p => `<span class="tag${p === "P1" ? " p1" : ""}">${p} ${G.prio[p][0].toLowerCase()}</span>`;
 const pick = (a, n, rnd) => shuffle(a, rnd).slice(0, n); // n random items from a bigger pool: every run plays a new set
 // What went wrong comes back first. S.miss keeps, per job or exam, the places of those tasks in their list. shortcut: new tasks go at the end of a list, else an old mistake points at another task
-let deck = null, redo = false; // deck: the round on screen. redo: a practice round with only what went wrong
-const missOf = id => (S.miss && S.miss[id] || {}).k || [];
-function wrongFirst(id, keys, n) { const m = missOf(id), last = deck && deck.id === id ? deck.k : [], k = shuffle(keys).sort((x, y) => m.includes(y) - m.includes(x) || last.includes(x) - last.includes(y)); /* mistakes first, then what you didn't just play */ return redo ? k.filter(x => m.includes(x)) : k.slice(0, n); }
+let deck = null, prev = null, redo = false; // deck: the round on screen. redo: a practice round with only what went wrong
+const missOf = id => { const k = (S.miss && S.miss[id] || {}).k; return Array.isArray(k) ? k : []; };
+const dropGone = (id, len) => { const k = missOf(id); if (k.some(x => !(x >= 0 && x < len))) S.miss = { ...S.miss, [id]: { ...S.miss[id], k: k.filter(x => x >= 0 && x < len) } }; }; // a list got shorter: those mistakes are gone
+function wrongFirst(id, keys, n) { const m = missOf(id), last = prev && prev.id === id ? prev.k : [], k = shuffle(keys).sort((x, y) => m.includes(y) - m.includes(x) || last.includes(x) - last.includes(y)); /* mistakes first, then what you didn't just play */ return redo ? k.filter(x => m.includes(x)) : k.slice(0, n); }
 function deal(id, all, n = all.length, easy) {
-  if (demo) return all.slice(0, n); // easy: tasks stand from easy to hard, and are played in that order. The first time, the easiest one is always there
+  if (demo) return all.slice(0, n); dropGone(id, all.length); // easy: tasks stand from easy to hard, and are played in that order. The first time, the easiest one is always there
   const m = missOf(id), first = !!easy && S.done[id] == null && !redo, k = wrongFirst(id, [...all.keys()].slice(+first), n - first);
   if (first) k.push(0);
   if (easy) k.sort((x, y) => m.includes(y) - m.includes(x) || x - y);
   deck = { id, k }; return k.map(x => all[x]);
 }
 function dealEach(id, groups) { // one task from every group
-  let at = 0; const all = groups.flat(), k = groups.flatMap(g => { const keys = g.map((x, i) => at + i); at += g.length; return wrongFirst(id, keys, 1); });
+  dropGone(id, groups.flat().length); let at = 0; const all = groups.flat(), k = groups.flatMap(g => { const keys = g.map((x, i) => at + i); at += g.length; return wrongFirst(id, keys, 1); });
   deck = { id, k }; return k.map(x => all[x]);
 }
 function mark(i, ok) { // task i of this round went right or wrong
@@ -487,7 +488,7 @@ function renderPage() {
   on("wlGo", startNew);
   on("wlCode", () => { sync.entering = true; sub("sync"); $("#syCode", pageEl).focus(); });
   on("hmGo", () => live ? resume() : go(continueTo()));
-  on("hmRedo", () => openRedo(redoList()[0]));
+  on("hmRedo", () => { const id = redoList()[0]; leaveFor({ t: "redo", id }, () => openRedo(id)); });
   on("pgLive", resume);
   on("tipOk", () => { tipOff("moved"); tipOff("offer"); renderPage(); $("#ttl").focus({ preventScroll: true }); });
   on("ofGo", () => { tipOff("offer"); sub("sync"); });
@@ -573,7 +574,7 @@ function nextTarget() {
 function go(n) { if (n.t === "job") openJob(n.id); else if (n.t === "exam") openExam(n.st); else openEnd(); }
 function goNext() { go(nextTarget()); }
 function page(cur, open = true) { // jobs, exams and the other full pages start here. open: there is something to come back to
-  stop(); S.cur = cur; deck = null; redo = demo = false; touched = false; live = open; redraw = null;
+  stop(); S.cur = cur; prev = deck || prev; deck = null; redo = demo = false; touched = false; live = open; redraw = null;
   show([...stack.filter(s => s !== "work"), "work"]);
   saveLocal();
 }
@@ -627,10 +628,10 @@ const EXAM_FROM = [["bench","bench","parts","build","parts","parts","parts","gea
 const examJobs = st => { const k = missOf("exam" + st), l = [...new Set(k.map(x => EXAM_FROM[st][x]).filter(Boolean))].map(jobById).filter(Boolean); return l.length ? l.slice(0, 4).map(j => jobRow(j)).join("") : lowest(st); };
 const alsoAt = st => `at the end of the lessons${G.stages[st].jobs.some(j => G.lessons[j.id].also) ? "" : " of earlier stages"}`;
 function openExam(st) {
-  page({ t: "exam", st });
+  page({ t: "exam", st }, false); // only the questions count as started
   const s = G.stages[st], n = s.ask || 8;
   const el = frame(`${n === 8 ? "Eight" : n === 12 ? "Twelve" : n} questions, ${EXAM_PASS}% to pass. Passing gets you promoted. Some questions come from "Also in the exam", ${alsoAt(st)}. The real-world equivalent is ${s.realCert}.`);
-  const go = () => { quiz(el, deal("exam" + st, s.exam, n), (sc, det) => finishExam(st, sc, det), true); cameBack(el, deck.id, deck.k); };
+  const go = () => { live = true; quiz(el, deal("exam" + st, s.exam, n), (sc, det) => finishExam(st, sc, det), true); cameBack(el, deck.id, deck.k); };
   el.innerHTML = `<div class="card"><h3>Before you start</h3><p>The questions come from the lessons of this stage and earlier ones. Not sure? Read them again first, under Jobs. Once you start, a wrong tap counts.</p><div class="row"><button class="btn" id="exGo">Start the exam</button><button class="btn ghost" id="exJobs">Back to Jobs</button></div></div>`;
   $("#exGo", el).onclick = go; $("#exJobs", el).onclick = () => tab("jobs"); $("#exGo", el).focus({ preventScroll: true });
 }
@@ -639,18 +640,21 @@ const redoName = id => /^exam\d$/.test(id) ? G.stages[id[4]].cert + " exam" : jo
 const redoOpen = id => /^exam\d$/.test(id) ? !!G.stages[id[4]] && unlocked(+id[4]) : !!jobById(id) && unlocked(jobById(id).stage);
 const redoList = () => Object.keys(S.miss || {}).filter(id => missOf(id).length && redoOpen(id)).sort((a, b) => S.miss[b].t - S.miss[a].t);
 const redoRow = (id, act) => row("bad", redoName(id), `${missOf(id).length} to do again`, `data-redo="${id}"`, { act: act && "Practise" });
+// Practice has no score: take out prices and points wherever a screen says them.
+const NOPTS = [[/ ?\(−\d+\)/g, ""], [/ ?Score:? \d+\./g, ""], [/ ?Lost: [^.]*\./g, ""], [/ Nothing lost\./g, ""], [/:? −\d+( each)?\./g, "."], [/ \d+ of \d+ points\./g, ""]];
+const noPoints = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".term .out, textarea, .ted") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }); for (let n; (n = w.nextNode());) { const t = NOPTS.reduce((x, [r, b]) => x.replace(r, b), n.textContent); if (t !== n.textContent) n.textContent = t; } };
 function openRedo(id) {
   page({ t: "redo", id }); redo = true;
   const j = jobById(id), el = frame("Only what went wrong. No score: do it right once, and it's gone from your list."), end = (sc, det) => finishRedo(id, det);
-  new MutationObserver(() => { for (const b of $$("button", el)) if (/ \(−\d+\)$/.test(b.textContent)) b.textContent = b.textContent.replace(/ \(−\d+\)$/, ""); for (const s of $$(".fb strong", el)) if (/ Score \d+\./.test(s.textContent)) s.textContent = s.textContent.replace(/ Score \d+\./, ""); }).observe(el, { childList: true, subtree: true }); // practice: no prices, no score
+  new MutationObserver(() => noPoints(el)).observe(el, { childList: true, subtree: true, characterData: true }); // practice: no prices, no score
   if (j) { el.insertAdjacentHTML("beforebegin", `<details class="lesson"><summary>Read the lesson again</summary>${briefing(G.lessons[id])}</details>`); play(j, el, end); }
   else quiz(el, deal(id, G.stages[id[4]].exam), end, true);
 }
 function finishRedo(id, det) {
   stop(); live = false; persist(); renderAll();
   const n = missOf(id).length, next = n ? id : redoList()[0], t = nextTarget();
-  ws.innerHTML = `<div class="card"><h2>${n ? `${n} still to do again` : "All done right"}</h2><p>${n ? "They stay on your list, and come back first when you play this again." : `Nothing from ${esc(redoName(id))} is on your list any more.`}</p>${det ? `<div class="fb">${det}</div>` : ""}<div class="row">${next ? `<button class="btn" id="rdNext">${n ? "Practise again" : "Practise: " + esc(redoName(next))}</button>` : ""}<button class="btn${next ? " ghost" : ""}" id="rsNext">${esc(nextWord(t))}</button><button class="btn ghost" id="rsJobs">All jobs</button></div></div>`;
-  $$(".rev", ws).forEach(r => ws.firstElementChild.append(r));
+  ws.innerHTML = `<div class="card"><h2>${n ? `${n} still to do again` : "All done right"}</h2><p>${n ? "They stay on your list, and come back first when you play this again." : `Nothing from ${esc(redoName(id))} is on your list any more.`}</p><div class="row">${next ? `<button class="btn" id="rdNext">${n ? "Practise again" : "Practise: " + esc(redoName(next))}</button>` : ""}<button class="btn${next ? " ghost" : ""}" id="rsNext">${esc(nextWord(t))}</button><button class="btn ghost" id="rsJobs">All jobs</button></div></div>`;
+  const tmp = document.createElement("div"); tmp.innerHTML = det || ""; $$(".rev", tmp).forEach(r => ws.firstElementChild.append(r)); noPoints(ws); // only what went wrong and why, no score
   if (next) $("#rdNext", ws).onclick = () => openRedo(next);
   $("#rsNext", ws).onclick = goNext; $("#rsJobs", ws).onclick = () => tab("jobs");
   $(".row .btn", ws).focus({ preventScroll: true }); atTop(ws);
@@ -1127,7 +1131,7 @@ const LINUX = {
     const l = c.fs.get(p).replace(/\n$/, "").split("\n"); return (tail ? l.slice(-n) : l.slice(0, n)).join("\n");
   },
   tail: (c, a) => LINUX.head(c, a, true),
-  wc: (c, a) => { const f = a.find(x => !x.startsWith("-")); const p = resolve(c, f); if (!c.fs.has(p)) return `wc: ${f}: No such file or directory`; return c.fs.get(p).split("\n").filter((x, i, arr) => i < arr.length - 1 || x).length + " " + f; },
+  wc: (c, a) => { const f = a.find(x => !x.startsWith("-")); if (!f) return "wc: give a file: wc -l file counts its lines"; const p = resolve(c, f); if (!c.fs.has(p)) return `wc: ${f}: No such file or directory`; return c.fs.get(p).split("\n").filter((x, i, arr) => i < arr.length - 1 || x).length + " " + f; },
   grep: (c, a) => {
     const fl = a.filter(x => /^-[a-zA-Z]+$/.test(x)).join(""), rest = a.filter(x => !/^-[a-zA-Z]+$/.test(x));
     const rec = /[rR]/.test(fl), ci = fl.includes("i"), num = fl.includes("n");
@@ -1624,7 +1628,7 @@ function shell(el, job, done) {
       print(prompt() + " " + line, "cmd");
       const raw = line.trim(); if (!raw) return;
       hist.push(raw); hp = hist.length;
-      let argv = tok(raw); if (argv[0] === "sudo") argv = argv.slice(1);
+      let argv = tok(raw); if (argv[0] === "sudo") argv = argv.slice(1); if (!argv.length) return print("usage: sudo <command>   runs the command as the administrator (root)", "err");
       const cmd = win || ps || pc ? (argv[0] || "").toLowerCase() : (argv[0] || ""), a = argv.slice(1), rawNoSudo = raw.replace(/^sudo\s+/, "");
       if (cmd === "clear" || (cmd === "cls" && !lab)) { out.innerHTML = ""; return; }
       if (cmd === "hint") return hint();
@@ -1640,8 +1644,8 @@ function shell(el, job, done) {
       let r = runner(c, cmd, a, rawNoSudo);
       if (r === undefined && win && cmd === "hostname") r = "PC-" + sc.prompt.split("\\")[2].replace(">", "").toUpperCase();
       if (r === undefined && win && cmd === "whoami") r = "contoso\\" + sc.prompt.split("\\")[2].replace(">", "");
-      if (r === undefined && job.mode === "srv" && SRVBASE[cmd]) r = SRVBASE[cmd](c, a, rawNoSudo);
-      if (r === undefined && !win && !ps && LINUX[cmd]) r = LINUX[cmd](c, a);
+      if (r === undefined && job.mode === "srv" && Object.hasOwn(SRVBASE, cmd)) r = SRVBASE[cmd](c, a, rawNoSudo);
+      if (r === undefined && !win && !ps && Object.hasOwn(LINUX, cmd)) r = LINUX[cmd](c, a);
       if (r === undefined && /^:?\s*>/.test(rawNoSudo) && !win) r = "";
       if (r === undefined) r = win ? `'${argv[0]}' is not recognized as an internal or external command,\noperable program or batch file.` : `${argv[0]}: command not found`;
       if (Array.isArray(r)) r.forEach(x => print(x.t, x.c)); else if (r) print(r, c.solved ? "okl" : "");
@@ -1673,7 +1677,7 @@ function shell(el, job, done) {
     out.onclick = () => inp.focus();
     $("#tHint", el).onclick = () => { if (c.solved) return; hint(); inp.focus(); };
     $("#tHelp", el).onclick = () => { print("Commands", "cmd"); print(help); inp.focus(); }; // a "cmd" line, so the list shows from its start
-    if (nix) $("#tAgain", el).onclick = () => { if (!c.solved && !inp.disabled) over(); };
+    if (nix) $("#tAgain", el).onclick = () => { if (!c.solved && !$(".nx .fb", el)) over(); }; // also while the editor is open
     inp.focus({ preventScroll: true });
   };
   run();
