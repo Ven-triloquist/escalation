@@ -996,7 +996,7 @@ function shift(el, done, rnd) {
     more();
   };
   // Say when open tickets are out of view, so none waits unseen: a pill at the edge of the screen (it never pushes the work down) takes you there.
-  const hid = () => $$(".qt:not(.closed):not(.sel)", el).filter(b => { const x = b.getBoundingClientRect(); return x.top >= innerHeight || x.bottom < x.height * 0.4; }); // not the one you work on; below only when wholly off screen, above when less than 40% shows
+  const hid = () => $$(".qt:not(.closed):not(.sel)", el).filter(b => { const x = b.getBoundingClientRect(); return Math.min(x.bottom, innerHeight) - Math.max(x.top, 0) < x.height * 0.4; }); // not the one you work on; out of view when less than 40% of it shows
   const more = () => {
     const m = $(".qmore", el); if (!m || !m.isConnected) return;
     if (!m.onclick) { m.onclick = () => { const x = hid()[0]; if (x) x.scrollIntoView({ block: "center" }); }; const r = () => m.isConnected ? more() : (removeEventListener("scroll", r), removeEventListener("resize", r)); addEventListener("scroll", r, { passive: true }); addEventListener("resize", r); }
