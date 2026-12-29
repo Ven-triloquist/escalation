@@ -40,7 +40,7 @@ function mark(i, ok) { // task i of this round went right or wrong
 // Seeded random numbers (mulberry32), so the daily shift is the same set of tickets for everyone on one day.
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = n => Math.max(0, Math.min(100, Math.round(n)));
-const VERSION = "0.17.0"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
+const VERSION = "0.17.1"; // keep equal to <Version> in src/Escalation/Escalation.csproj (CI checks it)
 const PASS = 60, EXAM_PASS = 70, KEY = "escalation-save-v1";
 const SHORT = ["Basics", "Helpdesk", "Desktop", "Junior", "Lead", "Admin"], N = G.stages.length;
 const fresh = () => ({ v: 1, gen: 0, stage: 0, done: {}, exams: {}, xp: 0, stats: { tickets: 0, sla: 0 }, daily: {}, labs: {}, miss: {}, finished: false, cur: null });
@@ -978,7 +978,7 @@ function shift(el, done, rnd) {
   if (rnd) deck = { id: "shift", k: pick([...G.shiftTickets.keys()], 6, rnd) }; // the daily shift: rnd is seeded, the same tickets for everyone
   const pool = demo ? [COACH.ticket] : rnd ? deck.k.map(k => G.shiftTickets[k]) : deal("shift", G.shiftTickets, 6);
   const q = []; let sel = null, t = 0, next = 22, paused = false, results = [];
-  el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">In time 0</span>${demo ? "" : '<button class="mini" id="shPause">Pause</button>'}</div><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
+  el.innerHTML = `<div class="shbar"><span id="shClock">Shift 0:00</span><span id="shDone">Closed 0 of ${pool.length}</span><span id="shSla">In time 0</span>${demo ? "" : '<button class="mini" id="shPause">Pause</button>'}</div><button class="qmore" hidden></button><div class="shift"><div class="queue" aria-label="Ticket queue"></div><div class="desk"></div></div>`;
   const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   const spawn = () => {
     if (q.length === pool.length) return;
@@ -992,11 +992,17 @@ function shift(el, done, rnd) {
       <b>${esc(k.title)}</b><span class="who">${esc(k.who)}</span>
       <div class="row">${k.st === "new" ? '<span class="tag">New</span>' : prioTag(k.p)}<span class="tm">${k.st === "closed" ? (k.met ? "Closed in time" : "Closed late") : openFor(k)}</span></div>
       ${k.st !== "new" ? `<div class="bar"><i style="width:${Math.min(100, used(k) / SLA[k.p] * 100)}%" class="${used(k) > SLA[k.p] ? "late" : ""}"></i></div>` : ""}</button>`).join("");
-    $$(".qt", el).forEach(b => b.onclick = () => { sel = +b.dataset.i; drawQueue(); drawDesk(); see($(".desk", el)); });
+    $$(".qt", el).forEach(b => b.onclick = () => { sel = +b.dataset.i; $(".shift", el).classList.add("on"); /* on a phone the intro folds away: the work moves up */ drawQueue(); drawDesk(); see($(".desk", el)); });
     more();
   };
-  // On a phone the queue is one row that scrolls sideways: say when open tickets are out of view, so none waits unseen.
-  const more = () => { const Q = $(".queue", el); if (!Q || !Q.isConnected) return; let m = $(".qmore", el); if (!m) { m = document.createElement("p"); m.className = "qmore muted"; Q.after(m); Q.addEventListener("scroll", more, { passive: true }); const r = () => Q.isConnected ? more() : removeEventListener("resize", r); addEventListener("resize", r); } const r = Q.getBoundingClientRect(), L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), n = $$(".qt:not(.closed)", Q).filter(b => { const x = b.getBoundingClientRect(); return Math.min(x.right, R) - Math.max(x.left, L) < x.width * 0.6; }).length; /* less than 60% in sight counts as out of view */ m.textContent = n ? `${n} open ticket${n > 1 ? "s" : ""} out of view in this row: swipe it sideways.` : ""; };
+  // Say when open tickets are out of view, so none waits unseen: a pill at the edge of the screen (it never pushes the work down) takes you there.
+  const hid = () => $$(".qt:not(.closed)", el).filter(b => { const x = b.getBoundingClientRect(); return Math.min(x.bottom, innerHeight) - Math.max(x.top, 0) < x.height * 0.6; }); // less than 60% in sight counts as out of view
+  const more = () => {
+    const m = $(".qmore", el); if (!m || !m.isConnected) return;
+    if (!m.onclick) { m.onclick = () => { const x = hid()[0]; if (x) x.scrollIntoView({ block: "center" }); }; const r = () => m.isConnected ? more() : (removeEventListener("scroll", r), removeEventListener("resize", r)); addEventListener("scroll", r, { passive: true }); addEventListener("resize", r); }
+    const h = hid(), up = h.length && h[0].getBoundingClientRect().top < 0, n = h.length;
+    m.hidden = !n; m.classList.toggle("up", !!up); m.textContent = n ? `${up ? "↑" : "↓"} ${n} open ticket${n > 1 ? "s" : ""} out of view: tap to see ${n > 1 ? "them" : "it"}` : "";
+  };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
     $$(".qt", el).forEach(b => {
@@ -2147,7 +2153,7 @@ COACH.run = (el, steps, end, skip) => { // skip: a way out to the job itself
   const bar = document.createElement("div"); bar.className = "coach"; el.after(bar);
   let i = 0, aim = null, timer = 0;
   // A field to type in must stay above the bar, also when the phone's keyboard opens and the screen gets shorter.
-  const keep = () => { if (!aim || !aim.isConnected || !/^(INPUT|TEXTAREA)$/.test(aim.tagName)) return; const b = bar.getBoundingClientRect().top, r = aim.getBoundingClientRect(); if (r.bottom > b - 8) scrollBy(0, r.bottom - b + 16); else if (r.top < 0) scrollBy(0, r.top - 16); };
+  const keep = () => { if (!aim || !aim.isConnected) return; const b = bar.getBoundingClientRect().top, f = !/^(INPUT|TEXTAREA)$/.test(aim.tagName) && aim.parentElement, g = f && f.getBoundingClientRect(), r = g && g.height < b - 32 ? g : aim.getBoundingClientRect(); /* the buttons next to it in view too, when they fit */ if (r.bottom > b - 8) scrollBy(0, Math.min(r.bottom - b + 16, r.top - 16)); else if (r.top < 0) scrollBy(0, r.top - 16); }; // never behind the bar at the bottom
   const low = () => { const g = innerHeight - document.body.offsetHeight + (parseFloat(bar.style.marginTop) || 16) - 16; bar.style.marginTop = g > 0 ? 16 + g + "px" : ""; }; // a short page: the bar still sits at the bottom of the screen
   const vv = window.visualViewport || window, kept = () => { keep(); setTimeout(keep, 150); setTimeout(keep, 500); }; vv.addEventListener("resize", kept); el.addEventListener("focusin", () => setTimeout(keep, 300));
   const find = s => typeof s === "function" ? s(el) : $(s, el), over = () => { clearInterval(timer); vv.removeEventListener("resize", kept); bar.remove(); el.classList.remove("coachend"); };

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.1
+
+- **Tickets come in one below the other again** in the Live and Daily shift on a phone, so you see the queue grow and can compare every open ticket without swiping.
+- **Closed tickets take one slim line,** so the open ones and your work stay near the top.
+- **A ticket out of view is never missed:** a small bar at the edge of the screen says how many open tickets you can't see, and takes you there with one tap.
+- **More room to work:** once you open your first ticket, the introduction above the shift folds away.
+- **Examples:** the blue instruction bar no longer covers the buttons it points at.
+
 ## 0.17.0
 
 - **You see what a choice means, where you make it.** P1 to P4 now say what they are on the button: how many people, how much hurry, and how long you have. The same goes for teams, changes, phishing, settings, checks and accounts. "Words on this screen" explains the other terms of the task in front of you.
