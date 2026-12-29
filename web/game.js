@@ -996,12 +996,12 @@ function shift(el, done, rnd) {
     more();
   };
   // Say when open tickets are out of view, so none waits unseen: a pill at the edge of the screen (it never pushes the work down) takes you there.
-  const hid = () => $$(".qt:not(.closed)", el).filter(b => { const x = b.getBoundingClientRect(); return Math.min(x.bottom, innerHeight) - Math.max(x.top, 0) < x.height * 0.6; }); // less than 60% in sight counts as out of view
+  const hid = () => $$(".qt:not(.closed):not(.sel)", el).filter(b => { const x = b.getBoundingClientRect(); return x.top >= innerHeight || x.bottom < x.height * 0.4; }); // not the one you work on; below only when wholly off screen, above when less than 40% shows
   const more = () => {
     const m = $(".qmore", el); if (!m || !m.isConnected) return;
     if (!m.onclick) { m.onclick = () => { const x = hid()[0]; if (x) x.scrollIntoView({ block: "center" }); }; const r = () => m.isConnected ? more() : (removeEventListener("scroll", r), removeEventListener("resize", r)); addEventListener("scroll", r, { passive: true }); addEventListener("resize", r); }
     const h = hid(), up = h.length && h[0].getBoundingClientRect().top < 0, n = h.length;
-    m.hidden = !n; m.classList.toggle("up", !!up); m.textContent = n ? `${up ? "↑" : "↓"} ${n} open ticket${n > 1 ? "s" : ""} out of view: tap to see ${n > 1 ? "them" : "it"}` : "";
+    m.hidden = !n; m.classList.toggle("up", !!up); m.textContent = n ? `${up ? "↑" : "↓"} ${n} waiting` : ""; m.setAttribute("aria-label", n ? `${n} open ticket${n > 1 ? "s" : ""} out of view, ${up ? "above" : "below"}: tap to see ${n > 1 ? "them" : "it"}` : "");
   };
   const tick = () => {
     $("#shClock", el).textContent = "Shift " + fmt(t);
